@@ -76,6 +76,13 @@ mark { background: color-mix(in oklab, var(--color-accent) 55%, transparent); co
 .topbar { display: flex; align-items: center; justify-content: space-between; gap: var(--space-sm); min-height: 56px; }
 .wordmark { font: 600 1.15rem/1 var(--font-display); letter-spacing: var(--tracking-display); color: var(--color-ink); text-decoration: none; }
 
+/* desktop: wider shell; each screen lays its own columns out inside .app at >=900px */
+@media (min-width: 900px) {
+  :root { --app-max: 1120px; }
+  .app { padding-block: var(--space-lg) 120px; }
+}
+.measure { max-width: 62ch; }
+
 /* skeleton */
 .skel { background: var(--color-paper-3); border-radius: var(--radius-stock); min-height: 20px; }
 

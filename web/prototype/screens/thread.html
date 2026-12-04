@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Hint and Guess thread</title>
 <meta name="description" content="The private hint and guess thread between a Secret Santa and their giftee.">
-<link href="https://api.fontshare.com/v2/css?f[]=chillax@500,600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../fonts/chillax.css">
 <link rel="stylesheet" href="../shared.css">
 <style>
 /* PROTOTYPE — throwaway. Hint and Guess thread, three variants.
@@ -14,7 +14,8 @@
  * axes: light/rounded-sans/chromatic-yellow · posture: full-palette · contrast: pass · v2.0.0 */
 /* Hallmark · pre-emit critique: P_ H_ E_ S_ R_ V_ · weakest: variant C tag tilt is decorative, kept at under 1 degree */
 
-.thread { display: grid; gap: var(--space-md); }
+.thread { display: grid; gap: var(--space-md); padding-bottom: 48px; } /* room so the fixed prototype bar never covers Send */
+.cols, .main, .side, .wb { display: contents; }
 .head { display: grid; gap: var(--space-2xs); }
 .head h1 { font-size: var(--text-2xl); }
 .head p { color: var(--color-muted); font-size: var(--text-sm); }
@@ -52,7 +53,7 @@
 
 /* bubbles (A) */
 .log { display: grid; gap: var(--space-md); }
-.msg { display: grid; gap: var(--space-xs); max-width: 86%; }
+.msg { display: grid; gap: var(--space-xs); max-width: min(86%, 60ch); }
 .msg.mine { justify-self: end; }
 .msg .meta { display: flex; align-items: center; gap: var(--space-xs); flex-wrap: wrap; }
 .msg.mine .meta { justify-content: flex-end; }
@@ -82,7 +83,7 @@
 .composer .foot .help { font-size: var(--text-sm); color: var(--color-muted); }
 .composer .foot .help.bad { color: var(--color-error); }
 .composer textarea { width: 100%; box-sizing: border-box; }
-.dock { position: sticky; bottom: 76px; z-index: var(--z-raised); }
+.dock { }
 .notice { padding: var(--space-sm) var(--space-md); border-radius: var(--radius-stock); background: var(--color-paper-2); font-size: var(--text-sm); color: var(--color-ink-2); }
 
 /* guess picker */
@@ -110,7 +111,7 @@
 .tag::before { content: ""; position: absolute; left: var(--space-xs); top: var(--space-md); width: 10px; height: 10px; border-radius: 50%; background: var(--color-paper); box-shadow: inset 0 0 0 2px var(--color-kraft); }
 .tag .meta { display: flex; align-items: center; gap: var(--space-xs); flex-wrap: wrap; }
 .tag p { overflow-wrap: anywhere; }
-.writebar { position: sticky; bottom: 76px; z-index: var(--z-raised); display: flex; justify-content: center; }
+.writebar { position: sticky; bottom: 120px; z-index: var(--z-raised); display: flex; justify-content: center; }
 dialog { inset-inline: 16px; margin-inline: auto; width: auto; max-width: 520px; border: 0; border-radius: var(--radius-card); padding: var(--space-lg); background: var(--color-card); color: var(--color-ink); box-shadow: var(--shadow-card); font-family: var(--font-body); }
 dialog::backdrop { background: color-mix(in oklab, var(--color-ink) 45%, transparent); }
 dialog .dh { display: flex; justify-content: space-between; align-items: center; margin-bottom: var(--space-md); }
@@ -125,6 +126,19 @@ dialog h2 { font-size: var(--text-xl); }
 @keyframes pulse { 50% { opacity: .55; } }
 .sk-b { height: 64px; border-radius: var(--radius-card); }
 
+/* desktop */
+@media (min-width: 900px) {
+  .thread { gap: var(--space-lg); }
+  .sides { max-width: 420px; }
+  .cols { display: grid; gap: var(--space-lg); align-items: start; grid-template-columns: minmax(0, 1fr) 340px; grid-template-areas: "main side" "main wb"; }
+  .main { display: grid; gap: var(--space-md); grid-area: main; min-width: 0; }
+  .side { display: grid; gap: var(--space-md); grid-area: side; position: sticky; top: var(--space-md); }
+  .wb { display: block; grid-area: wb; }
+  .cols--b { grid-template-columns: 400px minmax(0, 1fr); grid-template-areas: "side main"; }
+  .writebar { position: static; display: grid; }
+  .string, .rail { max-width: 68ch; }
+  .tag { max-width: 60ch; }
+}
 @media (prefers-reduced-motion: reduce) {
   .skel, .verdict--yes { animation: none; }
   .sides button { transition: none; }
@@ -306,7 +320,7 @@ dialog h2 { font-size: var(--text-xl); }
   function bodyFor(hasMsgs) {
     const s = cur();
     if (V === 'A') {
-      return heading() + counter() + gameNote() + (hasMsgs ? log() : empty()) + '<div class="dock card">' + composer('draft') + '</div>';
+      return heading() + '<div class="cols cols--a"><div class="side">' + counter() + gameNote() + '</div><div class="main">' + (hasMsgs ? log() : empty()) + '<div class="dock card">' + composer('draft') + '</div></div></div>';
     }
     if (V === 'B') {
       let hero;
@@ -321,12 +335,12 @@ dialog h2 { font-size: var(--text-xl); }
         hero = '<div class="card hero"><h2>Drop a hint for ' + esc(S0.giftee.name) + '</h2>' + (s.left > 0 ? '<div class="composer">' + kindSeg() + textBox('draft') + '<div class="foot">' + sendBtn(true, 'send') + '</div></div>' : capNotice()) + '</div>';
       }
       const q = isGiftee() ? '<div class="composer">' + textBox('draft') + '<div class="foot">' + (s.left > 0 ? sendBtn(false, 'send') : capNotice()) + '</div></div>' : '';
-      return heading() + counter() + gameNote() + hero + (hasMsgs ? '<h2 class="head" style="font-size:var(--text-lg)">The thread so far</h2>' + log() : empty()) + q;
+      return heading() + '<div class="cols cols--b"><div class="side">' + counter() + gameNote() + hero + '</div><div class="main">' + (hasMsgs ? '<h2 class="head" style="font-size:var(--text-lg)">The thread so far</h2>' + log() : empty()) + q + '</div></div>';
     }
     // C
     const writeLabel = s.left <= 0 ? '' : isGiftee() ? 'Write to your Santa' : 'Write to ' + esc(S0.giftee.name);
-    return heading() + counter() + gameNote() + (hasMsgs ? log() : empty()) + (s.left <= 0 ? capNotice() : '<div class="writebar"><button class="btn btn--primary" data-act="sheet">' + writeLabel + '</button></div>') +
-      '<dialog id="sheet" aria-labelledby="sh"><div class="dh"><h2 id="sh">' + writeLabel + '</h2><button class="btn btn--small" data-act="close">Close</button></div>' + composer('draft') + '</dialog>';
+    return heading() + '<div class="cols cols--c"><div class="side">' + counter() + gameNote() + '</div><div class="main">' + (hasMsgs ? log() : empty()) + '</div><div class="wb">' + (s.left <= 0 ? capNotice() : '<div class="writebar"><button class="btn btn--primary" data-act="sheet">' + writeLabel + '</button></div>') +
+      '<dialog id="sheet" aria-labelledby="sh"><div class="dh"><h2 id="sh">' + writeLabel + '</h2><button class="btn btn--small" data-act="close">Close</button></div>' + composer('draft') + '</dialog></div></div>';
   }
 
   // ----- states

@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <title>My groups</title>
 <meta name="description" content="Your Secret Santa groups, plus creating or joining one."><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<link href="https://api.fontshare.com/v2/css?f[]=chillax@500,600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../fonts/chillax.css">
 <link rel="stylesheet" href="../shared.css">
 <style>
 /* PROTOTYPE — throwaway. groups screen.
@@ -14,6 +14,8 @@
 /* Hallmark · pre-emit critique: P_ H_ E_ S_ R_ V_ · weakest: variant C date stub is the busiest piece at 375px */
 
 .stack { display: grid; gap: var(--space-md); }
+.split { display: grid; gap: var(--space-md); }
+.side { display: grid; gap: var(--space-md); align-content: start; }
 .section { display: grid; gap: var(--space-sm); }
 .section > h2, .head h1 { max-width: none; }
 .lede { color: var(--color-ink-2); max-width: 40ch; }
@@ -93,6 +95,16 @@ dialog .form > h2 { max-width: none; font-size: var(--text-xl); }
 
 @media (min-width: 520px) {
   .doors { grid-template-columns: 1fr 1fr; }
+}
+@media (min-width: 900px) {
+  .glist { grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); }
+  .split { grid-template-columns: minmax(0, 1fr) 360px; gap: var(--space-xl); align-items: start; }
+  .split > .stack { min-width: 0; }
+  .side { position: sticky; top: var(--space-md); }
+  .split--b { grid-template-columns: 360px minmax(0, 1fr); gap: var(--space-xl); }
+  .split--b .doors { grid-template-columns: 1fr; position: sticky; top: var(--space-md); }
+  .solo { max-width: 640px; }
+  .errbox { max-width: 62ch; }
 }
 @media (prefers-reduced-motion: reduce) {
   .grow, .gtag { transition: none; }
@@ -201,8 +213,8 @@ dialog .form > h2 { max-width: none; font-size: var(--text-xl); }
     if (ui.created) make = invite(ui.created);
     else if (ui.open) make = '<div class="card">' + createForm({ title: 'Create a group' }) + '</div>';
     else make = '<button class="btn btn--primary" type="button" data-act="open">Create a group</button>';
-    return '<div class="stack"><h1>My groups</h1>' + list + make +
-      '<section class="section"><h2>Have a code?</h2>' + joinForm() + '</section></div>';
+    return '<div class="split"><div class="stack"><h1>My groups</h1>' + list + '</div><aside class="stack side">' + make +
+      '<section class="section"><h2>Have a code?</h2>' + joinForm() + '</section></aside></div>';
   }
 
   /* ---------- variant B: two doors ---------- */
@@ -214,8 +226,8 @@ dialog .form > h2 { max-width: none; font-size: var(--text-xl); }
   function viewB(state) {
     if (state === 'loading') return '<div class="stack"><div class="skel" style="height:140px"></div><div class="skel" style="width:40%;height:28px"></div>' + skelRows(2) + '</div>';
     if (state === 'error') return '<div class="stack"><h1>Secret Santa</h1>' + errorBox() + '</div>';
-    if (ui.created) return '<div class="stack">' + invite(ui.created) + '</div>';
-    if (ui.open) return '<div class="stack"><button class="btn btn--small back" type="button" data-act="close">Back</button><div class="card">' + createForm({ title: 'Create a group' }) + '</div></div>';
+    if (ui.created) return '<div class="stack solo">' + invite(ui.created) + '</div>';
+    if (ui.open) return '<div class="stack solo"><button class="btn btn--small back" type="button" data-act="close">Back</button><div class="card">' + createForm({ title: 'Create a group' }) + '</div></div>';
     const gs = groups();
     const doors = '<div class="doors">' +
       '<section class="card door"><h2>Start a group</h2><p class="muted">Set a budget and a date, then invite people.</p><button class="btn btn--primary" type="button" data-act="open">Create a group</button></section>' +
@@ -223,7 +235,7 @@ dialog .form > h2 { max-width: none; font-size: var(--text-xl); }
     const list = gs.length
       ? '<section class="section"><h2>Your groups</h2><ul class="compact">' + gs.map(rowB).join('') + '</ul></section>'
       : '<section class="section"><h2>Your groups</h2><p class="muted">Groups you create or join will show up here.</p></section>';
-    return '<div class="stack"><h1>' + (gs.length ? 'What would you like to do?' : 'Welcome, ' + esc(S.me.name)) + '</h1>' + doors + list + '</div>';
+    return '<div class="stack"><h1>' + (gs.length ? 'What would you like to do?' : 'Welcome, ' + esc(S.me.name)) + '</h1><div class="split--b split">' + doors + list + '</div></div>';
   }
 
   /* ---------- variant C: gift tags + sheet ---------- */
@@ -247,7 +259,7 @@ dialog .form > h2 { max-width: none; font-size: var(--text-xl); }
     const sheet = '<dialog id="sheet" aria-labelledby="sheet-h">' +
       (ui.created ? invite(ui.created).replace('class="card invite"', 'class="invite"')
         : '<div class="dhead"><h2 id="sheet-h">Create a group</h2><button class="btn btn--small iconbtn" type="button" data-act="close" aria-label="Close">Close</button></div>' + createForm()) + '</dialog>';
-    return '<div class="stack">' + top + body + '<section class="section"><h2>Have a code?</h2>' + joinForm() + '</section>' + sheet + '</div>';
+    return '<div class="split"><div class="stack">' + top + body + '</div><aside class="stack side"><section class="section"><h2>Have a code?</h2>' + joinForm() + '</section></aside>' + sheet + '</div>';
   }
 
   /* ---------- render + events ---------- */

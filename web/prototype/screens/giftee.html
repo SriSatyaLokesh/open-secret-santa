@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Your giftee</title>
-<link href="https://api.fontshare.com/v2/css?f[]=chillax@500,600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../fonts/chillax.css">
 <link rel="stylesheet" href="../shared.css">
 <style>
 /* PROTOTYPE — throwaway. Giftee screen (Santa's view).
@@ -17,6 +17,9 @@
 .sec { display: grid; gap: var(--space-xs); min-width: 0; }
 .sec h2 { font-size: var(--text-section); }
 .sec p, .sec li { overflow-wrap: anywhere; }
+.sec p { max-width: 62ch; }
+.cols { display: grid; gap: var(--space-lg); }
+.only-d { display: none; }
 .label { font-size: var(--text-sm); color: var(--color-muted); }
 .rule { border: 0; border-top: 1px solid var(--color-rule); margin: 0; }
 .row { display: flex; align-items: center; justify-content: space-between; gap: var(--space-sm); min-width: 0; }
@@ -47,7 +50,7 @@
 .wish li:first-child { border-top: 0; }
 .wish .t { font-weight: 600; overflow-wrap: anywhere; }
 .wish .p { font-size: var(--text-sm); color: var(--color-muted); }
-.btn--mint { background: var(--color-mint); box-shadow: 0 var(--edge) 0 0 var(--color-mint-deep); }
+.btn--mint { box-shadow: inset 0 0 0 3px var(--color-mint-deep), 0 var(--edge) 0 0 var(--color-edge); }
 
 /* status track */
 .track { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--space-2xs); }
@@ -77,8 +80,9 @@
 .chero { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--space-md); align-items: center; }
 .chero h1 { font-size: var(--text-3xl); }
 .count { text-align: center; background: var(--color-ink); color: var(--color-paper); border-radius: var(--radius-stock); padding: var(--space-sm) var(--space-md); display: grid; line-height: 1; }
-.count b { font: 600 var(--text-3xl)/1 var(--font-display); }
+.count b { font: 600 var(--text-3xl)/1 var(--font-display); font-variant-numeric: tabular-nums; }
 .count span { font-size: var(--text-sm); }
+.count__date { display: none; }
 .tabs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-xs); }
 .tabs button { min-height: 48px; border: 0; border-radius: var(--radius-stock); background: var(--color-paper-3); color: var(--color-ink-2); font: 600 var(--text-md)/1 var(--font-body); cursor: pointer; box-shadow: inset 0 0 0 1px var(--color-rule); }
 .tabs button[aria-selected="true"] { background: var(--color-ink); color: var(--color-paper); box-shadow: none; }
@@ -102,6 +106,31 @@ dialog.sheet[open] { animation: rise var(--dur-short) var(--ease-snap); }
 
 @media (prefers-reduced-motion: reduce) {
   dialog.sheet[open] { animation: none; }
+}
+/* desktop layouts */
+@media (min-width: 900px) {
+  /* A: tag card in two columns, facts left, wishlist and send right */
+  .cols { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--space-2xl); align-items: start; }
+  .cols__sep { display: none; }
+  .tag { padding-inline: var(--space-2xl); padding-bottom: var(--space-2xl); }
+  .stack > .btn { justify-self: start; }
+  /* B: three steps as columns on a horizontal rail */
+  .steps { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-lg); align-items: start; }
+  .steps > li { grid-template-columns: minmax(0, 1fr); gap: var(--space-md); }
+  .steps > li::before { left: 52px; right: calc(-1 * var(--space-lg) + 12px); top: 19px; bottom: auto; width: auto; height: 2px; }
+  .bhead { max-width: 62ch; }
+  /* C: countdown becomes a side panel; the one primary lives there */
+  .cwrap { grid-template-columns: minmax(0, 1fr) 300px; grid-template-areas: "head side" "tabs side" "panel side"; grid-template-rows: auto auto 1fr; column-gap: var(--space-xl, var(--space-2xl)); align-items: start; }
+  .chero { display: contents; }
+  .chero__t { grid-area: head; }
+  .tabs { grid-area: tabs; max-width: 520px; }
+  .cwrap > #panel { grid-area: panel; }
+  .side { grid-area: side; grid-row: 1 / 4; position: sticky; top: var(--space-md); display: grid; gap: var(--space-md); }
+  .count { padding: var(--space-lg); gap: var(--space-xs); }
+  .count b { font-size: 4.5rem; }
+  .count__date { display: block; }
+  .only-m { display: none; }
+  .only-d { display: inline-flex; }
 }
 @media (min-width: 640px) {
   dialog.sheet { margin: auto; border-radius: var(--radius-card); }
@@ -184,8 +213,8 @@ dialog.sheet[open] { animation: rise var(--dur-short) var(--ease-snap); }
       ${S.gift.hintOnSend ? `<p class="hintnote">Your hint: ${esc(S.gift.hintOnSend)}</p>` : ''}
       ${S.gift.state === 'sent' ? `<p class="label">${esc(G.name)} confirms when it arrives.</p>` : ''}
     </section>`;
-  const sendBtn = () => S.gift.state === 'not_sent'
-    ? `<button class="btn btn--primary" data-send>Mark as sent</button>`
+  const sendBtn = (c = '') => S.gift.state === 'not_sent'
+    ? `<button class="btn btn--primary ${c}" data-send>Mark as sent</button>`
     : '';
   const stamp = () => `<div class="stamp"><span class="pill pill--on">Don’t open until ${esc(dateLabel)}</span><span class="label">${daysText}</span></div>`;
 
@@ -193,7 +222,10 @@ dialog.sheet[open] { animation: rise var(--dur-short) var(--ease-snap); }
   const A = () => `
     <article class="card tag stack" aria-label="Gift tag for ${esc(G.name)}">
       <div class="tag__head"><span class="label">You’re Secret Santa for</span><h1 class="tag__name">${esc(G.name)}</h1>${stamp()}</div>
-      ${callout()}${about()}<hr class="rule">${budget()}<hr class="rule">${address()}<hr class="rule">${wishlist()}<hr class="rule">${status()}${sendBtn()}
+      <div class="cols">
+        <div class="stack">${callout()}${about()}<hr class="rule">${budget()}<hr class="rule">${address()}</div>
+        <div class="stack"><hr class="rule cols__sep">${wishlist()}<hr class="rule">${status()}${sendBtn()}</div>
+      </div>
     </article>`;
 
   const B = () => `
@@ -210,12 +242,12 @@ dialog.sheet[open] { animation: rise var(--dur-short) var(--ease-snap); }
   const C = () => {
     const panel = S.tab === 'read' ? `<div class="stack">${callout()}${about()}${budget()}</div>`
       : S.tab === 'wish' ? wishlist()
-      : `<div class="stack">${address()}${status()}${sendBtn()}</div>`;
+      : `<div class="stack">${address()}${status()}${sendBtn('only-m')}</div>`;
     return `
-    <div class="stack">
+    <div class="stack cwrap">
       <div class="chero">
-        <div><span class="label">Your giftee</span><h1>${esc(G.name)}</h1><p class="label">Don’t open until ${esc(dateLabel)}</p></div>
-        <div class="count" aria-label="${daysText}"><b>${days}</b><span>${days === 1 ? 'day' : 'days'} left</span></div>
+        <div class="chero__t"><span class="label">Your giftee</span><h1>${esc(G.name)}</h1><p class="label">Don’t open until ${esc(dateLabel)}</p></div>
+        <div class="side"><div class="count" aria-label="${daysText}"><b>${days}</b><span>${days === 1 ? 'day' : 'days'} left</span><span class="count__date">Don’t open until ${esc(dateLabel)}</span></div>${sendBtn('only-d')}</div>
       </div>
       <div class="tabs" role="tablist" aria-label="Giftee sections">${TABS.map(([k, l]) =>
         `<button role="tab" id="tab-${k}" aria-selected="${S.tab === k}" aria-controls="panel" data-tab="${k}" tabindex="${S.tab === k ? 0 : -1}">${l}</button>`).join('')}</div>

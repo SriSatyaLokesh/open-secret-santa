@@ -69,7 +69,7 @@ What makes it different, in order:
 ## 5. Architecture
 
 - **One Cloudflare Worker** serves the frontend (static assets) and the API [owner, approach B].
-- **Frontend:** React + Vite + Tailwind + React Router [call, from spec]. Mobile-first.
+- **Frontend:** React + Vite + Tailwind + React Router [call, from spec]. Phone and desktop are both first-class: phone layout at 375 px, a real desktop layout (columns, side panels) from 900 px, content capped at 1120 px [owner, 2026-12-04].
 - **API:** Hono on the Worker [call, from spec].
 - **Database:** Cloudflare D1 with plain SQL migrations (`wrangler d1 migrations`), no ORM [call: fewer dependencies; migrations double as the test schema]. D1 has no long interactive transactions; use `batch()` for multi-statement writes and unique indexes for anything that must not collide [builder: confirm pattern against D1 docs].
 - **Sign-in:** **Google only at launch** — the owner's team uses personal Gmail accounts [owner]. Microsoft sign-in is post-launch [call: avoids company IT approval delays]. The owner registers the Google OAuth app under their own account and publishes it to production (test mode caps users and expires sign-ins after 7 days). OAuth authorization code + PKCE handled in the Worker; a sessions table in D1; httpOnly, Secure, SameSite=Lax session cookie [call]. Written directly with `fetch` following the PKCE reference example [call: Arctic's current docs repo marks its client functions deprecated and points to this pattern instead].
@@ -211,6 +211,6 @@ Caps (10 messages, guess limit) are enforced on insert by counting in the same `
 - OAuth library, session format and expiry.
 - Exact schema, indexes, migrations.
 - Draw algorithm internals, within §7.2's rules and C2's budget.
-- UI layout and visual design (mobile-first; light theme first).
+- UI layout and visual design (phone and desktop both first-class; light theme first).
 - Test harness setup for D1.
 - Repo layout.

@@ -5,7 +5,7 @@
 <title>Join a group</title>
 <meta name="description" content="Join a Secret Santa group from an invite link and finish first-time setup.">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<link href="https://api.fontshare.com/v2/css?f[]=chillax@500,600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../fonts/chillax.css">
 <link rel="stylesheet" href="../shared.css">
 <style>
 /* PROTOTYPE — throwaway. Join screen: invite preview, then first-time setup.
@@ -88,6 +88,32 @@ h2 { font-size: var(--text-xl); }
 .skel-c { min-height: 220px; border-radius: var(--radius-card); }
 @media (prefers-reduced-motion: reduce) { .chip span { transition: none; } }
 @media (min-width: 560px) { .focus h1 { font-size: 2.6rem; } }
+
+/* desktop (phone layout above is untouched) */
+.a-side, .a-main, .b-side { display: grid; gap: var(--space-md); }
+.b-main { display: block; }
+@media (min-width: 900px) {
+  /* A: title + progress pinned left, panels run on the right */
+  .cols-a { grid-template-columns: minmax(0, 340px) minmax(0, 1fr); gap: var(--space-xl); align-items: start; }
+  .cols-a .a-side { position: sticky; top: var(--space-lg); }
+  .cols-a .a-main { max-width: 62ch; }
+  .cols-a h1 { font-size: 3rem; }
+  /* B: the gift tag pinned left, sections scroll on the right */
+  .cols-b { grid-template-columns: minmax(0, 380px) minmax(0, 1fr); gap: var(--space-xl); align-items: start; }
+  .cols-b .b-side { position: sticky; top: var(--space-lg); }
+  .cols-b .b-main { max-width: 62ch; }
+  /* C: intro splits title and details; later steps centre on a readable column */
+  .top2--s { max-width: 62ch; width: 100%; margin-inline: auto; }
+  .focus { min-height: calc(100dvh - 220px); }
+  .focus > .stack, .focus > .btn { max-width: 62ch; width: 100%; margin-inline: auto; }
+  .focus h1 { font-size: 3.5rem; max-width: 16ch; }
+  .focus--intro { grid-template-columns: minmax(0, 1fr) minmax(0, 420px); column-gap: var(--space-xl); align-content: center; align-items: center; }
+  .focus--intro > .stack, .focus--intro > .btn { max-width: none; margin: 0; }
+  .focus--intro h1 { font-size: 4.5rem; max-width: 10ch; }
+  .focus--intro > .stack { grid-row: 1 / 3; grid-column: 1; }
+  .focus--intro > .rows { grid-column: 2; grid-row: 1; align-self: end; }
+  .focus--intro > .btn { grid-column: 2; grid-row: 2; align-self: start; margin-top: var(--space-md); }
+}
 </style>
 </head>
 <body>
@@ -137,7 +163,7 @@ const sitBody = () => `<label class="check"><input type="checkbox" data-act="sit
 const finishLabel = () => S.sitOut ? 'Finish, sitting out' : 'Finish setup';
 const finishBtn = () => `<button class="btn btn--primary" type="button" data-act="finish">${finishLabel()}</button>`;
 
-const doneView = (wrap) => `${wrap ? '' : topbar()}<div class="stack">
+const doneView = (wrap) => `${wrap ? '' : topbar()}<div class="stack measure">
   <span class="pill pill--coral done-pill">${S.sitOut ? 'You are sitting out' : 'You are in'}</span>
   <h1>${S.sitOut ? 'Maybe next year.' : 'Welcome to ' + esc(G.name) + '.'}</h1>
   <p class="lede">${S.sitOut ? 'Nobody can see that you are sitting out. You can change your mind before the draw.' : 'You can edit your card and wishlist any time before names are drawn.'}</p>
@@ -164,10 +190,10 @@ function viewA() {
     return `<section class="panel" data-s="${s}" aria-label="${STEPS[i]}"><header><span class="num">${i + 1}</span><h2>${STEPS[i]}</h2>${s === 'done' ? '<span class="pill pill--mint">Done</span>' : ''}</header>
       ${s === 'now' ? body + cta : s === 'done' ? `<p class="small">${sum}</p>` : ''}</section>`;
   };
-  return `${topbar()}<div class="stack"><div><p class="small">You're invited to</p><h1>${esc(G.name)}</h1></div>${bar(S.step)}${stepLabel(S.step)}
-  ${panel(0, facts(), `<div class="actions">${joinBtn()}</div>`)}
+  return `${topbar()}<div class="stack cols-a"><div class="a-side"><div><p class="small">You're invited to</p><h1>${esc(G.name)}</h1></div>${bar(S.step)}${stepLabel(S.step)}</div>
+  <div class="a-main">${panel(0, facts(), `<div class="actions">${joinBtn()}</div>`)}
   ${panel(1, projectsBody(), `<div class="actions"><button class="btn btn--primary" type="button" data-act="next">Continue</button></div>`)}
-  ${panel(2, wishBody() + sitBody(), `<div class="actions">${finishBtn()}</div>`)}</div>`;
+  ${panel(2, wishBody() + sitBody(), `<div class="actions">${finishBtn()}</div>`)}</div></div>`;
 }
 
 /* variant B: one scroll, setup unlocks after joining */
@@ -175,11 +201,11 @@ function viewB() {
   if (S.step === 3) return doneView();
   const joined = S.step > 0;
   const n = (joined ? 1 : 0) + (S.projects.length ? 1 : 0) + (S.wishAdded || S.wishLater ? 1 : 0);
-  return `${topbar()}<div class="stack">
+  return `${topbar()}<div class="stack cols-b"><div class="b-side">
   <div class="tag"><p class="small" style="text-align:center">An invite for you</p>${facts()}
     ${joined ? '<span class="pill pill--mint" style="justify-self:start">You joined</span>' : joinBtn()}</div>
-  ${joined ? `<div><ol class="steps" aria-label="Progress">${[0, 1, 2].map(i => `<li data-s="${i < n ? 'done' : ''}"></li>`).join('')}</ol><p class="progress-text" aria-live="polite" style="margin-top:8px">${n} of 3 done</p></div>` : `<p class="small">After joining there are two quick things to set up. Both can be changed later.</p>`}
-  <div class="${joined ? '' : 'locked'}" ${joined ? '' : 'aria-hidden="true" inert'}>
+  ${joined ? `<div><ol class="steps" aria-label="Progress">${[0, 1, 2].map(i => `<li data-s="${i < n ? 'done' : ''}"></li>`).join('')}</ol><p class="progress-text" aria-live="polite" style="margin-top:8px">${n} of 3 done</p></div>` : `<p class="small">After joining there are two quick things to set up. Both can be changed later.</p>`}</div>
+  <div class="b-main ${joined ? '' : 'locked'}" ${joined ? '' : 'aria-hidden="true" inert'}>
     <section class="sect"><h2>Who have you worked with?</h2>${projectsBody()}</section>
     <section class="sect"><h2>A first wish</h2>${wishBody()}</section>
     <section class="sect"><h2>Not playing?</h2>${sitBody()}</section>
@@ -189,9 +215,9 @@ function viewB() {
 /* variant C: one question at a time, big type */
 function viewC() {
   if (S.step === 3) return doneView();
-  const head = `<div class="top2">${S.step > 0 ? '<button class="back" type="button" data-act="back">Back</button>' : '<a class="wordmark" href="../index.html">Secret Santa</a>'}${S.step > 0 ? bar(S.step) : ''}</div>`;
+  const head = `<div class="top2${S.step > 0 ? ' top2--s' : ''}">${S.step > 0 ? '<button class="back" type="button" data-act="back">Back</button>' : '<a class="wordmark" href="../index.html">Secret Santa</a>'}${S.step > 0 ? bar(S.step) : ''}</div>`;
   let body;
-  if (S.step === 0) body = `<div class="focus"><div class="stack"><p class="small">You're invited to</p><h1>${esc(G.name)}</h1></div>
+  if (S.step === 0) body = `<div class="focus focus--intro"><div class="stack"><p class="small">You're invited to</p><h1>${esc(G.name)}</h1></div>
     <dl class="rows"><div><dt>Gift budget</dt><dd>${inr(G.budgetMin)} to ${inr(G.budgetMax)}</dd></div><div><dt>Exchange date</dt><dd>${date(G.exchangeDate)}</dd></div><div><dt>Already in</dt><dd>${G.memberCount} people</dd></div></dl>
     ${joinBtn()}</div>`;
   else if (S.step === 1) body = `<div class="focus"><div class="stack">${stepLabel(1)}<h1>Who have you worked with?</h1>${projectsBody()}</div><button class="btn btn--primary" type="button" data-act="next">Continue</button></div>`;

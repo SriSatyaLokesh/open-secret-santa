@@ -5,7 +5,7 @@
 <title>Organizer board</title>
 <meta name="description" content="Prototype of the organizer board for a Secret Santa group.">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<link href="https://api.fontshare.com/v2/css?f[]=chillax@500,600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../fonts/chillax.css">
 <link rel="stylesheet" href="../shared.css">
 <style>
 /* PROTOTYPE — throwaway. Organizer board.
@@ -75,6 +75,29 @@ details.fold[open] > summary { margin-bottom: var(--space-sm); }
 .step.is-now .n { background: var(--color-ink); color: var(--color-paper); }
 .step .body { display: grid; gap: var(--space-sm); min-width: 0; }
 .step h2 { padding-top: var(--space-2xs); }
+
+.stack-lg { gap: var(--space-lg); }
+
+/* desktop */
+@media (min-width: 900px) {
+  #root.narrow { max-width: 62ch; }
+  /* A: two lists side by side, reports and folds full width */
+  .todo { grid-template-columns: 1fr 1fr; column-gap: var(--space-xl); align-items: start; }
+  .todo > .lead, .todo > section:nth-child(4), .todo > div:last-child { grid-column: 1 / -1; }
+  .todo > .lead h1 { font-size: var(--text-display); }
+  /* B: tiles across the top, work lists in two columns */
+  .boardv { grid-template-columns: 1fr 1fr; column-gap: var(--space-xl); align-items: start; }
+  .boardv > :nth-child(-n+4), .boardv > :nth-child(9) { grid-column: 1 / -1; }
+  .boardv .stats { grid-template-columns: repeat(7, 1fr); gap: var(--space-sm); }
+  .boardv .stat { background: var(--color-card); border: 1px solid var(--color-rule); border-radius: var(--radius-stock); padding: var(--space-md); }
+  /* C: horizontal timeline, reports and settings below */
+  .tlv { grid-template-columns: 1fr 1fr; column-gap: var(--space-xl); align-items: start; }
+  .tlv > :nth-child(-n+2) { grid-column: 1 / -1; }
+  .tl { grid-template-columns: repeat(5, minmax(0, 1fr)); gap: var(--space-md); align-items: start; }
+  .step { grid-template-columns: 1fr; gap: var(--space-sm); padding-bottom: 0; align-content: start; }
+  .step::before { left: 44px; right: calc(-1 * var(--space-md)); top: 17px; bottom: auto; width: auto; height: 2px; }
+  .step .body > .sect { gap: var(--space-xs); }
+}
 
 /* states */
 .skel { animation: pulse 1.4s var(--ease-in-out) infinite alternate; }
@@ -197,7 +220,7 @@ const certificateInline = () => `${G.participants} people, ${G.participants} San
 
 function varB() { // status board
   const pct = Math.round(B.confirmed / G.participants * 100);
-  return `<div class="sect" style="gap:var(--space-lg)">
+  return `<div class="sect stack-lg boardv">
     ${head(`Exchange on ${dateFmt(G.exchangeDate)}`)}
     ${certificate()}
     <section class="sect" aria-labelledby="sb"><h2 id="sb">Board</h2>${statsHtml()}
@@ -208,7 +231,7 @@ function varB() { // status board
 
 function varC() { // timeline
   const step = (cls, n, title, body) => `<li class="step ${cls}"><span class="n num" aria-hidden="true">${n}</span><div class="body"><h2>${title}</h2>${body}</div></li>`;
-  return `<div class="sect" style="gap:var(--space-lg)">${head('The exchange, step by step.')}
+  return `<div class="sect stack-lg tlv">${head('The exchange, step by step.')}
   <ol class="tl">
     ${step('is-done', 1, 'People joined', `<p class="num">${B.joined} joined, ${B.sittingOut} sitting out.</p>`)}
     ${step('is-done', 2, 'Names drawn', `${certificate()}${locked()}`)}
@@ -232,6 +255,7 @@ function render(variant, state) {
   else if (state === 'empty') html = emptyView();
   else if (state === 'predraw') html = predrawView();
   else html = { A: varA, B: varB, C: varC }[variant]();
+  root.classList.toggle('narrow', !(state === 'full'));
   root.innerHTML = html;
 }
 

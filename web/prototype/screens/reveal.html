@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Reveal (prototype)</title>
-<link href="https://api.fontshare.com/v2/css?f[]=chillax@500,600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../fonts/chillax.css">
 <link rel="stylesheet" href="../shared.css">
 <style>
 /* PROTOTYPE — throwaway. Reveal screen.
@@ -69,6 +69,27 @@ h3 { font-size: var(--text-lg); }
 
 .done { color: var(--color-mint-deep); }
 .skel-line { height: 18px; }
+
+/* desktop layouts */
+@media (min-width: 900px) {
+  .split { grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); gap: var(--space-lg); align-items: start; }
+  .split--even { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  .split > .stack { gap: var(--space-lg); }
+  .sticky { position: sticky; top: var(--space-md); }
+  .narrow { max-width: 720px; margin-inline: auto; }
+  .narrow--wide { max-width: 860px; }
+  .tag { padding: var(--space-2xl) var(--space-xl) var(--space-xl); }
+  .big { font-size: clamp(3.6rem, 6vw, 6rem); }
+  .tag--solo .big { font-size: clamp(4rem, 8vw, 7rem); }
+  .cd { gap: var(--space-md); }
+  .cd > div { padding: var(--space-xl) var(--space-sm) var(--space-md); }
+  .cd b { font-size: clamp(3rem, 6vw, 5rem); }
+  .env { padding: var(--space-2xl) var(--space-2xl); }
+  .env h1 { font-size: var(--text-3xl); max-width: 20ch; }
+  .band { padding: var(--space-lg) var(--space-xl); }
+  .band h1 { font-size: var(--text-3xl); }
+  .center { text-align: center; justify-items: center; }
+}
 
 @media (prefers-reduced-motion: reduce) {
   .tag, .band { animation: none; }
@@ -139,17 +160,18 @@ const board = () => `<section class="card stack" aria-labelledby="lb"><h2 id="lb
 
 /* ---------- full: variants ---------- */
 function fullA() {
-  return `<div class="stack">
-    <div class="tag"><p>Your Santa was</p><h1 class="big">${R.santa}</h1><p>${guessLine()}</p></div>
-    <section class="card stack">${thank()}</section>
-    ${board()}</div>`;
+  return `<div class="stack split">
+    <div class="stack sticky"><div class="tag"><p>Your Santa was</p><h1 class="big">${R.santa}</h1><p>${guessLine()}</p></div>
+    <section class="card stack">${thank()}</section></div>
+    <div class="stack">${board()}</div></div>`;
 }
 function fullB() {
-  if (!st.opened) return `<div class="stack"><div class="env"><h1>Your Santa has something to tell you</h1><p>Open it when you're ready. Nobody else can see this.</p><button class="btn btn--primary" data-act="open">Open it</button></div></div>`;
+  if (!st.opened) return `<div class="stack narrow"><div class="env"><h1>Your Santa has something to tell you</h1><p>Open it when you're ready. Nobody else can see this.</p><button class="btn btn--primary" data-act="open">Open it</button></div></div>`;
   return `<div class="stack">
-    <section class="card stack" style="text-align:center"><p class="muted">Your Santa was</p><h1 class="big"><span class="hl">${R.santa}</span></h1><p>${guessLine()}</p></section>
+    <section class="card stack center" style="text-align:center"><p class="muted">Your Santa was</p><h1 class="big tag--solo"><span class="hl">${R.santa}</span></h1><p>${guessLine()}</p></section>
+    <div class="stack split split--even">
     <section class="card stack">${thank()}</section>
-    <section class="card stack"><h2>Who else worked it out</h2>${detectives()}<h3>Best-kept secrets</h3>${hidden()}${optIn()}</section></div>`;
+    <section class="card stack"><h2>Who else worked it out</h2>${detectives()}<h3>Best-kept secrets</h3>${hidden()}${optIn()}</section></div></div>`;
 }
 function fullC() {
   const body = st.tab === 'det'
@@ -157,31 +179,32 @@ function fullC() {
     : `<p class="sm">Santas nobody managed to find.</p>${hidden()}`;
   return `<div class="stack">
     <div class="band"><h1>Your Santa was ${R.santa}</h1></div>
-    <p>${guessLine()}</p>
-    <section class="card stack">${thank()}</section>
+    <div class="stack split split--even">
+    <div class="stack"><p>${guessLine()}</p>
+    <section class="card stack">${thank()}</section></div>
     <section class="card stack"><div class="tabs" role="tablist" aria-label="Leaderboard">
       <button role="tab" aria-selected="${st.tab === 'det'}" data-act="tab" data-tab="det">Fastest detectives</button>
       <button role="tab" aria-selected="${st.tab === 'hid'}" data-act="tab" data-tab="hid">Best-kept secrets</button></div>
-      <div role="tabpanel">${body}</div>${optIn()}</section></div>`;
+      <div role="tabpanel">${body}</div>${optIn()}</section></div></div>`;
 }
 
 /* ---------- left: Santa deleted account ---------- */
 function left() {
-  return `<div class="stack"><section class="card stack"><span class="pill pill--mint">Backup gift arranged</span><h1>Your Santa left the group</h1><p>Your Santa left the group. Your organizer arranged a backup gift.</p><p class="muted">So there's no name to reveal this year. Your gift is on its way regardless.</p></section>
+  return `<div class="stack narrow"><section class="card stack"><span class="pill pill--mint">Backup gift arranged</span><h1>Your Santa left the group</h1><p>Your Santa left the group. Your organizer arranged a backup gift.</p><p class="muted">So there's no name to reveal this year. Your gift is on its way regardless.</p></section>
   <section class="card stack">${optIn()}</section></div>`;
 }
 
 /* ---------- empty: before reveal ---------- */
 function emptyA() {
-  return `<div class="stack"><section class="card stack"><h1>Reveal in</h1>${cdGrid()}<p class="sm">${revealDate}</p></section>
+  return `<div class="stack narrow narrow--wide"><section class="card stack center"><h1>Reveal in</h1>${cdGrid()}<p class="sm">${revealDate}</p></section>
     <section class="card stack"><h2>Your gift</h2>${giftLine()}${giftBtn()}</section></div>`;
 }
 function emptyB() {
-  return `<div class="stack"><div class="env"><h1><span class="num">${cdSentence()}</span></h1><p>Your Santa's name is sealed until ${revealDate}.</p></div>
+  return `<div class="stack narrow"><div class="env"><h1><span class="num">${cdSentence()}</span></h1><p>Your Santa's name is sealed until ${revealDate}.</p></div>
     <section class="card stack">${giftLine()}${giftBtn()}</section></div>`;
 }
 function emptyC() {
-  return `<div class="stack"><section class="card stack"><p class="muted">Your Santa is revealed on ${revealDate}</p>
+  return `<div class="stack split split--even"><section class="card stack"><p class="muted">Your Santa is revealed on ${revealDate}</p>
     <h1 class="num">${cdSentence()}</h1></section>
     <section class="card stack"><h2>Before then</h2><ul class="list"><li><span>Gift for ${S.giftee.name}</span><span class="pill ${S.gift.state === 'not_sent' ? '' : 'pill--mint'}">${S.gift.state === 'not_sent' ? 'Not sent yet' : 'Sent'}</span></li><li><span>Leaderboard</span><span class="sm">Opens after the reveal</span></li></ul>${giftBtn()}</section></div>`;
 }
@@ -190,10 +213,10 @@ function emptyC() {
 const skel = (h, w = '100%') => `<div class="skel" style="height:${h}px;width:${w}"></div>`;
 function loading(v) {
   const top = v === 'C' ? skel(64) : skel(190);
-  return `<div class="stack" aria-busy="true" aria-label="Loading your reveal">${top}<div class="card stack">${skel(20, '70%')}${skel(54)}</div><div class="card stack">${skel(24, '50%')}${skel(52)}${skel(52)}</div></div>`;
+  return `<div class="stack narrow narrow--wide" aria-busy="true" aria-label="Loading your reveal">${top}<div class="card stack">${skel(20, '70%')}${skel(54)}</div><div class="card stack">${skel(24, '50%')}${skel(52)}${skel(52)}</div></div>`;
 }
 function error(v) {
-  return `<section class="card stack" role="alert"><h1>We couldn't load your reveal</h1><p>Something went wrong on our side. Your Santa is safe, and nothing was lost.</p><button class="btn btn--primary" data-act="retry">Try again</button></section>`;
+  return `<section class="card stack narrow" role="alert"><h1>We couldn't load your reveal</h1><p>Something went wrong on our side. Your Santa is safe, and nothing was lost.</p><button class="btn btn--primary" data-act="retry">Try again</button></section>`;
 }
 
 /* ---------- render ---------- */

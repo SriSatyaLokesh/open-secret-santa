@@ -13,7 +13,7 @@ PROTOTYPE — throwaway code that answers "what should this screen look like?". 
 - **3 radically different variants** (A, B, C) of the same screen, switchable via `?variant=`. Different layout, information hierarchy and primary affordance — not colour tweaks. Give each a short name.
 - **States** via `?state=`: `full` always; add `empty`, `loading` (skeleton in the shape of the content, using `.skel`) and `error` (what broke + one action) wherever the screen loads data. Wire with `Prototype.init({ variants: {A:'…',B:'…',C:'…'}, states: [...], render(variant, state) })` rendering into `<main id="root">`.
 - Data comes only from `window.SAMPLE`. Interactions may update in-memory state and re-render (no network, no storage).
-- Mobile first: design at 375px wide, still fine at 1280px (content column capped, `.app` is 560px max).
+- Mobile AND desktop are both first-class. Phone at 375px; desktop at 1280-1440px. At `min-width: 900px` `.app` widens to 1120px and the screen MUST use the space with its own desktop layout (columns, side panels, split views), not a stretched phone column. Running text keeps a readable measure (`.measure`, 62ch).
 
 ## Rules (Hallmark floor, app scope, fast mode)
 - Every colour and font through tokens from `tokens.css`/`shared.css`. No literal colours or font-family in your `<style>` (the switcher is exempt).

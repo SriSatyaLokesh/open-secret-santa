@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <title>Secret Santa landing (prototype)</title>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<link href="https://api.fontshare.com/v2/css?f[]=chillax@500,600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../fonts/chillax.css">
 <link rel="stylesheet" href="../shared.css">
 <style>
 /* PROTOTYPE — throwaway. Landing screen: sign in, first-sign-in terms, invite context.
@@ -46,6 +46,29 @@
 .steps { display: flex; gap: var(--space-2xs); }
 .steps span { flex: 1; height: 6px; border-radius: var(--radius-pill); background: var(--color-paper-3); }
 .steps .on { background: var(--color-mint-deep); }
+
+/* desktop */
+.how { display: none; }
+@media (min-width: 900px) {
+  .land { grid-template-columns: 1fr 1fr; column-gap: var(--space-2xl); align-items: center; padding-block: var(--space-lg); }
+  .land > * { min-width: 0; }
+  .land .lede, .land .big p { max-width: 38ch; }
+  .land .big h1 { max-width: 12ch; }
+  /* A: how-it-works left, tag right */
+  .how { display: grid; gap: var(--space-md); align-content: center; }
+  .how h2 { font-size: var(--text-display-s); max-width: 14ch; }
+  .how ol { margin: 0; padding: 0; list-style: none; display: grid; gap: var(--space-sm); font-size: var(--text-lg); counter-reset: s; }
+  .how li { counter-increment: s; display: grid; grid-template-columns: 36px 1fr; gap: var(--space-sm); align-items: start; max-width: 38ch; }
+  .how li::before { content: counter(s); width: 36px; height: 36px; border-radius: var(--radius-pill); background: var(--color-mint); color: var(--color-ink); display: grid; place-items: center; font-weight: 600; }
+  [data-v="A"] .tag { max-width: 440px; justify-self: center; width: 100%; }
+  /* B: type left, action right */
+  [data-v="B"] .big { grid-column: 1; grid-row: 1 / span 2; }
+  [data-v="B"] .dock, [data-v="B"] .sheet { grid-column: 2; position: static; background: none; align-self: center; max-width: 440px; width: 100%; justify-self: center; }
+  /* C: invite left, sign-in right */
+  [data-v="C"] .envelope, [data-v="C"] .lede { grid-column: 1; }
+  [data-v="C"] .land > .stack, [data-v="C"].land > .stack { grid-column: 2; grid-row: 1 / span 2; align-self: center; max-width: 440px; width: 100%; justify-self: center; }
+  .land > .card.stack:only-child { grid-column: 1 / -1; max-width: 480px; justify-self: center; }
+}
 
 @media (prefers-reduced-motion: reduce) {
   .tag, .sheet { animation: none; }
@@ -89,7 +112,7 @@ function A(inv, err) {
     <h2>Before you start</h2>
     ${termsList()}
     ${agree()}`;
-  return `<section class="card tag stack" aria-label="${step === 'terms' ? 'Terms' : 'Welcome'}">${step === 'terms' ? back : front}</section>`;
+  return `<div class="how"><h2>How it works</h2><ol><li>Join with an invite link.</li><li>Add your wishlist and hints.</li><li>Names are drawn. Guess who got you.</li></ol></div><section class="card tag stack" aria-label="${step === 'terms' ? 'Terms' : 'Welcome'}">${step === 'terms' ? back : front}</section>`;
 }
 
 function B(inv, err) {
@@ -127,6 +150,7 @@ function render(variant, state) {
   const key = variant + state;
   if (key !== lastKey) { step = 'welcome'; lastKey = key; }
   const inv = (qs.get('invite') || state === 'invite') ? { ...G, code: qs.get('invite') || G.code } : null;
+  document.getElementById('root').dataset.v = variant;
   document.getElementById('root').innerHTML = VIEWS[variant](inv, state === 'error' && step === 'welcome');
 }
 document.getElementById('root').addEventListener('click', e => {
