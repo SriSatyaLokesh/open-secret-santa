@@ -1,0 +1,84 @@
+/* Hallmark · shape: app screen · genre: playful · theme: Hum (deal 1/3, seed secret-santa-web-app-8090·a403a592·2026-12-04·r0)
+ * nav: top bar with group name and tabs · signature: the gift tag (giftee card / thread as card stock) · states: loading, empty, error, full
+ * axes: light/rounded-sans/chromatic-yellow · posture: full-palette · contrast: pass · v2.0.0 */
+/* Hallmark · pre-emit critique: P_ H_ E_ S_ R_ V_ · weakest: shared layer only, each screen states its own */
+@import url("./tokens.css");
+@import url("./base.css");
+/* PROTOTYPE — throwaway. Shared Hum card-stock pieces for every screen prototype. */
+
+:root {
+  --grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='g'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .1 0 0 0 0 .1 0 0 0 0 .15 0 0 0 .07 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23g)'/%3E%3C/svg%3E");
+  --fibre: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='300' height='300'%3E%3Cfilter id='f'%3E%3CfeTurbulence type='turbulence' baseFrequency='.012 .2' numOctaves='2' seed='4'/%3E%3CfeColorMatrix values='0 0 0 0 .5 0 0 0 0 .45 0 0 0 0 .3 0 0 0 .05 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23f)'/%3E%3C/svg%3E");
+  --app-max: 560px;
+}
+
+body {
+  background: var(--grain), var(--fibre), var(--color-paper);
+  color: var(--color-ink);
+  font-family: var(--font-body);
+  font-weight: 500;
+  font-size: 17px;
+  line-height: 1.5;
+  min-height: 100dvh;
+}
+h1, h2, h3 { font-family: var(--font-display); font-weight: var(--display-weight); letter-spacing: var(--tracking-display); line-height: 1.05; margin: 0; overflow-wrap: break-word; min-width: 0; }
+p { margin: 0; }
+a { color: var(--color-accent-2); }
+.muted { color: var(--color-muted); }
+
+/* card-stock buttons */
+.btn {
+  --edge: 5px;
+  display: inline-flex; align-items: center; justify-content: center; gap: var(--space-xs);
+  border: 0; border-radius: var(--radius-stock); min-height: 54px; padding: 0 var(--space-lg);
+  font: 600 1rem/1 var(--font-body); color: var(--color-ink); cursor: pointer; text-decoration: none;
+  background: var(--grain), var(--fibre), var(--color-card);
+  box-shadow: inset 0 0 0 1px var(--color-rule), 0 var(--edge) 0 0 var(--color-edge);
+  transition: translate var(--dur-micro) var(--ease-snap), box-shadow var(--dur-micro) var(--ease-snap);
+}
+.btn--primary {
+  background: var(--grain), var(--fibre), var(--color-accent); color: var(--color-accent-ink);
+  box-shadow: 0 var(--edge) 0 0 var(--color-accent-deep), 2px calc(var(--edge) + 4px) 10px -3px color-mix(in oklab, var(--color-ink) 32%, transparent);
+  transition-timing-function: var(--ease-spring);
+}
+.btn--ink { background: var(--color-ink); color: var(--color-paper); box-shadow: 0 var(--edge) 0 0 var(--color-ink-2); }
+.btn--small { min-height: 44px; padding: 0 var(--space-md); font-size: .9375rem; }
+.btn:hover { --edge: 7px; translate: 0 -2px; }
+.btn:active { --edge: 1px; translate: 0 4px; }
+.btn:disabled, .btn[aria-disabled="true"] { opacity: .45; cursor: not-allowed; translate: none; --edge: 5px; }
+.btn:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-visible, [tabindex]:focus-visible, button:focus-visible {
+  outline: 3px solid var(--color-focus); outline-offset: 3px; transition: none;
+}
+
+/* inputs */
+.field { display: grid; gap: var(--space-2xs); }
+.field label { font-size: var(--text-sm); color: var(--color-ink-2); }
+.field .help { font-size: var(--text-sm); color: var(--color-muted); }
+.input, .field input, .field textarea, .field select {
+  min-height: 52px; border-radius: var(--radius-input); border: 1px solid var(--color-muted);
+  background: var(--color-card); color: var(--color-ink); font: 500 1rem/1.4 var(--font-body); padding: var(--space-sm) var(--space-md);
+}
+.field textarea { min-height: 96px; resize: vertical; }
+
+/* paper card */
+.card { background: var(--grain), var(--fibre), var(--color-card); border-radius: var(--radius-card); box-shadow: var(--shadow-card); padding: var(--space-lg); }
+
+/* pills */
+.pill { display: inline-flex; align-items: center; min-height: 32px; padding: 0 var(--space-sm); border-radius: var(--radius-pill); background: var(--color-paper-3); color: var(--color-ink-2); font-size: var(--text-sm); }
+.pill--on { background: var(--color-ink); color: var(--color-paper); }
+.pill--mint { background: var(--color-mint); color: var(--color-ink); }
+.pill--coral { background: var(--color-accent-3); color: var(--color-ink); }
+
+mark { background: color-mix(in oklab, var(--color-accent) 55%, transparent); color: inherit; box-decoration-break: clone; -webkit-box-decoration-break: clone; padding: 0 .15em; }
+
+/* app shell */
+.app { max-width: var(--app-max); margin: 0 auto; padding-inline: max(var(--space-md), env(safe-area-inset-left, 0px)); padding-block: var(--space-md) 120px; display: grid; gap: var(--space-lg); }
+.topbar { display: flex; align-items: center; justify-content: space-between; gap: var(--space-sm); min-height: 56px; }
+.wordmark { font: 600 1.15rem/1 var(--font-display); letter-spacing: var(--tracking-display); color: var(--color-ink); text-decoration: none; }
+
+/* skeleton */
+.skel { background: var(--color-paper-3); border-radius: var(--radius-stock); min-height: 20px; }
+
+@media (prefers-reduced-motion: reduce) {
+  .btn, .btn--primary { transition: none; }
+}

@@ -1,0 +1,304 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>My card - Secret Santa prototype</title>
+<meta name="description" content="Prototype of the My card screen: what my Santa sees and my private settings.">
+<link href="https://api.fontshare.com/v2/css?f[]=chillax@500,600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../shared.css">
+<style>
+/* PROTOTYPE — throwaway. My card: what my Santa sees plus my private settings.
+ * Hallmark · shape: app screen · genre: playful · theme: Hum (deal 1/3, seed secret-santa-web-app-8090·a403a592·2026-12-04·r0)
+ * nav: top bar with group name and tabs · signature: the gift tag (my card as the tag my Santa reads) · states: loading, empty, error, full
+ * axes: light/rounded-sans/chromatic-yellow · posture: full-palette · contrast: pass · v2.0.0 */
+/* Hallmark · pre-emit critique: P_ H_ E_ S_ R_ V_ · weakest: privacy chips risk repeating on every block, kept to one muted line each */
+
+.stack { display: grid; gap: var(--space-lg); }
+.head { display: grid; gap: var(--space-2xs); }
+.head h1 { font-size: var(--text-display); }
+.sec { display: grid; gap: var(--space-md); }
+.sec__top { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: var(--space-2xs) var(--space-sm); }
+.sec__top h2 { font-size: var(--text-section); }
+.priv { display: inline-flex; align-items: center; gap: var(--space-2xs); font-size: var(--text-sm); color: var(--color-muted); }
+.priv svg { width: 16px; height: 16px; flex: none; }
+.priv--me { color: var(--color-mint-deep); }
+.chips { display: flex; flex-wrap: wrap; gap: var(--space-xs); }
+.chip { min-height: 44px; padding: 0 var(--space-md); border-radius: var(--radius-pill); border: 1px solid var(--color-muted); background: var(--color-card); color: var(--color-ink); font: 500 .9375rem/1 var(--font-body); cursor: pointer; transition: translate var(--dur-micro) var(--ease-snap), box-shadow var(--dur-micro) var(--ease-snap); }
+.chip[aria-pressed="true"] { background: var(--color-ink); color: var(--color-paper); border-color: var(--color-ink); }
+.chip:active { translate: 0 2px; }
+.chip:disabled { opacity: .55; cursor: not-allowed; translate: none; }
+.row { display: flex; gap: var(--space-sm); align-items: end; }
+.row > .field { flex: 1; min-width: 0; }
+.wish { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-xs); }
+.wish li { display: flex; align-items: center; gap: var(--space-sm); min-height: 56px; padding: var(--space-xs) var(--space-md); border-radius: var(--radius-stock); background: var(--color-paper-2); }
+.wish__t { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.wish__t small { display: block; color: var(--color-muted); font-size: var(--text-sm); }
+.wish__p { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.x { min-width: 44px; min-height: 44px; border: 0; border-radius: var(--radius-stock); background: transparent; color: var(--color-muted); cursor: pointer; display: grid; place-items: center; }
+.x:hover { background: var(--color-paper-3); color: var(--color-ink); }
+.add { display: grid; gap: var(--space-sm); grid-template-columns: 1fr 120px; }
+.add .field--wide { grid-column: 1 / -1; }
+.add .btn { grid-column: 1 / -1; }
+.sw { display: flex; align-items: center; gap: var(--space-md); min-height: 56px; cursor: pointer; }
+.sw + .sw { border-top: 1px solid var(--color-rule); }
+.sw__t { flex: 1; min-width: 0; }
+.sw__t small { display: block; color: var(--color-muted); font-size: var(--text-sm); line-height: 1.35; }
+.sw input { appearance: none; width: 52px; height: 32px; flex: none; border-radius: var(--radius-pill); background: var(--color-paper-3); border: 1px solid var(--color-muted); position: relative; cursor: pointer; margin: 0; transition: background-color var(--dur-micro) var(--ease-snap); }
+.sw input::after { content: ""; position: absolute; top: 3px; left: 3px; width: 24px; height: 24px; border-radius: 50%; background: var(--color-ink); transition: translate var(--dur-short) var(--ease-out); }
+.sw input:checked { background: var(--color-accent); }
+.sw input:checked::after { translate: 20px 0; }
+.sw input:disabled { opacity: .55; cursor: not-allowed; }
+.lock { display: flex; gap: var(--space-sm); align-items: flex-start; padding: var(--space-sm) var(--space-md); border-radius: var(--radius-stock); background: var(--color-paper-3); color: var(--color-ink-2); font-size: var(--text-sm); line-height: 1.4; }
+.lock svg { width: 18px; height: 18px; flex: none; margin-top: 1px; }
+.alert { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-sm) var(--space-md); padding: var(--space-md); border-radius: var(--radius-stock); background: color-mix(in oklab, var(--color-accent-3) 22%, var(--color-card)); border: 1px solid var(--color-accent-3); }
+.alert p { flex: 1 1 200px; }
+.gift { display: grid; gap: var(--space-md); }
+.gift--done { background: color-mix(in oklab, var(--color-mint) 30%, var(--color-card)); }
+.savebar { position: sticky; bottom: calc(76px + env(safe-area-inset-bottom, 0px)); z-index: var(--z-raised); display: flex; align-items: center; gap: var(--space-md); justify-content: space-between; padding: var(--space-sm) var(--space-md); border-radius: var(--radius-card); background: var(--color-card); box-shadow: var(--shadow-card); }
+.savebar span { font-size: var(--text-sm); color: var(--color-muted); }
+.tabs { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-xs); padding: var(--space-2xs); border-radius: var(--radius-pill); background: var(--color-paper-3); }
+.tabs button { min-height: 48px; border: 0; border-radius: var(--radius-pill); background: transparent; color: var(--color-ink-2); font: 600 .9375rem/1.1 var(--font-body); cursor: pointer; padding: 0 var(--space-sm); }
+.tabs button[aria-selected="true"] { background: var(--color-card); color: var(--color-ink); box-shadow: var(--shadow-card); }
+.acc { display: grid; gap: var(--space-sm); }
+.acc details { border-radius: var(--radius-card); background: var(--grain), var(--fibre), var(--color-card); box-shadow: var(--shadow-card); }
+.acc summary { list-style: none; display: flex; align-items: center; gap: var(--space-sm); min-height: 64px; padding: var(--space-sm) var(--space-md); cursor: pointer; border-radius: var(--radius-card); }
+.acc summary::-webkit-details-marker { display: none; }
+.acc summary h2 { font-size: var(--text-title); flex: 1; min-width: 0; }
+.acc summary small { color: var(--color-muted); font-size: var(--text-sm); }
+.acc .body { padding: 0 var(--space-md) var(--space-lg); display: grid; gap: var(--space-md); }
+.tick { width: 28px; height: 28px; flex: none; border-radius: 50%; border: 2px solid var(--color-muted); display: grid; place-items: center; }
+.tick--on { background: var(--color-mint); border-color: var(--color-mint); color: var(--color-ink); }
+.tick svg { width: 16px; height: 16px; }
+.meter { height: 8px; border-radius: var(--radius-pill); background: var(--color-paper-3); overflow: hidden; }
+.meter i { display: block; height: 100%; background: var(--color-mint-deep); border-radius: inherit; transition: translate var(--dur-short) var(--ease-out); }
+.skel--h { min-height: 32px; width: 55%; }
+.skel--b { min-height: 120px; }
+@media (prefers-reduced-motion: reduce) {
+  .chip, .sw input, .sw input::after, .meter i { transition: none; }
+}
+</style>
+</head>
+<body>
+<div class="app">
+  <header class="topbar">
+    <a class="wordmark" href="../index.html">Secret Santa</a>
+    <span class="pill" id="groupName"></span>
+  </header>
+  <main id="root"></main>
+</div>
+<script src="../data.js"></script>
+<script src="../switcher.js"></script>
+<script>
+(function () {
+  const D = window.SAMPLE;
+  const root = document.getElementById('root');
+  document.getElementById('groupName').textContent = D.group.name;
+  let S = null, curState = null, curVariant = 'A';
+
+  const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const ico = {
+    eye: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>',
+    people: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c0-3.6 2.9-6 6.5-6s6.5 2.4 6.5 6"/><path d="M16 4.5a3.5 3.5 0 0 1 0 7M18 14.4c2 .7 3.5 2.5 3.5 5.6"/></svg>',
+    lock: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4.5" y="10.5" width="15" height="10" rx="2.5"/><path d="M8 10.5V8a4 4 0 0 1 8 0v2.5"/></svg>',
+    x: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>',
+    tick: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7"/></svg>'
+  };
+  const PRIV = {
+    santa: ['eye', 'Your Santa sees this', ''],
+    group: ['people', 'Everyone in the group sees this', ''],
+    me: ['lock', 'Only you see this', 'priv--me'],
+    addr: ['eye', 'Only your Santa sees this', '']
+  };
+  const priv = k => `<span class="priv ${PRIV[k][2]}">${ico[PRIV[k][0]]}${PRIV[k][1]}</span>`;
+
+  function fresh(state) {
+    const empty = state === 'empty';
+    return {
+      projects: empty ? [] : D.myProjects.slice(),
+      allProjects: D.projects.slice(),
+      wish: empty ? [] : D.myWishlist.map(w => ({ ...w })),
+      about: empty ? '' : D.myCard.about, allergies: empty ? '' : D.myCard.allergies,
+      pleaseNo: empty ? '' : D.myCard.pleaseNo, address: empty ? '' : D.myCard.address,
+      never: empty ? [] : ['u3'], out: false, noGame: false, board: true,
+      nw: { title: '', price: '', link: '' }, np: '',
+      got: false, gotOpen: false, what: '', thanks: '',
+      err: state === 'error', saved: false,
+      tab: S ? S.tab : 'santa', open: 'projects'
+    };
+  }
+  const locked = () => {
+    const q = new URLSearchParams(location.search).get('draw');
+    const d = q || (curState === 'empty' ? 'open' : D.group.drawState);
+    return d === 'locked';
+  };
+  const LOCK_WHY = 'The draw has run, so this is fixed. Changing it now could break the pairs.';
+  const lockNote = () => `<p class="lock">${ico.lock}<span>${LOCK_WHY}</span></p>`;
+
+  /* ---------- pieces ---------- */
+  const projectsBody = () => {
+    const L = locked();
+    return `<div class="chips" role="group" aria-label="My projects">${S.allProjects.map(p =>
+      `<button type="button" class="chip" aria-pressed="${S.projects.includes(p)}" data-act="proj" data-v="${esc(p)}" ${L ? 'disabled' : ''}>${esc(p)}</button>`).join('')}</div>
+    ${L ? lockNote() : `<div class="row"><div class="field"><label for="np">Not listed? Add a project</label>
+      <input id="np" data-f="np" value="${esc(S.np)}" placeholder="Project name"></div>
+      <button type="button" class="btn btn--small" data-act="addproj">Add</button></div>
+      <p class="muted" style="font-size:var(--text-sm)">New projects are added to the list for everyone.</p>`}`;
+  };
+  const wishBody = () => `
+    ${S.wish.length ? `<ul class="wish">${S.wish.map(w => `<li><div class="wish__t">${esc(w.title)}${w.link ? `<small><a href="${esc(w.link)}" target="_blank" rel="noopener">Link</a></small>` : ''}</div>
+      <span class="wish__p">${w.price ? '₹' + Number(w.price).toLocaleString('en-IN') : ''}</span>
+      <button type="button" class="x" data-act="rmwish" data-v="${esc(w.id)}" aria-label="Remove ${esc(w.title)}">${ico.x}</button></li>`).join('')}</ul>`
+      : `<p class="muted">Nothing here yet. Even one idea helps your Santa a lot.</p>`}
+    <div class="add">
+      <div class="field field--wide"><label for="nwt">Gift idea</label><input id="nwt" data-f="nw.title" value="${esc(S.nw.title)}" placeholder="Anything you would like, plain words are fine"></div>
+      <div class="field"><label for="nwl">Link, if you have one</label><input id="nwl" type="url" data-f="nw.link" value="${esc(S.nw.link)}" placeholder="Optional"></div>
+      <div class="field"><label for="nwp">Price in ₹</label><input id="nwp" inputmode="numeric" data-f="nw.price" value="${esc(S.nw.price)}" placeholder="Rough"></div>
+      <button type="button" class="btn btn--small" data-act="addwish">Add to my list</button>
+    </div>
+    <p class="muted" style="font-size:var(--text-sm)">Group budget is ₹${D.group.budgetMin} to ₹${D.group.budgetMax}.</p>`;
+  const textBody = () => `
+    <div class="field"><label for="about">About me</label><textarea id="about" data-f="about" placeholder="Sizes, favourite things, what makes you smile">${esc(S.about)}</textarea></div>
+    <div class="field"><label for="allergies">Allergies</label><input id="allergies" data-f="allergies" value="${esc(S.allergies)}" placeholder="Anything your Santa must avoid"></div>
+    <div class="field"><label for="pleaseNo">Please no</label><input id="pleaseNo" data-f="pleaseNo" value="${esc(S.pleaseNo)}" placeholder="Things you would rather not get">
+      <span class="help">Shown to your Santa in red before they buy.</span></div>`;
+  const addrBody = () => `<div class="field"><label for="address">Where should a gift be sent?</label>
+    <textarea id="address" data-f="address" placeholder="Optional, add it only if gifts will be posted">${esc(S.address)}</textarea>
+    <span class="help">Only your Santa sees this. It is deleted 30 days after the reveal.</span></div>`;
+  const neverBody = () => {
+    const L = locked();
+    return `<div class="chips" role="group" aria-label="Never pair with">${D.members.filter(m => m.id !== D.me.id).map(m =>
+      `<button type="button" class="chip" aria-pressed="${S.never.includes(m.id)}" data-act="never" data-v="${m.id}" ${L ? 'disabled' : ''}>${esc(m.name)}</button>`).join('')}</div>
+    ${L ? lockNote() : `<p class="muted" style="font-size:var(--text-sm)">The draw will never match you with anyone you pick, in either direction. They are never told.</p>`}`;
+  };
+  const toggle = (k, t, sub, dis) => `<label class="sw"><span class="sw__t">${t}<small>${sub}</small></span>
+    <input type="checkbox" data-t="${k}" ${S[k] ? 'checked' : ''} ${dis ? 'disabled' : ''}></label>`;
+  const togglesBody = () => {
+    const L = locked();
+    return `<div>
+      ${toggle('out', 'Sit this one out', L ? LOCK_WHY : 'You stay in the group but are left out of the draw.', L)}
+      ${D.group.gameOn ? toggle('noGame', 'Skip the guessing game', 'No hints or guesses for you. You still get a gift.') : ''}
+      ${toggle('board', 'Show me on the leaderboard', 'After the reveal, with your name. Turn off to stay off the board.')}
+    </div>`;
+  };
+  const giftPanel = () => {
+    if (!locked()) return '';
+    if (S.got) return `<section class="card gift gift--done" aria-live="polite"><div class="head"><h2>You got your gift</h2>
+      <p>Your Santa can see that it arrived${S.thanks ? ', and your thank-you' : ''}. They still do not know you know.</p></div>
+      <button type="button" class="btn btn--small" data-act="ungot" style="justify-self:start">Undo</button></section>`;
+    return `<section class="card gift"><div class="head"><h2>Did your gift arrive?</h2>
+      <p class="muted">You can tap this even if your Santa has not marked it as sent.</p></div>
+      ${S.gotOpen ? `<div class="field"><label for="what">What was it? (optional)</label><input id="what" data-f="what" value="${esc(S.what)}"></div>
+      <div class="field"><label for="thanks">A thank-you for your Santa (optional)</label><textarea id="thanks" data-f="thanks">${esc(S.thanks)}</textarea>
+        <span class="help">Your Santa sees this, text only.</span></div>
+      <div class="chips"><button type="button" class="btn btn--ink" data-act="gotconfirm">Confirm, I got it</button><button type="button" class="btn btn--small" data-act="gotclose">Not yet</button></div>`
+      : `<button type="button" class="btn btn--ink" data-act="gotopen" style="justify-self:start">I got it</button>`}</section>`;
+  };
+  const errorBar = () => S.err ? `<div class="alert" role="alert"><p><strong>Your card did not save.</strong> We could not reach the server. Nothing you typed is lost.</p>
+    <button type="button" class="btn btn--small" data-act="retry">Try saving again</button></div>` : '';
+  const saveBar = () => `<div class="savebar"><span aria-live="polite">${S.saved ? 'Saved just now' : 'Changes save when you press the button'}</span>
+    <button type="button" class="btn btn--primary btn--small" data-act="save">Save my card</button></div>`;
+
+  const sections = {
+    projects: ['Projects', 'group', projectsBody, () => S.projects.length],
+    wish: ['Wishlist', 'santa', wishBody, () => S.wish.length],
+    about: ['About me, allergies, please no', 'santa', textBody, () => S.about || S.allergies || S.pleaseNo],
+    address: ['Address', 'addr', addrBody, () => S.address],
+    never: ['Never pair with', 'me', neverBody, () => S.never.length],
+    toggles: ['My choices', 'me', togglesBody, () => true]
+  };
+  const sec = k => { const [t, p, b] = sections[k]; return `<section class="card sec" aria-labelledby="h-${k}"><div class="sec__top"><h2 id="h-${k}">${t}</h2>${priv(p)}</div>${b()}</section>`; };
+
+  /* ---------- variants ---------- */
+  function varA() { // one long tag, grouped by who sees it
+    return `<div class="stack">
+      <div class="head"><h1>My card</h1><p class="muted">This is the card your Santa reads. Each block says who can see it.</p></div>
+      ${errorBar()}${giftPanel()}
+      ${sec('projects')}${sec('wish')}${sec('about')}${sec('address')}${sec('never')}${sec('toggles')}
+      ${saveBar()}</div>`;
+  }
+  function varB() { // two tabs: Santa's side vs private
+    const t = S.tab;
+    return `<div class="stack">
+      <div class="head"><h1>My card</h1></div>
+      ${errorBar()}${giftPanel()}
+      <div class="tabs" role="tablist" aria-label="Card view">
+        <button role="tab" type="button" aria-selected="${t === 'santa'}" data-act="tab" data-v="santa">What my Santa sees</button>
+        <button role="tab" type="button" aria-selected="${t === 'me'}" data-act="tab" data-v="me">Just for me</button></div>
+      ${t === 'santa' ? `<div class="stack"><p class="muted">Your Santa reads this once the draw runs. They never learn who you are.</p>
+        ${sec('wish')}${sec('about')}${sec('address')}</div>`
+        : `<div class="stack"><p class="muted">Projects are visible to the group, the rest is private to you.</p>${sec('projects')}${sec('never')}${sec('toggles')}</div>`}
+      ${saveBar()}</div>`;
+  }
+  function varC() { // checklist accordion with progress
+    const keys = ['projects', 'wish', 'about', 'address', 'never'];
+    const done = keys.filter(k => sections[k][3]()).length;
+    return `<div class="stack">
+      <div class="head"><h1>My card</h1><p class="muted">${done} of ${keys.length} parts filled in. All are optional.</p>
+        <div class="meter" role="progressbar" aria-valuemin="0" aria-valuemax="${keys.length}" aria-valuenow="${done}" aria-label="Card progress"><i style="width:${done / keys.length * 100}%"></i></div></div>
+      ${errorBar()}${giftPanel()}
+      <div class="acc">${keys.concat('toggles').map(k => {
+        const [t, p, b, ok] = sections[k];
+        return `<details data-k="${k}" ${S.open === k ? 'open' : ''}><summary><span class="tick ${ok() && k !== 'toggles' ? 'tick--on' : ''}">${ok() && k !== 'toggles' ? ico.tick : ''}</span>
+          <h2>${t}</h2><small>${{ santa: 'Your Santa', group: 'Group', me: 'Only you', addr: 'Your Santa' }[p]}</small></summary>
+          <div class="body">${priv(p)}${b()}</div></details>`; }).join('')}</div>
+      ${saveBar()}</div>`;
+  }
+
+  function skeleton() {
+    return `<div class="stack" aria-busy="true" aria-label="Loading your card"><div class="skel skel--h"></div>
+      ${[0, 1, 2].map(() => `<div class="card sec"><div class="skel skel--h"></div><div class="skel skel--b"></div></div>`).join('')}</div>`;
+  }
+
+  function render(variant, state) {
+    if (state !== curState) { curState = state; S = fresh(state); }
+    curVariant = variant;
+    if (state === 'loading') { root.innerHTML = skeleton(); return; }
+    const keep = document.activeElement && document.activeElement.id;
+    root.innerHTML = variant === 'B' ? varB() : variant === 'C' ? varC() : varA();
+    if (keep) { const el = document.getElementById(keep); if (el) el.focus(); }
+  }
+  const redraw = () => render(curVariant, curState);
+
+  /* ---------- events ---------- */
+  const toggleIn = (arr, v) => { const i = arr.indexOf(v); i < 0 ? arr.push(v) : arr.splice(i, 1); };
+  root.addEventListener('input', e => {
+    const f = e.target.dataset.f; if (!f) return;
+    if (f.startsWith('nw.')) S.nw[f.slice(3)] = e.target.value; else S[f] = e.target.value;
+    S.saved = false;
+  });
+  root.addEventListener('change', e => {
+    const k = e.target.dataset.t; if (!k) return;
+    S[k] = e.target.checked; S.saved = false;
+  });
+  root.addEventListener('toggle', e => { // accordion: remember open section
+    const k = e.target.dataset && e.target.dataset.k; if (k && e.target.open) S.open = k;
+  }, true);
+  root.addEventListener('click', e => {
+    const b = e.target.closest('[data-act]'); if (!b) return;
+    const v = b.dataset.v, a = b.dataset.act;
+    if (a === 'proj') toggleIn(S.projects, v);
+    else if (a === 'never') toggleIn(S.never, v);
+    else if (a === 'addproj') { const n = S.np.trim(); if (!n) return; if (!S.allProjects.includes(n)) S.allProjects.push(n); if (!S.projects.includes(n)) S.projects.push(n); S.np = ''; }
+    else if (a === 'addwish') { const t = S.nw.title.trim(); if (!t) return; S.wish.push({ id: 'n' + Date.now(), title: t, price: S.nw.price.replace(/\D/g, ''), link: S.nw.link.trim() }); S.nw = { title: '', price: '', link: '' }; }
+    else if (a === 'rmwish') S.wish = S.wish.filter(w => w.id !== v);
+    else if (a === 'tab') S.tab = v;
+    else if (a === 'save') { S.err = false; S.saved = true; }
+    else if (a === 'retry') { S.err = false; S.saved = true; }
+    else if (a === 'gotopen') S.gotOpen = true;
+    else if (a === 'gotclose') S.gotOpen = false;
+    else if (a === 'gotconfirm') { S.got = true; S.gotOpen = false; }
+    else if (a === 'ungot') S.got = false;
+    if (['proj', 'never', 'addproj', 'addwish', 'rmwish'].includes(a)) S.saved = false;
+    redraw();
+  });
+
+  Prototype.init({
+    variants: { A: 'One long tag', B: 'Santa sees / just me', C: 'Checklist' },
+    states: ['full', 'empty', 'loading', 'error'],
+    render
+  });
+})();
+</script>
+</body>
+</html>

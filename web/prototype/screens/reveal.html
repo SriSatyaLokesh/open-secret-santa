@@ -1,0 +1,235 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Reveal (prototype)</title>
+<link href="https://api.fontshare.com/v2/css?f[]=chillax@500,600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../shared.css">
+<style>
+/* PROTOTYPE — throwaway. Reveal screen.
+ * Hallmark · shape: app screen · genre: playful · theme: Hum (deal 1/3, seed secret-santa-web-app-8090·a403a592·2026-12-04·r0)
+ * nav: top bar with group name and tabs · signature: the gift tag (the reveal is a coral tag with the Santa's name) · states: loading, empty (before reveal), error, full, left
+ * axes: light/rounded-sans/chromatic-yellow · posture: full-palette · contrast: pass · v2.0.0 */
+/* Hallmark · pre-emit critique: P_ H_ E_ S_ R_ V_ · weakest: countdown tiles in A are the busiest piece; kept to one row of four */
+
+.stack { display: grid; gap: var(--space-md); }
+.row { display: flex; flex-wrap: wrap; gap: var(--space-sm); align-items: center; }
+.sm { font-size: var(--text-sm); color: var(--color-muted); }
+h1 { font-size: var(--text-3xl); }
+h2 { font-size: var(--text-xl); }
+h3 { font-size: var(--text-lg); }
+.big { font-size: clamp(2.6rem, 14vw, 4.4rem); line-height: .98; }
+.num { font-variant-numeric: tabular-nums; }
+
+/* loud coral reveal tag */
+.tag {
+  position: relative; background: var(--grain), var(--fibre), var(--color-accent-3); color: var(--color-ink);
+  border-radius: var(--radius-card); padding: var(--space-xl) var(--space-lg) var(--space-lg);
+  box-shadow: var(--shadow-card); display: grid; gap: var(--space-xs);
+  animation: pop var(--dur-long) var(--ease-spring) both;
+}
+.tag::before { content: ""; position: absolute; top: 14px; left: 50%; translate: -50% 0; width: 18px; height: 18px; border-radius: 50%; background: var(--color-paper); box-shadow: inset 0 1px 2px color-mix(in oklab, var(--color-ink) 30%, transparent); }
+.tag > * { text-align: center; }
+.tag p { color: var(--color-ink); }
+@keyframes pop { from { opacity: 0; transform: scale(.94) rotate(-1.5deg); } to { opacity: 1; transform: none; } }
+
+/* countdown */
+.cd { display: grid; grid-template-columns: repeat(4, 1fr); gap: var(--space-xs); }
+.cd > div { background: var(--grain), var(--fibre), var(--color-card); border-radius: var(--radius-stock); box-shadow: inset 0 0 0 1px var(--color-rule), 0 4px 0 0 var(--color-edge); padding: var(--space-md) var(--space-2xs) var(--space-sm); text-align: center; display: grid; gap: var(--space-2xs); min-width: 0; }
+.cd b { font: 600 clamp(1.7rem, 9vw, 2.6rem)/1 var(--font-display); letter-spacing: var(--tracking-display); font-variant-numeric: tabular-nums; }
+.cd span { font-size: var(--text-sm); color: var(--color-muted); }
+
+/* sealed envelope (variant B) */
+.env { position: relative; background: var(--grain), var(--fibre), var(--color-kraft); border-radius: var(--radius-card); padding: var(--space-xl) var(--space-lg); color: var(--color-ink); box-shadow: var(--shadow-card); display: grid; gap: var(--space-sm); justify-items: center; text-align: center; overflow: hidden; }
+.env::before { content: ""; position: absolute; inset: 0 0 auto 0; height: 46%; background: color-mix(in oklab, var(--color-ink) 9%, transparent); clip-path: polygon(0 0, 100% 0, 50% 100%); }
+.env > * { position: relative; }
+.env p { color: var(--color-ink); }
+
+/* underline moment (variant B open) */
+.hl { background: linear-gradient(transparent 58%, var(--color-accent-3) 58% 92%, transparent 92%); padding-inline: .08em; }
+
+/* lists */
+.list { list-style: none; margin: 0; padding: 0; display: grid; }
+.list li { display: flex; align-items: center; justify-content: space-between; gap: var(--space-sm); min-height: 52px; padding: var(--space-xs) 0; border-top: 1px solid var(--color-rule); }
+.list li:first-child { border-top: 0; }
+.rank { width: 32px; height: 32px; border-radius: 50%; background: var(--color-paper-3); display: grid; place-items: center; font-size: var(--text-sm); flex: none; }
+.who { display: flex; align-items: center; gap: var(--space-sm); min-width: 0; overflow-wrap: anywhere; }
+
+/* opt-in */
+.check { display: flex; align-items: center; gap: var(--space-sm); min-height: 44px; cursor: pointer; }
+.check input { width: 24px; height: 24px; accent-color: var(--color-accent-2); flex: none; }
+
+/* tabs (variant C) */
+.tabs { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-xs); background: var(--color-paper-3); border-radius: var(--radius-stock); padding: var(--space-2xs); }
+.tabs button { min-height: 44px; border: 0; border-radius: calc(var(--radius-stock) - 4px); background: transparent; color: var(--color-ink-2); font: 600 .9375rem/1.2 var(--font-body); cursor: pointer; padding: 0 var(--space-xs); transition: background-color var(--dur-micro) var(--ease-snap), box-shadow var(--dur-micro) var(--ease-snap); }
+.tabs button[aria-selected="true"] { background: var(--color-card); box-shadow: var(--shadow-card); color: var(--color-ink); }
+.band { background: var(--grain), var(--fibre), var(--color-accent-3); border-radius: var(--radius-card); padding: var(--space-md) var(--space-lg); display: flex; align-items: baseline; gap: var(--space-sm); flex-wrap: wrap; box-shadow: var(--shadow-card); animation: pop var(--dur-long) var(--ease-spring) both; }
+.band h1 { font-size: var(--text-2xl); }
+
+.done { color: var(--color-mint-deep); }
+.skel-line { height: 18px; }
+
+@media (prefers-reduced-motion: reduce) {
+  .tag, .band { animation: none; }
+  .tabs button { transition: none; }
+}
+</style>
+</head>
+<body>
+<div class="app">
+  <header class="topbar">
+    <a class="wordmark" href="../index.html">Secret Santa</a>
+    <span class="pill" id="grp"></span>
+  </header>
+  <main id="root"></main>
+</div>
+<script src="../data.js"></script>
+<script src="../switcher.js"></script>
+<script>
+const S = window.SAMPLE, G = S.group, R = S.reveal;
+const mine = R.detectives.find(d => d.name === S.me.name);   // I found my Santa in the game
+const st = { thanked: false, drafting: false, draft: '', optIn: false, opened: false, tab: 'det' };
+let cur = { v: 'A', s: 'full' };
+const $ = (id) => document.getElementById(id);
+document.getElementById('grp').textContent = G.name;
+
+/* ---------- countdown ---------- */
+const target = new Date(G.revealAt).getTime();
+function parts() {
+  let ms = Math.max(0, target - Date.now()), s = Math.floor(ms / 1000);
+  return { d: Math.floor(s / 86400), h: Math.floor(s % 86400 / 3600), m: Math.floor(s % 3600 / 60), s: s % 60 };
+}
+const cdText = (k) => String(parts()[k]).padStart(k === 'd' ? 1 : 2, '0');
+const cdb = (k, label) => `<div><b data-cd="${k}">${cdText(k)}</b><span>${label}</span></div>`;
+const cdGrid = () => `<div class="cd" role="timer" aria-label="Time until reveal">${cdb('d','days')}${cdb('h','hours')}${cdb('m','minutes')}${cdb('s','seconds')}</div>`;
+const cdSentence = () => { const p = parts(); return `<span data-cd-line>${p.d} days, ${p.h} hours to go</span>`; };
+setInterval(() => {
+  document.querySelectorAll('[data-cd]').forEach(e => e.textContent = cdText(e.dataset.cd));
+  document.querySelectorAll('[data-cd-line]').forEach(e => { const p = parts(); e.textContent = `${p.d} days, ${p.h} hours to go`; });
+}, 1000);
+
+/* ---------- shared pieces ---------- */
+const revealDate = 'Thursday 24 December, 9:00 am IST';
+const giftLine = () => S.gift.state === 'not_sent'
+  ? `<p>You haven't marked your gift for ${S.giftee.name} as sent yet. Pop it in the post or hand it over before the 24th.</p>`
+  : `<p>Your gift for ${S.giftee.name} is on its way. Nothing more to do until the reveal.</p>`;
+const giftBtn = () => S.gift.state === 'not_sent' ? `<a class="btn btn--primary" href="./giftee.html">Mark as sent</a>` : '';
+
+function thank(primary = true) {
+  if (st.thanked) return `<p class="done" role="status">Thank-you sent to ${R.santa}. They'll see it today.</p>`;
+  if (!st.drafting) return `<div class="stack"><p>You haven't said thanks to ${R.santa} yet.</p><button class="btn ${primary ? 'btn--primary' : ''}" data-act="draft">Write a thank-you</button></div>`;
+  return `<form class="stack" data-act="send"><div class="field"><label for="ty">Your thank-you to ${R.santa}</label><textarea id="ty" rows="3" placeholder="The shuttlecocks were perfect...">${st.draft}</textarea></div><button class="btn btn--primary" type="submit">Send thank-you</button></form>`;
+}
+const guessLine = () => mine
+  ? `You worked it out in the game, in ${mine.guesses} ${mine.guesses === 1 ? 'guess' : 'guesses'}.`
+  : `You didn't catch them in the game. They kept the secret well.`;
+const optIn = () => `<label class="check"><input type="checkbox" data-act="opt" ${st.optIn ? 'checked' : ''}> <span>Show my name on the leaderboard</span></label><p class="sm">Off by default. Only people who opt in appear below.</p>`;
+
+function detectives() {
+  const rows = R.detectives.map((d, i) => `<li><span class="who"><span class="rank num">${i + 1}</span>${d.name}${d.name === S.me.name ? ' <span class="pill">You</span>' : ''}</span><span class="sm num">${d.guesses} ${d.guesses === 1 ? 'guess' : 'guesses'}</span></li>`).join('');
+  return `<ol class="list">${rows}</ol>`;
+}
+function hidden() {
+  return `<ul class="list">${R.hidden.map(h => `<li><span class="who">${h.name}</span><span class="sm">Never found</span></li>`).join('')}</ul>`;
+}
+const board = () => `<section class="card stack" aria-labelledby="lb"><h2 id="lb">Fastest detectives</h2><p class="sm">Fewest guesses to find their Santa.</p>${detectives()}</section>
+<section class="card stack" aria-labelledby="bk"><h2 id="bk">Best-kept secrets</h2><p class="sm">Santas nobody managed to find.</p>${hidden()}</section>
+<section class="card stack">${optIn()}</section>`;
+
+/* ---------- full: variants ---------- */
+function fullA() {
+  return `<div class="stack">
+    <div class="tag"><p>Your Santa was</p><h1 class="big">${R.santa}</h1><p>${guessLine()}</p></div>
+    <section class="card stack">${thank()}</section>
+    ${board()}</div>`;
+}
+function fullB() {
+  if (!st.opened) return `<div class="stack"><div class="env"><h1>Your Santa has something to tell you</h1><p>Open it when you're ready. Nobody else can see this.</p><button class="btn btn--primary" data-act="open">Open it</button></div></div>`;
+  return `<div class="stack">
+    <section class="card stack" style="text-align:center"><p class="muted">Your Santa was</p><h1 class="big"><span class="hl">${R.santa}</span></h1><p>${guessLine()}</p></section>
+    <section class="card stack">${thank()}</section>
+    <section class="card stack"><h2>Who else worked it out</h2>${detectives()}<h3>Best-kept secrets</h3>${hidden()}${optIn()}</section></div>`;
+}
+function fullC() {
+  const body = st.tab === 'det'
+    ? `<p class="sm">Fewest guesses to find their Santa.</p>${detectives()}`
+    : `<p class="sm">Santas nobody managed to find.</p>${hidden()}`;
+  return `<div class="stack">
+    <div class="band"><h1>Your Santa was ${R.santa}</h1></div>
+    <p>${guessLine()}</p>
+    <section class="card stack">${thank()}</section>
+    <section class="card stack"><div class="tabs" role="tablist" aria-label="Leaderboard">
+      <button role="tab" aria-selected="${st.tab === 'det'}" data-act="tab" data-tab="det">Fastest detectives</button>
+      <button role="tab" aria-selected="${st.tab === 'hid'}" data-act="tab" data-tab="hid">Best-kept secrets</button></div>
+      <div role="tabpanel">${body}</div>${optIn()}</section></div>`;
+}
+
+/* ---------- left: Santa deleted account ---------- */
+function left() {
+  return `<div class="stack"><section class="card stack"><span class="pill pill--mint">Backup gift arranged</span><h1>Your Santa left the group</h1><p>Your Santa left the group. Your organizer arranged a backup gift.</p><p class="muted">So there's no name to reveal this year. Your gift is on its way regardless.</p></section>
+  <section class="card stack">${optIn()}</section></div>`;
+}
+
+/* ---------- empty: before reveal ---------- */
+function emptyA() {
+  return `<div class="stack"><section class="card stack"><h1>Reveal in</h1>${cdGrid()}<p class="sm">${revealDate}</p></section>
+    <section class="card stack"><h2>Your gift</h2>${giftLine()}${giftBtn()}</section></div>`;
+}
+function emptyB() {
+  return `<div class="stack"><div class="env"><h1><span class="num">${cdSentence()}</span></h1><p>Your Santa's name is sealed until ${revealDate}.</p></div>
+    <section class="card stack">${giftLine()}${giftBtn()}</section></div>`;
+}
+function emptyC() {
+  return `<div class="stack"><section class="card stack"><p class="muted">Your Santa is revealed on ${revealDate}</p>
+    <h1 class="num">${cdSentence()}</h1></section>
+    <section class="card stack"><h2>Before then</h2><ul class="list"><li><span>Gift for ${S.giftee.name}</span><span class="pill ${S.gift.state === 'not_sent' ? '' : 'pill--mint'}">${S.gift.state === 'not_sent' ? 'Not sent yet' : 'Sent'}</span></li><li><span>Leaderboard</span><span class="sm">Opens after the reveal</span></li></ul>${giftBtn()}</section></div>`;
+}
+
+/* ---------- loading / error ---------- */
+const skel = (h, w = '100%') => `<div class="skel" style="height:${h}px;width:${w}"></div>`;
+function loading(v) {
+  const top = v === 'C' ? skel(64) : skel(190);
+  return `<div class="stack" aria-busy="true" aria-label="Loading your reveal">${top}<div class="card stack">${skel(20, '70%')}${skel(54)}</div><div class="card stack">${skel(24, '50%')}${skel(52)}${skel(52)}</div></div>`;
+}
+function error(v) {
+  return `<section class="card stack" role="alert"><h1>We couldn't load your reveal</h1><p>Something went wrong on our side. Your Santa is safe, and nothing was lost.</p><button class="btn btn--primary" data-act="retry">Try again</button></section>`;
+}
+
+/* ---------- render ---------- */
+const views = { full: { A: fullA, B: fullB, C: fullC }, empty: { A: emptyA, B: emptyB, C: emptyC } };
+function render(v, s) {
+  cur = { v, s };
+  const root = $('root');
+  let html;
+  if (s === 'loading') html = loading(v);
+  else if (s === 'error') html = error(v);
+  else if (s === 'left') html = left();
+  else html = views[s][v]();
+  root.innerHTML = html;
+}
+
+document.addEventListener('click', (e) => {
+  const t = e.target.closest('[data-act]'); if (!t || t.tagName === 'FORM') return;
+  const a = t.dataset.act, ta = $('ty'); if (ta) st.draft = ta.value;
+  if (a === 'draft') st.drafting = true;
+  else if (a === 'open') st.opened = true;
+  else if (a === 'tab') st.tab = t.dataset.tab;
+  else if (a === 'retry') { location.href = '?variant=' + cur.v + '&state=full'; return; }
+  else if (a === 'opt') { st.optIn = t.checked; return; }
+  else return;
+  render(cur.v, cur.s);
+  const f = $('ty'); if (f && a === 'draft') f.focus();
+});
+document.addEventListener('submit', (e) => {
+  e.preventDefault(); st.thanked = true; render(cur.v, cur.s);
+});
+
+Prototype.init({
+  variants: { A: 'Gift tag', B: 'Sealed envelope', C: 'Band and tabs' },
+  states: ['full', 'empty', 'loading', 'error', 'left'],
+  render
+});
+</script>
+</body>
+</html>

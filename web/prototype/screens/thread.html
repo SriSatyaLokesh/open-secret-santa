@@ -1,0 +1,394 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Hint and Guess thread</title>
+<meta name="description" content="The private hint and guess thread between a Secret Santa and their giftee.">
+<link href="https://api.fontshare.com/v2/css?f[]=chillax@500,600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../shared.css">
+<style>
+/* PROTOTYPE — throwaway. Hint and Guess thread, three variants.
+ * Hallmark · shape: app screen · genre: playful · theme: Hum (deal 1/3, seed secret-santa-web-app-8090·a403a592·2026-12-04·r0)
+ * nav: top bar with group name · signature: the gift tag (every message is card stock; the verdict is the one loud coral moment) · states: loading, empty, error, full, gameoff, capped
+ * axes: light/rounded-sans/chromatic-yellow · posture: full-palette · contrast: pass · v2.0.0 */
+/* Hallmark · pre-emit critique: P_ H_ E_ S_ R_ V_ · weakest: variant C tag tilt is decorative, kept at under 1 degree */
+
+.thread { display: grid; gap: var(--space-md); }
+.head { display: grid; gap: var(--space-2xs); }
+.head h1 { font-size: var(--text-2xl); }
+.head p { color: var(--color-muted); font-size: var(--text-sm); }
+
+/* side toggle */
+.sides { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-2xs); padding: var(--space-2xs); background: var(--color-paper-3); border-radius: var(--radius-stock); }
+.sides button { min-height: 48px; border: 0; border-radius: calc(var(--radius-stock) - 4px); background: transparent; color: var(--color-ink-2); font: 600 1rem/1 var(--font-body); cursor: pointer; transition: box-shadow var(--dur-micro) var(--ease-snap), translate var(--dur-micro) var(--ease-snap); }
+.sides button[aria-selected="true"] { background: var(--color-card); color: var(--color-ink); box-shadow: inset 0 0 0 1px var(--color-rule), 0 3px 0 0 var(--color-edge); }
+
+/* counters */
+.count-text strong { font-weight: 600; }
+.count-text { font-size: var(--text-md); }
+.segs { display: flex; gap: var(--space-2xs); }
+.segs i { flex: 1; height: 10px; border-radius: 3px; background: var(--color-paper-3); }
+.segs i.on { background: var(--color-ink); }
+.meterA { display: grid; gap: var(--space-sm); }
+.meterA > div { display: grid; gap: var(--space-xs); }
+.tiles { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-sm); }
+.tiles.one { grid-template-columns: 1fr; }
+.tile { background: var(--color-card); border-radius: var(--radius-stock); box-shadow: inset 0 0 0 1px var(--color-rule); padding: var(--space-sm) var(--space-md); display: grid; gap: var(--space-3xs); }
+.tile b { font: 600 var(--text-3xl)/1 var(--font-display); letter-spacing: var(--tracking-display); }
+.tile span { font-size: var(--text-sm); color: var(--color-muted); }
+.ruler { display: grid; gap: var(--space-sm); }
+.ruler > div { display: grid; gap: var(--space-2xs); }
+.ticks { display: flex; justify-content: space-between; height: 18px; border-bottom: 2px solid var(--color-ink); }
+.ticks i { width: 2px; background: var(--color-paper-3); align-self: end; height: 10px; }
+.ticks i.on { background: var(--color-ink); height: 18px; }
+
+/* kind labels */
+.kind { display: inline-flex; align-items: center; min-height: 24px; padding: 0 var(--space-xs); border-radius: var(--radius-pill); font-size: var(--text-sm); color: var(--color-ink); background: var(--color-paper-3); width: fit-content; }
+.kind--hint { background: color-mix(in oklab, var(--color-accent) 60%, var(--color-card)); }
+.kind--question { background: var(--color-sugar); }
+.kind--answer { background: var(--color-hill-2); }
+.who { font-size: var(--text-sm); color: var(--color-muted); }
+
+/* bubbles (A) */
+.log { display: grid; gap: var(--space-md); }
+.msg { display: grid; gap: var(--space-xs); max-width: 86%; }
+.msg.mine { justify-self: end; }
+.msg .meta { display: flex; align-items: center; gap: var(--space-xs); flex-wrap: wrap; }
+.msg.mine .meta { justify-content: flex-end; }
+.bub { padding: var(--space-sm) var(--space-md); border-radius: var(--radius-card); background: var(--grain), var(--fibre), var(--color-card); box-shadow: var(--shadow-card); overflow-wrap: anywhere; }
+.msg.mine .bub { background: var(--color-sugar); border-bottom-right-radius: var(--space-xs); box-shadow: none; }
+.msg:not(.mine) .bub { border-bottom-left-radius: var(--space-xs); }
+
+/* verdict */
+.verdict { display: inline-flex; align-items: center; min-height: 36px; padding: 0 var(--space-md); border-radius: var(--radius-stock); font-weight: 600; background: var(--color-paper-3); width: fit-content; margin-top: var(--space-xs); }
+.verdict--yes { background: var(--color-accent-3); color: var(--color-ink); animation: pop var(--dur-long) var(--ease-spring) both; }
+@keyframes pop { from { transform: scale(.85); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+.system { text-align: center; color: var(--color-ink-2); font-size: var(--text-sm); padding: var(--space-xs) var(--space-md); background: var(--color-hill-1); border-radius: var(--radius-stock); }
+
+/* report */
+.link-btn { min-height: 44px; padding: 0 var(--space-xs); border: 0; background: none; color: var(--color-accent-2); font: 500 var(--text-sm)/1 var(--font-body); text-decoration: underline; cursor: pointer; }
+.confirm { display: grid; gap: var(--space-xs); padding: var(--space-sm); border-radius: var(--radius-stock); background: var(--color-paper-2); font-size: var(--text-sm); }
+.confirm .row { display: flex; gap: var(--space-xs); flex-wrap: wrap; }
+.reported { font-size: var(--text-sm); color: var(--color-muted); }
+
+/* composer */
+.composer { display: grid; gap: var(--space-sm); }
+.seg { display: flex; gap: var(--space-xs); flex-wrap: wrap; }
+.seg button { min-height: 44px; padding: 0 var(--space-md); border-radius: var(--radius-pill); border: 1px solid var(--color-muted); background: var(--color-card); color: var(--color-ink); font: 600 var(--text-sm)/1 var(--font-body); cursor: pointer; }
+.seg button[aria-pressed="true"] { background: var(--color-ink); color: var(--color-paper); border-color: var(--color-ink); }
+.seg button:disabled { opacity: .45; cursor: not-allowed; }
+.composer .foot { display: flex; align-items: center; justify-content: space-between; gap: var(--space-sm); flex-wrap: wrap; }
+.composer .foot .help { font-size: var(--text-sm); color: var(--color-muted); }
+.composer .foot .help.bad { color: var(--color-error); }
+.composer textarea { width: 100%; box-sizing: border-box; }
+.dock { position: sticky; bottom: 76px; z-index: var(--z-raised); }
+.notice { padding: var(--space-sm) var(--space-md); border-radius: var(--radius-stock); background: var(--color-paper-2); font-size: var(--text-sm); color: var(--color-ink-2); }
+
+/* guess picker */
+.picker { display: flex; flex-wrap: wrap; gap: var(--space-xs); }
+.picker button { min-height: 44px; padding: 0 var(--space-md); border-radius: var(--radius-pill); border: 1px solid var(--color-muted); background: var(--color-card); color: var(--color-ink); font: 600 var(--text-sm)/1 var(--font-body); cursor: pointer; }
+.picker button[aria-pressed="true"] { background: var(--color-ink); color: var(--color-paper); border-color: var(--color-ink); }
+.picker button:disabled { opacity: .45; cursor: not-allowed; }
+
+/* B: guess board + rail log */
+.hero { display: grid; gap: var(--space-md); }
+.hero h2 { font-size: var(--text-xl); }
+.rail { display: grid; }
+.rail .row { display: grid; grid-template-columns: 92px 1fr; gap: var(--space-md); padding: var(--space-md) 0; border-top: 1px solid var(--color-rule); }
+.rail .row:first-child { border-top: 0; }
+.rail .side { display: grid; gap: var(--space-2xs); align-content: start; }
+.rail .body { display: grid; gap: var(--space-2xs); min-width: 0; overflow-wrap: anywhere; }
+.rail .row.mine .body { }
+
+/* C: tags on a string */
+.string { position: relative; display: grid; gap: var(--space-lg); padding-left: var(--space-lg); }
+.string::before { content: ""; position: absolute; left: 7px; top: 0; bottom: 0; width: 2px; background: var(--color-kraft); }
+.tag { position: relative; display: grid; gap: var(--space-xs); padding: var(--space-md) var(--space-md) var(--space-md) var(--space-lg); background: var(--grain), var(--fibre), var(--color-card); box-shadow: var(--shadow-card); border-radius: 6px var(--radius-stock) var(--radius-stock) var(--radius-stock); transform: rotate(-.5deg); }
+.tag:nth-child(even) { transform: rotate(.5deg); }
+.tag.mine { background: var(--color-sugar); box-shadow: none; }
+.tag::before { content: ""; position: absolute; left: var(--space-xs); top: var(--space-md); width: 10px; height: 10px; border-radius: 50%; background: var(--color-paper); box-shadow: inset 0 0 0 2px var(--color-kraft); }
+.tag .meta { display: flex; align-items: center; gap: var(--space-xs); flex-wrap: wrap; }
+.tag p { overflow-wrap: anywhere; }
+.writebar { position: sticky; bottom: 76px; z-index: var(--z-raised); display: flex; justify-content: center; }
+dialog { inset-inline: 16px; margin-inline: auto; width: auto; max-width: 520px; border: 0; border-radius: var(--radius-card); padding: var(--space-lg); background: var(--color-card); color: var(--color-ink); box-shadow: var(--shadow-card); font-family: var(--font-body); }
+dialog::backdrop { background: color-mix(in oklab, var(--color-ink) 45%, transparent); }
+dialog .dh { display: flex; justify-content: space-between; align-items: center; margin-bottom: var(--space-md); }
+dialog h2 { font-size: var(--text-xl); }
+
+/* states */
+.empty { display: grid; gap: var(--space-md); justify-items: start; }
+.empty h2 { font-size: var(--text-xl); }
+.starters { display: grid; gap: var(--space-xs); width: 100%; }
+.starters button { text-align: left; min-height: 48px; padding: var(--space-xs) var(--space-md); border-radius: var(--radius-stock); border: 1px dashed var(--color-muted); background: transparent; color: var(--color-ink); font: 500 1rem/1.35 var(--font-body); cursor: pointer; }
+.skel { animation: pulse 1.4s ease-in-out infinite; }
+@keyframes pulse { 50% { opacity: .55; } }
+.sk-b { height: 64px; border-radius: var(--radius-card); }
+
+@media (prefers-reduced-motion: reduce) {
+  .skel, .verdict--yes { animation: none; }
+  .sides button { transition: none; }
+}
+</style>
+</head>
+<body>
+<div class="app">
+  <div class="topbar"><span class="wordmark">Secret Santa</span><span class="pill" id="grp"></span></div>
+  <main id="root"></main>
+</div>
+<script src="../data.js"></script>
+<script src="../switcher.js"></script>
+<script>
+(function () {
+  const S0 = window.SAMPLE, TH = S0.thread;
+  const KIND = { hint: 'Hint', question: 'Question', answer: 'Answer', guess: 'Guess' };
+  const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  const LINK = /(https?:|www\.|\b[\w-]+\.(com|in|io|net|org|co|app|dev)\b)/i;
+  document.getElementById('grp').textContent = S0.group.name;
+  const others = S0.members.filter(m => m.id !== S0.me.id);
+  const SECRET_SANTA = 'Rohit'; // the demo's correct guess
+
+  let T, lastState, V = 'A', ST = 'full', forced = null;
+
+  function fresh(state) {
+    const full = state === 'full' || state === 'gameoff' || state === 'capped';
+    const santa = { // I am the giftee
+      msgs: full ? TH.messages.map(m => ({ ...m })) : [], left: full ? TH.mineLeft : 10,
+      guessesLeft: full ? TH.guessesLeft : TH.guessCap, cap: TH.guessCap, solved: null, kinds: ['question', 'guess'],
+    };
+    const giftee = { // I am the Santa
+      msgs: full ? [
+        { from: 'them', kind: 'question', body: 'Is it something I could use at work?' },
+        { from: 'me', kind: 'answer', body: 'Yes, mostly.' },
+        { from: 'me', kind: 'hint', body: 'It fits in a bag.' },
+      ] : [], left: full ? 7 : 10, kinds: ['hint', 'answer'],
+    };
+    if (state === 'capped') { santa.left = 0; santa.guessesLeft = 0; giftee.left = 0; }
+    return { side: 'santa', gameOn: state !== 'gameoff', sides: { santa, giftee }, kind: null, pick: null, draft: '', reporting: null, reported: {}, sheet: false };
+  }
+
+  const cur = () => T.sides[T.side];
+  const isGiftee = () => T.side === 'santa';
+  const guessing = () => isGiftee() && T.gameOn;
+  const kinds = () => cur().kinds.filter(k => k !== 'guess' || T.gameOn);
+  const kind = () => (kinds().includes(T.kind) ? T.kind : kinds()[0]);
+  function guessBlock() {
+    const s = cur();
+    if (!T.gameOn) return 'Guessing is off in groups under 6 people, because a guess would nearly give the Santa away. Questions still work.';
+    if (s.solved) return 'You found your Santa: ' + s.solved + '.';
+    if (s.guessesLeft <= 0) return 'No guesses left. Nothing is revealed, and questions still work.';
+    return null;
+  }
+  const typed = () => kind() !== 'guess';
+  const linkBad = () => LINK.test(T.draft);
+
+  // ----- actions
+  function send() {
+    const s = cur(), body = T.draft.trim();
+    if (!body || body.length > 280 || linkBad() || s.left <= 0) return;
+    s.msgs.push({ from: 'me', kind: kind(), body }); s.left--; T.draft = ''; T.sheet = false; draw();
+  }
+  function guess() {
+    const s = cur();
+    if (!T.pick || guessBlock() || s.left <= 0) return;
+    const name = others.find(m => m.id === T.pick).name, correct = name === SECRET_SANTA;
+    s.msgs.push({ from: 'me', kind: 'guess', guess: { name, correct } }); s.left--; s.guessesLeft--; T.pick = null; T.sheet = false;
+    if (correct) { s.solved = name; T.sides.giftee.msgs.push({ from: 'sys', kind: 'system', body: 'Your giftee found you.' }); }
+    draw();
+  }
+
+  // ----- pieces
+  function segs(left, total) { return '<div class="segs" aria-hidden="true">' + Array.from({ length: total }, (_, i) => '<i class="' + (i < left ? 'on' : '') + '"></i>').join('') + '</div>'; }
+  function ticks(left, total) { return '<div class="ticks" aria-hidden="true">' + Array.from({ length: total }, (_, i) => '<i class="' + (i < left ? 'on' : '') + '"></i>').join('') + '</div>'; }
+  const msgText = s => '<span class="count-text"><strong>' + s.left + ' of 10</strong> messages left</span>';
+  const gText = s => '<span class="count-text"><strong>' + s.guessesLeft + ' of ' + s.cap + '</strong> guesses left</span>';
+
+  function counter() {
+    const s = cur(), g = guessing();
+    if (V === 'A') return '<div class="card meterA"><div>' + msgText(s) + segs(s.left, 10) + '</div>' + (g ? '<div>' + gText(s) + segs(s.guessesLeft, s.cap) + '</div>' : '') + '</div>';
+    if (V === 'B') return '<div class="tiles' + (g ? '' : ' one') + '"><div class="tile"><b>' + s.left + '</b><span>of 10 messages left</span></div>' + (g ? '<div class="tile"><b>' + s.guessesLeft + '</b><span>of ' + s.cap + ' guesses left</span></div>' : '') + '</div>';
+    return '<div class="ruler"><div>' + msgText(s) + ticks(s.left, 10) + '</div>' + (g ? '<div>' + gText(s) + ticks(s.guessesLeft, s.cap) + '</div>' : '') + '</div>';
+  }
+
+  function sideName(m) { return m.from === 'me' ? 'You' : isGiftee() ? 'Your Santa' : S0.giftee.name; }
+
+  function reportUI(i, m) {
+    if (m.from !== 'them') return '';
+    if (T.reported[T.side + i]) return '<p class="reported">Reported. The admin sees the text, never who wrote it.</p>';
+    if (T.reporting === T.side + i) return '<div class="confirm"><span>Report this message? The admin will see the text, not who wrote it.</span><div class="row"><button class="btn btn--small" data-act="report-yes" data-i="' + i + '">Send report</button><button class="btn btn--small" data-act="report-no">Cancel</button></div></div>';
+    return '<button class="link-btn" data-act="report" data-i="' + i + '" aria-label="Report this message">Report</button>';
+  }
+
+  function verdict(m) {
+    if (m.kind !== 'guess') return '';
+    return m.guess.correct ? '<span class="verdict verdict--yes">Yes! ' + esc(m.guess.name) + ' is your Santa</span>' : '<span class="verdict">Not them</span>';
+  }
+  function body(m) { return m.kind === 'guess' ? '<p>You guessed <strong>' + esc(m.guess.name) + '</strong>.</p>' : '<p>' + esc(m.body) + '</p>'; }
+  const kindTag = m => '<span class="kind kind--' + m.kind + '">' + KIND[m.kind] + '</span>';
+
+  function log() {
+    const ms = cur().msgs;
+    const items = ms.map((m, i) => {
+      if (m.kind === 'system') return '<div class="system">' + esc(m.body) + '</div>';
+      const mine = m.from === 'me', cls = mine ? ' mine' : '';
+      if (V === 'A') return '<div class="msg' + cls + '"><div class="meta">' + kindTag(m) + '<span class="who">' + sideName(m) + '</span></div><div class="bub">' + body(m) + '</div>' + verdict(m) + reportUI(i, m) + '</div>';
+      if (V === 'B') return '<div class="row' + cls + '"><div class="side">' + kindTag(m) + '<span class="who">' + sideName(m) + '</span></div><div class="body">' + body(m) + verdict(m) + reportUI(i, m) + '</div></div>';
+      return '<div class="tag' + cls + '"><div class="meta">' + kindTag(m) + '<span class="who">' + sideName(m) + '</span></div>' + body(m) + verdict(m) + reportUI(i, m) + '</div>';
+    }).join('');
+    const wrap = V === 'A' ? 'log' : V === 'B' ? 'rail' : 'string';
+    return '<div class="' + wrap + '" role="log" aria-label="Messages" aria-live="polite">' + items + '</div>';
+  }
+
+  function picker() {
+    const s = cur(), dis = !!guessBlock() || s.left <= 0;
+    return '<div class="picker" role="group" aria-label="Pick who you think your Santa is">' + others.map(m => '<button type="button" data-act="pick" data-id="' + m.id + '" aria-pressed="' + (T.pick === m.id) + '"' + (dis ? ' disabled' : '') + '>' + esc(m.name) + '</button>').join('') + '</div>';
+  }
+  function textBox(id) {
+    const s = cur(), k = kind(), left = 280 - T.draft.length, bad = linkBad();
+    const ph = { hint: 'A clue that points at you without giving you away', question: 'Ask your Santa anything', answer: 'Answer ' + S0.giftee.name + "'s question" }[k];
+    return '<div class="field"><label for="' + id + '">Your ' + KIND[k].toLowerCase() + '</label><textarea id="' + id + '" maxlength="280" rows="3" placeholder="' + esc(ph) + '"' + (s.left <= 0 ? ' disabled' : '') + '>' + esc(T.draft) + '</textarea></div>' +
+      '<div class="foot"><span class="help' + (bad ? ' bad' : '') + '" id="help">' + (bad ? 'Links are not allowed. Text only.' : left + ' characters left. Text only, no links.') + '</span></div>';
+  }
+  function sendBtn(primary, id) {
+    const s = cur(), dis = s.left <= 0 || !T.draft.trim() || linkBad();
+    return '<button class="btn' + (primary ? ' btn--primary' : '') + '" id="' + (id || 'send') + '" data-act="send"' + (dis ? ' disabled' : '') + '>Send ' + KIND[kind()].toLowerCase() + '</button>';
+  }
+  function guessBtn(primary) {
+    const s = cur(), dis = !T.pick || !!guessBlock() || s.left <= 0;
+    const n = T.pick ? others.find(m => m.id === T.pick).name : '';
+    return '<button class="btn' + (primary ? ' btn--primary' : '') + '" data-act="guess"' + (dis ? ' disabled' : '') + '>' + (n ? 'Guess ' + esc(n) : 'Pick a name to guess') + '</button>';
+  }
+  function kindSeg() {
+    const ks = kinds(); if (ks.length < 2) return '';
+    
+    return '<div class="seg" role="group" aria-label="Message type">' + ks.map(k => '<button type="button" data-act="kind" data-k="' + k + '" aria-pressed="' + (kind() === k) + '"' + '>' + KIND[k] + '</button>').join('') + '</div>';
+  }
+  function capNotice() {
+    const s = cur();
+    if (s.left > 0) return '';
+    return '<p class="notice">You have used all 10 messages, so this thread is read only for you. ' + (isGiftee() ? 'Your Santa can still reply.' : S0.giftee.name + ' can still write to you.') + '</p>';
+  }
+
+  // full composer: kind switch, then the type-specific input
+  function composer(id) {
+    const s = cur();
+    if (s.left <= 0) return capNotice();
+    let inner = kindSeg();
+    if (kind() === 'guess') {
+      const gb = guessBlock();
+      inner += (gb ? '<p class="notice">' + esc(gb) + '</p>' : '<p class="who">Pick from everyone in ' + esc(S0.group.name) + '. You get an answer right away, only you see it.</p>') + picker() + '<div class="foot">' + guessBtn(true) + '</div>';
+    } else {
+      inner += textBox(id) + '<div class="foot">' + sendBtn(true, 'send') + '</div>';
+    }
+    return '<div class="composer">' + inner + '</div>';
+  }
+
+  // ----- headers
+  function heading() {
+    const sub = isGiftee()
+      ? 'Ask questions and make guesses. Your Santa sends hints and answers.'
+      : 'Send hints and answer questions. ' + S0.giftee.name + ' asks and guesses.';
+    return '<div class="head"><h1>' + (isGiftee() ? 'Your Santa' : 'Your giftee, ' + esc(S0.giftee.name)) + '</h1><p>' + sub + '</p></div>' +
+      '<div class="sides" role="tablist" aria-label="Which thread">' +
+      ['santa', 'giftee'].map(k => '<button role="tab" data-act="side" data-s="' + k + '" aria-selected="' + (T.side === k) + '">' + (k === 'santa' ? 'My Santa' : 'My giftee') + '</button>').join('') + '</div>';
+  }
+  function gameNote() { return T.gameOn || !isGiftee() ? '' : '<p class="notice">Guessing is off in groups under 6 people, because a guess would nearly give the Santa away. Questions still work.</p>'; }
+
+  // ----- empty
+  const STARTERS = { hint: ['I have been on a project you have heard of.', 'My desk always has something green on it.', 'You will see me at the 4pm chai run.'], question: ['Are you on one of my projects?', 'Do you sit near me?', 'Is there a team you are always at the table with?'] };
+  function empty() {
+    const k = kind(), g = isGiftee();
+    return '<div class="card empty"><h2>' + (g ? 'Ask your Santa the first question' : 'Send your first hint to ' + esc(S0.giftee.name)) + '</h2><p class="muted">' + (g ? 'Nobody has written yet. A good first question is small and friendly.' : 'Nothing sent yet. A first hint can be tiny, you have 10 messages.') + '</p>' +
+      '<div class="starters">' + (STARTERS[g ? 'question' : 'hint']).map(t => '<button type="button" data-act="starter" data-t="' + esc(t) + '">' + esc(t) + '</button>').join('') + '</div></div>';
+  }
+
+  // ----- variants
+  function bodyFor(hasMsgs) {
+    const s = cur();
+    if (V === 'A') {
+      return heading() + counter() + gameNote() + (hasMsgs ? log() : empty()) + '<div class="dock card">' + composer('draft') + '</div>';
+    }
+    if (V === 'B') {
+      let hero;
+      if (isGiftee()) {
+        const gb = guessBlock();
+        hero = '<div class="card hero"><h2>' + (s.solved ? 'You found your Santa' : 'Who is your Santa?') + '</h2>' +
+          (s.solved ? '<p class="verdict verdict--yes">Yes! ' + esc(s.solved) + ' is your Santa</p>' : gb ? '<p class="notice">' + esc(gb) + '</p>' : '<p class="muted">Pick one name from the whole group. You hear back right away, and only you see it.</p>') +
+          (T.gameOn && !s.solved ? picker() + (s.left > 0 ? '<div>' + guessBtn(true) + '</div>' : capNotice()) : '') + '</div>';
+        T.kind = 'question';
+      } else {
+        T.kind = T.kind === 'answer' ? 'answer' : 'hint';
+        hero = '<div class="card hero"><h2>Drop a hint for ' + esc(S0.giftee.name) + '</h2>' + (s.left > 0 ? '<div class="composer">' + kindSeg() + textBox('draft') + '<div class="foot">' + sendBtn(true, 'send') + '</div></div>' : capNotice()) + '</div>';
+      }
+      const q = isGiftee() ? '<div class="composer">' + textBox('draft') + '<div class="foot">' + (s.left > 0 ? sendBtn(false, 'send') : capNotice()) + '</div></div>' : '';
+      return heading() + counter() + gameNote() + hero + (hasMsgs ? '<h2 class="head" style="font-size:var(--text-lg)">The thread so far</h2>' + log() : empty()) + q;
+    }
+    // C
+    const writeLabel = s.left <= 0 ? '' : isGiftee() ? 'Write to your Santa' : 'Write to ' + esc(S0.giftee.name);
+    return heading() + counter() + gameNote() + (hasMsgs ? log() : empty()) + (s.left <= 0 ? capNotice() : '<div class="writebar"><button class="btn btn--primary" data-act="sheet">' + writeLabel + '</button></div>') +
+      '<dialog id="sheet" aria-labelledby="sh"><div class="dh"><h2 id="sh">' + writeLabel + '</h2><button class="btn btn--small" data-act="close">Close</button></div>' + composer('draft') + '</dialog>';
+  }
+
+  // ----- states
+  function skeleton() {
+    return '<div class="thread" aria-busy="true" aria-label="Loading thread"><div class="skel" style="height:34px;width:60%"></div><div class="skel" style="height:56px"></div><div class="skel" style="height:80px"></div>' +
+      '<div class="skel sk-b" style="width:70%"></div><div class="skel sk-b" style="width:55%;justify-self:end"></div><div class="skel sk-b" style="width:75%"></div><div class="skel" style="height:120px;border-radius:var(--radius-card)"></div></div>';
+  }
+  function errorView() {
+    return '<div class="thread"><div class="card empty"><h2>We could not load this thread</h2><p class="muted">Nothing you sent is lost. Check your connection and try again.</p><button class="btn btn--primary" data-act="retry">Try again</button></div></div>';
+  }
+
+  // ----- render
+  function draw() {
+    let html;
+    if (ST === 'loading' && !forced) html = skeleton();
+    else if (ST === 'error' && !forced) html = errorView();
+    else html = '<div class="thread">' + bodyFor(cur().msgs.length > 0) + '</div>';
+    const root = document.getElementById('root');
+    const hadFocus = document.activeElement && document.activeElement.id === 'draft';
+    root.innerHTML = html;
+    const dlg = document.getElementById('sheet');
+    if (dlg) { dlg.addEventListener('close', () => { T.sheet = false; }); if (T.sheet) dlg.showModal(); }
+    if (hadFocus) { const d = document.getElementById('draft'); if (d) { d.focus(); d.setSelectionRange(d.value.length, d.value.length); } }
+  }
+
+  document.addEventListener('input', e => {
+    if (e.target.id !== 'draft') return;
+    T.draft = e.target.value;
+    const bad = linkBad(), h = document.getElementById('help');
+    if (h) { h.textContent = bad ? 'Links are not allowed. Text only.' : (280 - T.draft.length) + ' characters left. Text only, no links.'; h.classList.toggle('bad', bad); }
+    const b = document.getElementById('send'); if (b) b.disabled = !T.draft.trim() || bad;
+  });
+  document.addEventListener('click', e => {
+    const el = e.target.closest('[data-act]'); if (!el || !T) return;
+    const a = el.dataset.act;
+    if (a === 'side') { T.side = el.dataset.s; T.kind = null; T.pick = null; T.draft = ''; T.reporting = null; }
+    else if (a === 'kind') { T.kind = el.dataset.k; }
+    else if (a === 'pick') { T.pick = T.pick === el.dataset.id ? null : el.dataset.id; }
+    else if (a === 'send') return send();
+    else if (a === 'guess') return guess();
+    else if (a === 'starter') { T.draft = el.dataset.t; }
+    else if (a === 'report') { T.reporting = T.side + el.dataset.i; }
+    else if (a === 'report-no') { T.reporting = null; }
+    else if (a === 'report-yes') { T.reported[T.reporting] = true; T.reporting = null; }
+    else if (a === 'sheet') { T.sheet = true; }
+    else if (a === 'close') { const d = document.getElementById('sheet'); T.sheet = false; if (d) d.close(); return; }
+    else if (a === 'retry') { forced = 'full'; }
+    draw();
+    if (a === 'starter') { const d = document.getElementById('draft'); if (d) d.focus(); }
+  });
+
+  Prototype.init({
+    variants: { A: 'Chat bubbles', B: 'Guess board', C: 'Tags on a string' },
+    states: ['full', 'empty', 'loading', 'error', 'gameoff', 'capped'],
+    render(variant, state) {
+      V = variant;
+      if (state !== lastState) { lastState = state; forced = null; T = fresh(state); }
+      ST = state;
+      draw();
+    },
+  });
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,143 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Secret Santa landing (prototype)</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link href="https://api.fontshare.com/v2/css?f[]=chillax@500,600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../shared.css">
+<style>
+/* PROTOTYPE — throwaway. Landing screen: sign in, first-sign-in terms, invite context.
+ * Hallmark · shape: app screen · genre: playful · theme: Hum (deal 1/3, seed secret-santa-web-app-8090·a403a592·2026-12-04·r0)
+ * nav: none (front door) · signature: the gift tag (hole-punched card with string; terms become the tag's back) · states: full, invite, error
+ * axes: light/rounded-sans/chromatic-yellow · posture: full-palette · contrast: pass · v2.0.0 */
+/* Hallmark · pre-emit critique: P_ H_ E_ S_ R_ V_ · weakest: variant B sheet is a plain card, no real modal focus trap (prototype) */
+
+.land { min-height: 100dvh; align-content: center; padding-block: var(--space-lg) 120px; }
+.lede { font-size: var(--text-lead); line-height: 1.4; max-width: 30ch; }
+.stack { display: grid; gap: var(--space-md); }
+.fine { font-size: var(--text-sm); color: var(--color-muted); }
+.err { display: grid; gap: var(--space-2xs); padding: var(--space-md); border-radius: var(--radius-stock); background: var(--color-card); box-shadow: inset 4px 0 0 var(--color-accent-3), var(--shadow-card); }
+.err strong { font-weight: 600; }
+.terms { margin: 0; padding: 0; list-style: none; display: grid; gap: var(--space-sm); }
+.terms li { display: grid; grid-template-columns: 28px 1fr; gap: var(--space-xs); align-items: start; }
+.tick { width: 28px; height: 28px; border-radius: var(--radius-pill); background: var(--color-mint); color: var(--color-ink); display: grid; place-items: center; font-weight: 600; font-size: var(--text-sm); }
+.group-line { display: flex; flex-wrap: wrap; gap: var(--space-xs); }
+.btn.full { width: 100%; }
+
+/* A: gift tag */
+.tag { position: relative; margin-top: 28px; padding-top: var(--space-2xl); transform: rotate(-1.2deg); transform-origin: top center; animation: swing 900ms var(--ease-spring) both; }
+.tag::before { content: ""; position: absolute; top: 18px; left: 50%; translate: -50% 0; width: 22px; height: 22px; border-radius: var(--radius-pill); background: var(--color-paper); box-shadow: inset 0 2px 3px color-mix(in oklab, var(--color-ink) 30%, transparent); }
+.tag::after { content: ""; position: absolute; bottom: calc(100% - 28px); left: 50%; width: 2px; height: 70px; background: var(--color-kraft); translate: -50% 0; transform: rotate(8deg); transform-origin: bottom; }
+.tag h1 { font-size: var(--text-display-s); max-width: 14ch; }
+@keyframes swing { from { transform: rotate(-6deg); opacity: 0; } to { transform: rotate(-1.2deg); opacity: 1; } }
+
+/* B: big type */
+.big h1 { font-size: var(--text-display); max-width: 11ch; }
+.promises { display: grid; gap: var(--space-xs); margin: 0; padding: 0; list-style: none; font-size: var(--text-lg); }
+.promises li { border-bottom: var(--rule-hair) solid var(--color-rule); padding-bottom: var(--space-xs); }
+.dock { position: sticky; bottom: 84px; display: grid; gap: var(--space-xs); padding-block: var(--space-sm); background: linear-gradient(to top, var(--color-paper) 70%, transparent); }
+.sheet { animation: rise var(--dur-long) var(--ease-out) both; }
+@keyframes rise { from { translate: 0 24px; opacity: 0; } to { translate: 0 0; opacity: 1; } }
+
+/* C: invite first */
+.envelope { display: grid; gap: var(--space-xs); background: var(--color-sand); border-radius: var(--radius-card); padding: var(--space-lg); box-shadow: var(--shadow-card); }
+.envelope h1 { font-size: var(--text-display-s); max-width: 12ch; }
+.steps { display: flex; gap: var(--space-2xs); }
+.steps span { flex: 1; height: 6px; border-radius: var(--radius-pill); background: var(--color-paper-3); }
+.steps .on { background: var(--color-mint-deep); }
+
+@media (prefers-reduced-motion: reduce) {
+  .tag, .sheet { animation: none; }
+}
+</style>
+</head>
+<body>
+<main id="root" class="app land"></main>
+<script src="../data.js"></script>
+<script src="../switcher.js"></script>
+<script>
+const G = window.SAMPLE.group;
+const qs = new URLSearchParams(location.search);
+let step = 'welcome', lastKey = '';
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const inr = n => '₹' + n.toLocaleString('en-IN');
+const LINE = 'Draw names, drop hints, guess your Santa. No ads, and even the host can’t peek.';
+
+const signIn = (label) => `<button class="btn btn--primary full" data-act="signin">${label}</button>`;
+const TERMS = [
+  'I’m 18 or older.',
+  'You store my name, email and what I write on my card.',
+  'My address is deleted 30 days after the reveal.',
+  'No ads, no affiliate links. Ever.',
+];
+const termsList = () => `<ul class="terms">${TERMS.map(t => `<li><span class="tick" aria-hidden="true">✓</span><span>${t}</span></li>`).join('')}</ul>`;
+const agree = () => `<button class="btn btn--primary full" data-act="agree">I agree</button>`;
+const errBox = () => `<div class="err" role="alert"><strong>Google sign-in didn’t finish.</strong><span class="muted">Nothing was saved. Try once more.</span></div>`;
+const invLine = inv => `Joining <strong>${esc(inv.name)}</strong>`;
+const done = () => `<div class="card stack"><h2>You’re in.</h2><p class="muted">Prototype ends here. Next screen: your group.</p></div>`;
+
+function A(inv, err) {
+  if (step === 'done') return done();
+  const front = `
+    <h1>Secret Santa, without the spoilers.</h1>
+    <p class="lede">${LINE}</p>
+    ${inv ? `<p class="pill pill--mint">${invLine(inv)}</p>` : ''}
+    ${err ? errBox() : ''}
+    ${signIn(err ? 'Try Google again' : 'Sign in with Google')}`;
+  const back = `
+    <h2>Before you start</h2>
+    ${termsList()}
+    ${agree()}`;
+  return `<section class="card tag stack" aria-label="${step === 'terms' ? 'Terms' : 'Welcome'}">${step === 'terms' ? back : front}</section>`;
+}
+
+function B(inv, err) {
+  if (step === 'done') return done();
+  return `
+  <div class="big stack">
+    <a class="wordmark" href="#">Secret Santa</a>
+    <h1>Guess who got you.</h1>
+    <ul class="promises"><li>Draw names</li><li>Drop hints</li><li>Guess your Santa</li></ul>
+    <p class="muted">No ads, and even the host can’t peek.</p>
+    ${inv ? `<p class="pill pill--mint">${invLine(inv)}</p>` : ''}
+    ${err ? errBox() : ''}
+  </div>
+  ${step === 'terms'
+    ? `<section class="card stack sheet" aria-label="Terms"><h2>Quick terms</h2>${termsList()}${agree()}</section>`
+    : `<div class="dock">${signIn(err ? 'Try Google again' : 'Sign in with Google')}</div>`}`;
+}
+
+function C(inv, err) {
+  if (step === 'done') return done();
+  const hero = inv
+    ? `<div class="envelope"><span class="fine">You’re invited to</span><h1>${esc(inv.name)}</h1>
+        <div class="group-line"><span class="pill">${inv.memberCount} people</span><span class="pill">${inr(inv.budgetMin)} to ${inr(inv.budgetMax)}</span><span class="pill">Swap on 24 Dec</span></div></div>`
+    : `<div class="envelope"><h1>Secret Santa</h1><p>Someone will send you an invite link. Or start your own group once you’re in.</p></div>`;
+  return `
+  ${hero}
+  <p class="lede">${LINE}</p>
+  ${step === 'terms'
+    ? `<div class="stack"><div class="steps" aria-hidden="true"><span class="on"></span><span class="on"></span></div><span class="fine">Step 2 of 2: the small print, kept small</span>${termsList()}${agree()}</div>`
+    : `<div class="stack"><div class="steps" aria-hidden="true"><span class="on"></span><span></span></div><span class="fine">Step 1 of 2: sign in</span>${err ? errBox() : ''}${signIn(err ? 'Try Google again' : 'Sign in with Google')}</div>`}`;
+}
+
+const VIEWS = { A, B, C };
+function render(variant, state) {
+  const key = variant + state;
+  if (key !== lastKey) { step = 'welcome'; lastKey = key; }
+  const inv = (qs.get('invite') || state === 'invite') ? { ...G, code: qs.get('invite') || G.code } : null;
+  document.getElementById('root').innerHTML = VIEWS[variant](inv, state === 'error' && step === 'welcome');
+}
+document.getElementById('root').addEventListener('click', e => {
+  const b = e.target.closest('[data-act]'); if (!b) return;
+  step = b.dataset.act === 'signin' ? 'terms' : 'done';
+  const p = new URLSearchParams(location.search);
+  const r = document.getElementById('root');
+  render(p.get('variant') || 'A', p.get('state') || 'full');
+  const h = r.querySelector('[data-act]'); if (h) h.focus();
+});
+Prototype.init({ variants: { A: 'Gift tag', B: 'Big type', C: 'Invite first' }, states: ['full', 'invite', 'error'], render });
+</script>
+</body>
+</html>

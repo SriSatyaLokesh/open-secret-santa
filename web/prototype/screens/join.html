@@ -1,0 +1,245 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Join a group</title>
+<meta name="description" content="Join a Secret Santa group from an invite link and finish first-time setup.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link href="https://api.fontshare.com/v2/css?f[]=chillax@500,600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../shared.css">
+<style>
+/* PROTOTYPE — throwaway. Join screen: invite preview, then first-time setup.
+ * Hallmark · shape: app screen · genre: playful · theme: Hum (deal 1/3, seed secret-santa-web-app-8090·a403a592·2026-12-04·r0)
+ * nav: top bar with wordmark only (no group yet) · signature: the gift tag (the invite is a tag with a punched hole) · states: full, loading, error (drawn / full / unknown code)
+ * axes: light/rounded-sans/chromatic-yellow · posture: full-palette · contrast: pass · v2.0.0 */
+/* Hallmark · pre-emit critique: P_ H_ E_ S_ R_ V_ · weakest: three variants share one step model, so the setup content repeats */
+
+.stack { display: grid; gap: var(--space-md); }
+.lede { color: var(--color-ink-2); }
+.small { font-size: var(--text-sm); color: var(--color-muted); }
+h1 { font-size: var(--text-3xl); }
+h2 { font-size: var(--text-xl); }
+h2 { font-size: var(--text-xl); }
+
+/* gift tag invite */
+.tag { position: relative; background: var(--grain), var(--fibre), var(--color-card); border-radius: var(--radius-card); box-shadow: var(--shadow-card); padding: var(--space-lg); padding-top: var(--space-xl); display: grid; gap: var(--space-md); }
+.tag::before { content: ""; position: absolute; top: var(--space-sm); left: 50%; translate: -50% 0; width: 16px; height: 16px; border-radius: var(--radius-pill); background: var(--color-paper); box-shadow: inset 0 1px 2px var(--color-edge); }
+.facts { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-md); margin: 0; }
+.facts div { min-width: 0; }
+.facts dt { font-size: var(--text-sm); color: var(--color-muted); }
+.facts dd { margin: 0; font-family: var(--font-display); font-weight: 600; font-size: var(--text-lg); letter-spacing: var(--tracking-display); overflow-wrap: anywhere; }
+.facts .wide { grid-column: 1 / -1; }
+
+/* progress */
+.steps { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: var(--space-xs); margin: 0; padding: 0; list-style: none; }
+.steps li { height: 8px; border-radius: var(--radius-pill); background: var(--color-paper-3); }
+.steps li[data-s="done"] { background: var(--color-mint); }
+.steps li[data-s="now"] { background: var(--color-ink); }
+.progress-text { font-size: var(--text-sm); color: var(--color-muted); }
+
+/* chips (checkbox as card stock pill) */
+.chips { display: flex; flex-wrap: wrap; gap: var(--space-xs); margin: 0; padding: 0; border: 0; min-width: 0; }
+.chip { position: relative; display: inline-flex; }
+.chip input { position: absolute; inset: 0; opacity: 0; margin: 0; cursor: pointer; width: 100%; height: 100%; }
+.chip span { display: inline-flex; align-items: center; min-height: 44px; padding: 0 var(--space-md); border-radius: var(--radius-stock); background: var(--color-card); box-shadow: inset 0 0 0 1px var(--color-rule), 0 3px 0 0 var(--color-edge); font-weight: 600; font-size: .9375rem; transition: translate var(--dur-micro) var(--ease-snap), box-shadow var(--dur-micro) var(--ease-snap); }
+.chip input:checked + span { background: var(--color-ink); color: var(--color-paper); box-shadow: 0 3px 0 0 var(--color-ink-2); translate: 0 1px; }
+.chip input:focus-visible + span { outline: 3px solid var(--color-focus); outline-offset: 3px; }
+.addrow { display: flex; gap: var(--space-xs); align-items: end; }
+.addrow .field { flex: 1; min-width: 0; }
+.pair { display: grid; grid-template-columns: 1fr 120px; gap: var(--space-sm); }
+.pair > * { min-width: 0; }
+
+.check { display: flex; gap: var(--space-sm); align-items: flex-start; min-height: 44px; cursor: pointer; }
+.check input { width: 24px; height: 24px; margin: var(--space-xs) 0 0; flex: none; accent-color: var(--color-ink); }
+.check b { display: block; font-weight: 600; }
+.quiet { background: none; border: 0; padding: 0 var(--space-xs); min-height: 44px; font: 600 1rem/1 var(--font-body); color: var(--color-accent-2); text-decoration: underline; cursor: pointer; border-radius: var(--radius-stock); }
+.actions { display: flex; flex-wrap: wrap; gap: var(--space-sm); align-items: center; }
+.actions .btn--primary { flex: 1 1 200px; }
+.added { display: flex; justify-content: space-between; gap: var(--space-sm); align-items: center; background: var(--color-paper-2); border-radius: var(--radius-stock); padding: var(--space-sm) var(--space-md); }
+
+/* A: rail of panels */
+.panel { background: var(--grain), var(--fibre), var(--color-card); border-radius: var(--radius-card); box-shadow: var(--shadow-card); padding: var(--space-md) var(--space-lg); display: grid; gap: var(--space-md); }
+.panel[data-s="todo"] { box-shadow: none; background: none; box-shadow: inset 0 0 0 1px var(--color-rule); color: var(--color-muted); }
+.panel header { display: flex; align-items: center; gap: var(--space-sm); min-height: 44px; }
+.panel header h2 { flex: 1; min-width: 0; font-size: var(--text-lg); }
+.num { flex: none; width: 36px; height: 36px; border-radius: var(--radius-pill); display: grid; place-items: center; background: var(--color-ink); color: var(--color-paper); font: 600 1rem/1 var(--font-display); }
+.panel[data-s="todo"] .num { background: var(--color-paper-3); color: var(--color-muted); }
+
+/* B: single scroll sections */
+.sect { display: grid; gap: var(--space-md); }
+.sect + .sect { padding-top: var(--space-lg); border-top: 1px solid var(--color-rule); }
+.locked { opacity: .5; pointer-events: none; }
+
+/* C: focus */
+.focus { min-height: calc(100dvh - 190px); display: grid; align-content: center; gap: var(--space-lg); }
+.focus h1 { font-size: var(--text-3xl); max-width: 14ch; }
+.rows { display: grid; margin: 0; }
+.rows div { display: flex; justify-content: space-between; gap: var(--space-md); padding: var(--space-sm) 0; border-bottom: 1px solid var(--color-rule); }
+.rows dt { color: var(--color-muted); }
+.rows dd { margin: 0; font-weight: 600; text-align: right; overflow-wrap: anywhere; }
+.top2 { display: flex; align-items: center; gap: var(--space-sm); min-height: 56px; }
+.top2 .steps { flex: 1; }
+.back { min-width: 44px; min-height: 44px; border: 0; background: none; font: 600 1rem/1 var(--font-body); color: var(--color-accent-2); cursor: pointer; border-radius: var(--radius-stock); }
+
+.done-pill { justify-self: start; }
+.err { display: grid; gap: var(--space-md); justify-items: start; padding-block: var(--space-xl); }
+.err p { max-width: 36ch; }
+.skel-h { min-height: 40px; width: 70%; }
+.skel-c { min-height: 220px; border-radius: var(--radius-card); }
+@media (prefers-reduced-motion: reduce) { .chip span { transition: none; } }
+@media (min-width: 560px) { .focus h1 { font-size: 2.6rem; } }
+</style>
+</head>
+<body>
+<main id="root" class="app"></main>
+<script src="../data.js"></script>
+<script src="../switcher.js"></script>
+<script>
+const G = SAMPLE.group;
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const inr = n => '₹' + Number(n).toLocaleString('en-IN');
+const date = d => new Date(d + 'T00:00:00').toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
+const root = document.getElementById('root');
+const fresh = () => ({ step: 0, projects: ['Payments revamp'], extra: [], wishTitle: '', wishPrice: '', wishAdded: null, wishLater: false, sitOut: false, newProj: '', variant: 'A' });
+let S = fresh(), V = 'A', ST = 'full';
+const STEPS = ['Join', 'Projects', 'First wish'];
+
+/* shared pieces */
+const topbar = () => `<div class="topbar"><a class="wordmark" href="../index.html">Secret Santa</a></div>`;
+const facts = () => `<dl class="facts">
+  <div class="wide"><dt>Group</dt><dd>${esc(G.name)}</dd></div>
+  <div><dt>Gift budget</dt><dd>${inr(G.budgetMin)} to ${inr(G.budgetMax)}</dd></div>
+  <div><dt>Exchange date</dt><dd>${date(G.exchangeDate)}</dd></div>
+  <div><dt>Already in</dt><dd>${G.memberCount} people</dd></div></dl>`;
+const bar = (n) => `<ol class="steps" aria-label="Progress">${STEPS.map((_, i) => `<li data-s="${i < n ? 'done' : i === n ? 'now' : ''}"></li>`).join('')}</ol>`;
+const stepLabel = n => `<p class="progress-text" aria-live="polite">${n < 3 ? `Step ${n + 1} of 3: ${STEPS[n]}` : 'All set'}</p>`;
+const joinBtn = () => `<button class="btn btn--primary" type="button" data-act="join">Join ${esc(G.name)}</button>`;
+
+const projectsBody = () => {
+  const list = SAMPLE.projects.concat(S.extra);
+  return `<p class="lede">Your Santa will most likely be someone you've worked with.</p>
+  <fieldset class="chips"><legend class="small" style="margin-bottom:8px">Projects you've worked on</legend>
+    ${list.map(p => `<label class="chip"><input type="checkbox" data-proj="${esc(p)}" ${S.projects.includes(p) ? 'checked' : ''}><span>${esc(p)}</span></label>`).join('')}
+  </fieldset>
+  <div class="addrow"><div class="field"><label for="np">Not listed? Add a project</label><input id="np" data-in="newProj" value="${esc(S.newProj)}" placeholder="Project name" autocomplete="off"></div>
+  <button class="btn btn--small" type="button" data-act="addproj">Add</button></div>
+  <p class="small">New projects join the list for everyone in the group.</p>`;
+};
+const wishBody = () => S.wishAdded
+  ? `<div class="added"><span><b>${esc(S.wishAdded.title)}</b>${S.wishAdded.price ? ' at ' + inr(S.wishAdded.price) : ''}</span><button class="quiet" type="button" data-act="unwish">Remove</button></div>
+     <p class="small">Your Santa sees this on your wishlist. Add more later.</p>`
+  : `<p class="lede">One idea is enough to start. Your Santa can only see it after names are drawn.</p>
+  <div class="field"><label for="wt">What would you like?</label><input id="wt" data-in="wishTitle" value="${esc(S.wishTitle)}" placeholder="A paperback, a small plant" autocomplete="off"></div>
+  <div class="pair"><div class="field"><label for="wp">Rough price</label><input id="wp" data-in="wishPrice" value="${esc(S.wishPrice)}" inputmode="numeric" placeholder="${inr(G.budgetMin)}"></div>
+  <div class="field" style="align-content:end"><button class="btn btn--small" type="button" data-act="addwish">Add wish</button></div></div>
+  <label class="check"><input type="checkbox" data-act="later" ${S.wishLater ? 'checked' : ''}><span><b>Do this later</b><span class="small">You can fill in your wishlist any time before the draw.</span></span></label>`;
+const sitBody = () => `<label class="check"><input type="checkbox" data-act="sit" ${S.sitOut ? 'checked' : ''}><span><b>Sit this one out</b><span class="small">Private. Nobody in the group sees who is sitting out.</span></span></label>`;
+const finishLabel = () => S.sitOut ? 'Finish, sitting out' : 'Finish setup';
+const finishBtn = () => `<button class="btn btn--primary" type="button" data-act="finish">${finishLabel()}</button>`;
+
+const doneView = (wrap) => `${wrap ? '' : topbar()}<div class="stack">
+  <span class="pill pill--coral done-pill">${S.sitOut ? 'You are sitting out' : 'You are in'}</span>
+  <h1>${S.sitOut ? 'Maybe next year.' : 'Welcome to ' + esc(G.name) + '.'}</h1>
+  <p class="lede">${S.sitOut ? 'Nobody can see that you are sitting out. You can change your mind before the draw.' : 'You can edit your card and wishlist any time before names are drawn.'}</p>
+  <div class="actions"><a class="btn btn--primary" href="../index.html">Go to the group</a></div></div>`;
+
+const errView = (kind) => {
+  const k = {
+    drawn: ['This group has already drawn names.', 'Ask the organizer to add you next time.', '<a class="btn btn--primary" href="../index.html">Back to my groups</a>'],
+    full: ['This group is full.', `${esc(G.name)} has reached its limit of 100 people. Ask the organizer if someone can make room.`, '<a class="btn btn--primary" href="../index.html">Back to my groups</a>'],
+    code: ['We could not find that invite.', 'The code may have a typo, or the organizer turned the link off. Check it with them.', '<a class="btn btn--primary" href="../index.html">Enter a different code</a>'],
+  }[kind];
+  return `${topbar()}<div class="err" role="alert"><h1>${k[0]}</h1><p class="lede">${k[1]}</p>${k[2]}</div>`;
+};
+const errKind = () => ST === 'error-full' ? 'full' : ST === 'error-code' ? 'code' : ST === 'error-drawn' ? 'drawn' : { A: 'drawn', B: 'full', C: 'code' }[V];
+
+const loading = () => `${topbar()}<div class="stack" aria-busy="true" aria-label="Loading invite"><div class="skel skel-h"></div><div class="skel skel-c"></div><div class="skel" style="min-height:54px"></div></div>`;
+
+/* variant A: rail of panels, one open at a time */
+function viewA() {
+  if (S.step === 3) return doneView();
+  const panel = (i, body, cta) => {
+    const s = i < S.step ? 'done' : i === S.step ? 'now' : 'todo';
+    const sum = [`Joined ${esc(G.name)}`, S.projects.length ? esc(S.projects.join(', ')) : 'No projects picked', S.wishAdded ? esc(S.wishAdded.title) : 'Wishlist later'][i];
+    return `<section class="panel" data-s="${s}" aria-label="${STEPS[i]}"><header><span class="num">${i + 1}</span><h2>${STEPS[i]}</h2>${s === 'done' ? '<span class="pill pill--mint">Done</span>' : ''}</header>
+      ${s === 'now' ? body + cta : s === 'done' ? `<p class="small">${sum}</p>` : ''}</section>`;
+  };
+  return `${topbar()}<div class="stack"><div><p class="small">You're invited to</p><h1>${esc(G.name)}</h1></div>${bar(S.step)}${stepLabel(S.step)}
+  ${panel(0, facts(), `<div class="actions">${joinBtn()}</div>`)}
+  ${panel(1, projectsBody(), `<div class="actions"><button class="btn btn--primary" type="button" data-act="next">Continue</button></div>`)}
+  ${panel(2, wishBody() + sitBody(), `<div class="actions">${finishBtn()}</div>`)}</div>`;
+}
+
+/* variant B: one scroll, setup unlocks after joining */
+function viewB() {
+  if (S.step === 3) return doneView();
+  const joined = S.step > 0;
+  const n = (joined ? 1 : 0) + (S.projects.length ? 1 : 0) + (S.wishAdded || S.wishLater ? 1 : 0);
+  return `${topbar()}<div class="stack">
+  <div class="tag"><p class="small" style="text-align:center">An invite for you</p>${facts()}
+    ${joined ? '<span class="pill pill--mint" style="justify-self:start">You joined</span>' : joinBtn()}</div>
+  ${joined ? `<div><ol class="steps" aria-label="Progress">${[0, 1, 2].map(i => `<li data-s="${i < n ? 'done' : ''}"></li>`).join('')}</ol><p class="progress-text" aria-live="polite" style="margin-top:8px">${n} of 3 done</p></div>` : `<p class="small">After joining there are two quick things to set up. Both can be changed later.</p>`}
+  <div class="${joined ? '' : 'locked'}" ${joined ? '' : 'aria-hidden="true" inert'}>
+    <section class="sect"><h2>Who have you worked with?</h2>${projectsBody()}</section>
+    <section class="sect"><h2>A first wish</h2>${wishBody()}</section>
+    <section class="sect"><h2>Not playing?</h2>${sitBody()}</section>
+    <section class="sect">${finishBtn()}</section></div></div>`;
+}
+
+/* variant C: one question at a time, big type */
+function viewC() {
+  if (S.step === 3) return doneView();
+  const head = `<div class="top2">${S.step > 0 ? '<button class="back" type="button" data-act="back">Back</button>' : '<a class="wordmark" href="../index.html">Secret Santa</a>'}${S.step > 0 ? bar(S.step) : ''}</div>`;
+  let body;
+  if (S.step === 0) body = `<div class="focus"><div class="stack"><p class="small">You're invited to</p><h1>${esc(G.name)}</h1></div>
+    <dl class="rows"><div><dt>Gift budget</dt><dd>${inr(G.budgetMin)} to ${inr(G.budgetMax)}</dd></div><div><dt>Exchange date</dt><dd>${date(G.exchangeDate)}</dd></div><div><dt>Already in</dt><dd>${G.memberCount} people</dd></div></dl>
+    ${joinBtn()}</div>`;
+  else if (S.step === 1) body = `<div class="focus"><div class="stack">${stepLabel(1)}<h1>Who have you worked with?</h1>${projectsBody()}</div><button class="btn btn--primary" type="button" data-act="next">Continue</button></div>`;
+  else body = `<div class="focus"><div class="stack">${stepLabel(2)}<h1>Any wish to start?</h1>${wishBody()}${sitBody()}</div>${finishBtn()}</div>`;
+  return head + body;
+}
+
+function render(variant, state) {
+  const prevV = V; V = variant; ST = state;
+  if (prevV !== V) S = fresh();
+  const active = document.activeElement && document.activeElement.id;
+  root.innerHTML = state === 'loading' ? loading() : state.startsWith('error') ? errView(errKind()) : ({ A: viewA, B: viewB, C: viewC }[V])();
+  if (active) { const el = document.getElementById(active); if (el) el.focus(); }
+  else if (!state.startsWith('error') && state !== 'loading') { const h = root.querySelector('h1'); if (h) { h.tabIndex = -1; } }
+}
+const redraw = () => render(V, ST);
+
+root.addEventListener('input', e => { const k = e.target.dataset.in; if (k) S[k] = e.target.value; });
+root.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.id === 'np') { e.preventDefault(); act('addproj'); } });
+root.addEventListener('change', e => {
+  const t = e.target;
+  if (t.dataset.proj) { S.projects = t.checked ? S.projects.concat(t.dataset.proj) : S.projects.filter(p => p !== t.dataset.proj); }
+  else if (t.dataset.act === 'later') S.wishLater = t.checked;
+  else if (t.dataset.act === 'sit') S.sitOut = t.checked;
+  else return;
+  redraw();
+});
+root.addEventListener('click', e => { const b = e.target.closest('button[data-act]'); if (b) act(b.dataset.act); });
+function act(a) {
+  const list = SAMPLE.projects.concat(S.extra);
+  if (a === 'join' || a === 'next') S.step++;
+  else if (a === 'back') S.step--;
+  else if (a === 'finish') S.step = 3;
+  else if (a === 'addproj') {
+    const n = S.newProj.trim();
+    if (n) { if (!list.some(p => p.toLowerCase() === n.toLowerCase())) S.extra.push(n); const m = S.extra.concat(SAMPLE.projects).find(p => p.toLowerCase() === n.toLowerCase()); if (!S.projects.includes(m)) S.projects.push(m); S.newProj = ''; }
+  } else if (a === 'addwish') {
+    if (S.wishTitle.trim()) { S.wishAdded = { title: S.wishTitle.trim(), price: parseInt(S.wishPrice, 10) || 0 }; S.wishLater = false; }
+  } else if (a === 'unwish') { S.wishAdded = null; S.wishTitle = ''; S.wishPrice = ''; }
+  redraw();
+  if (['join', 'next', 'back'].includes(a)) window.scrollTo(0, 0);
+}
+
+Prototype.init({
+  variants: { A: 'Rail of panels', B: 'One scroll', C: 'One question at a time' },
+  states: ['full', 'loading', 'error', 'error-drawn', 'error-full', 'error-code'],
+  render
+});
+</script>
+</body>
+</html>
