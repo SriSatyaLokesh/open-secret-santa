@@ -133,7 +133,7 @@ After the draw:
 - "I'd love a gift from" preference is **removed** (it points at the Santa).
 
 ### 7.3 Giftee card (Santa's view)
-Wishlist, About me, allergies and "please no" shown in red before "mark bought", budget band and house rules, the address (visible only to this Santa), and the "don't open until" date. Santa can claim wishlist items; claims are invisible to the giftee and can't collide (unique index) [call].
+Wishlist, About me, allergies and "please no" shown in red before "mark bought", budget band and house rules, the address (visible only to this Santa), and the "don't open until" date. Santa can mark wishlist items "I'm buying this" as a private note; the giftee never sees it, and since each giftee has exactly one Santa there is nothing to collide with [owner, 2026-12-04].
 
 ### 7.4 Gift status (two-sided)
 Gift track per pair: `not_sent → sent → received → confirmed`, plus `overdue`.

@@ -24,6 +24,7 @@
 - Sign-in: Google only. Hosted app is 18+; every `/api/*` route except `/api/me` and `/api/me/accept-terms` returns 403 `terms_required` until terms are accepted.
 - No ads, no affiliate tags, no analytics scripts, no outbound email.
 - Error body shape everywhere: `{ "error": { "code": string, "message": string } }`.
+- **UI:** layouts per spec §6a; `web/prototype/screens/*.html` (on this branch) is the reference for structure, copy and states, and `web/prototype/tokens.css` + `shared.css` for tokens and the `.gift-tag`. Phone (375 px) and desktop (from 900 px, content max 1120 px) are both first-class. One pear primary button per view.
 - **Commits:** author is the repo's configured git identity. **Never add `Co-authored-by: Claude`, "Generated with Claude Code" or any Claude attribution** to commit messages. Pass this rule to every subagent.
 
 ## Review Focus
@@ -61,8 +62,11 @@ test/
   *.test.ts       one per worker module
 scripts/bench-draw.ts
 web/
-  index.html, main.tsx, api.ts, styles.css
+  index.html, main.tsx, api.ts, styles.css   (styles.css ports Hum tokens + .gift-tag from web/prototype)
+  public/fonts/   chillax-500.woff2, chillax-600.woff2 (copied from web/prototype/fonts)
+  components/     GiftTag.tsx, Countdown.tsx
   pages/: Landing, Privacy, Groups, NewGroup, Join, Group (tabs), MyCard, Giftee, Thread, Admin, Reveal
+  prototype/      UI reference only (not imported, not built)
 ```
 
 ---
@@ -347,8 +351,8 @@ return best ? ok : impossible
 - Consumes: `draw`, `projectMates`, `deps.rng`
 - Produces:
   - `POST /api/groups/:id/draw` (admin) → `{ participants: number }`. Builds `DrawInput` from members with `sat_out = 0`, their projects and never-pair rows. If `drawState == 'drawn'`, deletes the old assignments first. On failure: 422 `too_few` or `draw_impossible`, nothing written. `locked`/`revealed` → 409 `group_locked`. Writes all assignments plus `draw_state='drawn'` and `participants_at_draw` in **one `DB.batch()`**.
-  - `GET /api/groups/:id/giftee` (Santa) → `{ giftee: { id, name, card, wishlist: [{ id, title, link, price, notes, claimedByMe: boolean, claimed: boolean }] }, gift: { state, sentAt, hintOnSend, receivedAt, receivedNote, overdue } }`. The first call sets `opened_match_at`; if `draw_state='drawn'` it becomes `locked`. Never say whether the match came from a shared project. Not drawn → 409 `not_ready`; a participant who sat out → 404.
-  - `POST /api/groups/:id/claims { itemId }` → 201. The item must belong to the caller's giftee; already claimed → 409 `already_claimed` (enforced by the `claims` PK). `DELETE /api/groups/:id/claims/:itemId` → only the claiming Santa.
+  - `GET /api/groups/:id/giftee` (Santa) → `{ giftee: { id, name, card, wishlist: [{ id, title, link, price, notes, buyingByMe: boolean }] }, gift: { state, sentAt, hintOnSend, receivedAt, receivedNote, overdue } }`. The first call sets `opened_match_at`; if `draw_state='drawn'` it becomes `locked`. Never say whether the match came from a shared project. Not drawn → 409 `not_ready`; a participant who sat out → 404.
+  - `POST /api/groups/:id/claims { itemId }` → 201, idempotent (a repeat returns 200). Marks "I'm buying this" as the Santa's private note; each giftee has exactly one Santa, so there is no collision case. The item must belong to the caller's giftee, else 404. `DELETE /api/groups/:id/claims/:itemId` → 204.
 
 - [ ] **Step 1: Write failing tests**
   - 5 members, run draw → `{ participants: 5 }`; group shows `certificate: { participants: 5 }`.
@@ -357,8 +361,8 @@ return best ? ok : impossible
   - re-run before anyone opens → new pairs, still 5 rows. After one member calls `/giftee` → re-run returns 409 `group_locked`.
   - a non-admin calling draw → 403 `forbidden`.
   - giftee response contains the address of the giftee only; the response JSON has no `santa`/`santa_id` keys anywhere (deep key scan).
-  - the wishlist owner's own `GET /me` wishlist has no `claimed` field.
-  - double claim → second is 409.
+  - the wishlist owner's own `GET /me` wishlist has no `buyingByMe` or claim field.
+  - claiming the same item twice → 201 then 200, one row; claiming an item that is not the caller's giftee's → 404.
 - [ ] **Step 2: Run — expect FAIL**
 - [ ] **Step 3: Implement**
 - [ ] **Step 4: Run — expect PASS**
@@ -482,7 +486,7 @@ return best ? ok : impossible
 - [ ] **Step 1: Write the sweep.** Seed a 7-person drawn group where the **admin is also a participant**. Each member has a card, an address, wishlist items with claims, never-pairs and projects. Then, as each of {admin, member, outsider}, call every GET route from Tasks 4–7 and collect all JSON. Assert, one test per row of spec §8:
   - Who drew whom: across all of a user's responses, the only pair ids present are (me → my giftee). No response contains another member's Santa or giftee id next to a pair-like key. Check by asserting no key matching `/santa/i` holds any id other than one the caller is allowed to see.
   - Addresses: the string `ADDR-<userId>` appears only in responses to that user and to that user's Santa.
-  - Claims: the wishlist owner never sees `claimed`.
+  - Claims: the wishlist owner never sees whether an item is being bought.
   - Never-pair and sit-out: only in the owner's `/me`.
   - Projects: visible to all members (expected).
   - Thread: an outsider and the admin (when not in the pair) get 404 on someone else's thread.
@@ -496,7 +500,7 @@ return best ? ok : impossible
 ### Task 10: Web app — shell, sign-in, groups, joining
 
 **Files:**
-- Create: `vite.config.ts`, `web/index.html`, `web/main.tsx`, `web/api.ts`, `web/styles.css`, `web/pages/Landing.tsx`, `web/pages/Privacy.tsx`, `web/pages/Groups.tsx`, `web/pages/NewGroup.tsx`, `web/pages/Join.tsx`
+- Create: `vite.config.ts`, `web/index.html`, `web/main.tsx`, `web/api.ts`, `web/styles.css`, `web/components/GiftTag.tsx`, `web/components/Countdown.tsx`, `web/public/fonts/*`, `web/pages/Landing.tsx`, `web/pages/Privacy.tsx`, `web/pages/Groups.tsx`, `web/pages/NewGroup.tsx`, `web/pages/Join.tsx`
 
 **Interfaces:**
 - Consumes: routes from Tasks 3–4
@@ -504,17 +508,25 @@ return best ? ok : impossible
 
 `vite.config.ts`: `root: "web"`, `build.outDir: "../dist"`, `emptyOutDir: true`, React and Tailwind plugins, dev proxy `/api` and `/auth` → `http://localhost:8787`.
 
-Routes: `/` Landing (what it is, "Sign in with Google" linking to `/auth/google/start?next=...`), `/privacy`, `/groups`, `/groups/new`, `/join/:code`, `/g/:id` (Task 11).
+Routes: `/` Landing, `/privacy`, `/groups`, `/groups/new`, `/join/:code`, `/g/:id` (Task 11).
+
+Shared UI first: `web/styles.css` ports `tokens.css`, `base.css` and the shared pieces of `shared.css` (card-stock `.btn`, `.card`, `.pill`, `.field`, `.gift-tag` with `--still`/`--coral`, the `prefers-reduced-motion` block), and the Tailwind theme maps to those tokens. `GiftTag.tsx`: `<GiftTag variant?: "swing" | "still" | "coral">` wraps its children in the tag. Only a hero tag's first render swings; re-renders use `still`.
+
+Screens (reference file in brackets):
+- **Landing** [`landing.html`]: the sign-in card is a hero gift tag ("Sign in with Google" → `/auth/google/start?next=...`). The terms screen is the same tag flipped. Desktop: "How it works" (3 steps) on the left, the tag on the right.
+- **Groups** [`groups.html`, two doors]: a "Start a group" door (→ `/groups/new`) and a "Have a code?" door (6-character input → `/join/:code`). "Your groups" below as still tags (name, role, draw state, swap date). Desktop: doors in a 360 px left column, tags in a 2-column grid. Empty state: doors only.
+- **NewGroup**: the form, then the invite as a hero gift tag.
+- **Join** [`join.html`, one question per screen]: a step bar, then one tag at a time: (1) invite preview (group, budget, date, who's in) and "Join", (2) your projects, (3) one first wish or "about me", (4) done, a coral tag → `/g/:id`. Steps 2 and 3 can be skipped. Centred 560 px column on desktop.
 
 Copy: the app name is **Secret Santa**. Landing tagline: "Draw names, drop hints, guess your Santa. No ads, and even the host can't peek." The terms screen states 18+, what data is stored, the 30/60-day deletion and the "no ads, no affiliate links" promise, with an "I agree" button.
 
 New group form: name, budget min and max in ₹, house rules, exchange date (`<input type="date">`), game on/off. On success, show the invite link `${location.origin}/join/${code}`, the code, a "Share on WhatsApp" link `https://wa.me/?text=` + an encoded message, and a copy button.
 
-Join: shows the group preview, then "Join". On success → `/g/:id?tab=card`. Errors are shown in plain words ("This group has already drawn names. Ask the organizer to add you next time.").
+Join errors are shown in plain words ("This group has already drawn names. Ask the organizer to add you next time.").
 
-- [ ] **Step 1:** Build the pages to the layouts in spec §6a, using `web/prototype/screens/*.html` as the visual and state reference (gift-tag signature, Hum tokens from `web/prototype/tokens.css`). Build them for phone and desktop (test at 375, 900 and 1280 px width; desktop gets its own column layout from 900 px), with visible focus states and labelled inputs.
+- [ ] **Step 1:** Build the shared styles and `GiftTag`, then the pages above, matching each reference file's structure and every state it shows (full, empty, loading skeleton, error). Build them for phone and desktop (test at 375, 900 and 1280 px width; desktop gets its own column layout from 900 px), with visible focus states and labelled inputs.
 - [ ] **Step 2:** Run `npm run typecheck && npm run build` — expect success.
-- [ ] **Step 3:** Run `npm run dev:api` and `npm run dev:web`, then check manually on a phone-sized viewport: sign in with a test Google account, accept terms, create a group, open the invite link in a second browser profile, join. Record any bug, fix it, re-check.
+- [ ] **Step 3:** Run `npm run dev:api` and `npm run dev:web`, then check manually at 375 px and 1280 px: sign in with a test Google account, accept terms, create a group, open the invite link in a second browser profile, join. Record any bug, fix it, re-check.
 - [ ] **Step 4: Commit** `git commit -m "feat(web): landing, sign-in, groups and joining"`
 
 ---
@@ -529,7 +541,7 @@ Join: shows the group preview, then "Join". On success → `/g/:id?tab=card`. Er
 
 `/g/:id` tabs: **My card** | **My giftee** (after the draw) | **Hint & Guess** (after the draw; Task 12) | **Admin** (admin only).
 
-- **My card:**
+- **My card** [`card.html`, checklist]: a progress meter and one accordion section per part, each labelled with who sees it. A live "What my Santa sees" still gift tag (wishlist, about, allergies, please-no; never the address) updates as you type. Desktop: progress rail on the left, accordion in the centre, preview tag in a sticky right column from 1100 px. One pear button: "Save my card". Parts:
   - project multi-select from `GET projects`, with "+ Add project"
   - About me, allergies, "please no", address (labelled "Only your Santa sees this")
   - wishlist editor
@@ -537,14 +549,11 @@ Join: shows the group preview, then "Join". On success → `/g/:id?tab=card`. Er
   - "Sit this one out" toggle, game opt-out, leaderboard opt-in
 
   Locked fields are disabled after the draw, with a reason.
-- **My giftee:**
-  - allergies and "please no" in a red callout above the wishlist
-  - budget band and house rules
-  - claim/unclaim buttons
+- **My giftee** [`giftee.html`, tabs with countdown]: a hero gift tag "To: <name>", then tabs **Read first** (allergies and "please no" in a red callout, about, budget band and house rules, address) | **Wishlist** (an "I'm buying this" toggle per item) | **Send it**. Desktop: a sticky still tag on the right with the days-left countdown and the single "Mark as sent"; on phone "Mark as sent" lives in the Send it tab.
   - "Mark as sent" opens a sheet with the shipping-anonymity checklist ("Remove your name from the gift note", "Turn off your name in the Amazon/Flipkart gift message", "Use the group code instead of your return address") and an optional hint (280 chars)
   - status line plus the "Don't open until <date>" countdown
 - **Received** (on My card after the draw): "I got it" with optional note; "Request a backup gift" shown only when `canRequestBackup`.
-- **Admin:**
+- **Admin** [`admin.html`, status board]: the certificate is the hero coral gift tag (before the draw, the "Run the draw" panel is the hero tag), then 7 count tiles (joined, sitting out, opened, sent, received, confirmed, overdue) and a confirmed-gifts bar, then the lists in two columns on desktop. Parts:
   - group settings, "Run draw" with a confirmation step on the page
   - the certificate ("12 people, 12 Santas, verified") after the draw
   - board counts
@@ -555,7 +564,7 @@ Join: shows the group preview, then "Join". On success → `/g/:id?tab=card`. Er
 
 - [ ] **Step 1:** Build the tabs.
 - [ ] **Step 2:** `npm run typecheck && npm run build` — success.
-- [ ] **Step 3:** Manual run with 5 browser profiles (or seeded users): fill cards, run the draw, check that each Santa sees only their giftee, claim an item, mark sent, mark received, check the board counts.
+- [ ] **Step 3:** Manual run with 5 browser profiles (or seeded users): fill cards, run the draw, check that each Santa sees only their giftee, mark an item as being bought, mark sent, mark received, check the board counts.
 - [ ] **Step 4: Commit** `git commit -m "feat(web): card, giftee view and admin board"`
 
 ---
@@ -568,7 +577,7 @@ Join: shows the group preview, then "Join". On success → `/g/:id?tab=card`. Er
 **Interfaces:**
 - Consumes: routes from Tasks 6–7
 
-- **Thread:**
+- **Thread** [`thread.html`, chat bubbles]: history first, composer last. The counter is a still gift tag (top on phone, sticky right column on desktop). A correct guess shows its result on a coral gift tag. "Report" sits under the bubble it reports. Parts:
   - two views: "My giftee" (as Santa) and "My Santa" (as giftee)
   - bubbles labelled by kind (Hint, Question, Answer, Guess, plus a "Yes!" / "Not them" verdict chip)
   - counter: "7 of 10 messages left · 2 of 4 guesses left"
@@ -576,9 +585,9 @@ Join: shows the group preview, then "Join". On success → `/g/:id?tab=card`. Er
   - Guess opens a member picker listing the **whole group** (minus self)
   - report button on each message from the other person
   - refetch on focus and every 30 s while visible; no websockets
-- **Reveal:**
-  - after reveal: "Your Santa was <name>" plus the leaderboard
-  - before: a countdown to `revealAt`
+- **Reveal** [`reveal.html`, sealed envelope]:
+  - before `revealAt`: the sealed envelope with "N days, H hours to go"
+  - after: tap the envelope to open it; "Your Santa was <name>" comes out on a coral gift tag (under reduced motion it simply appears), then the thank-you note and the leaderboard cards
 
 - [ ] **Step 1:** Build it.
 - [ ] **Step 2:** `npm run typecheck && npm run build && npm test` — all pass.
