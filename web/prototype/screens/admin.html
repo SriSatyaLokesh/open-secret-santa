@@ -27,11 +27,11 @@ h2 { font-size: var(--text-section); }
 .quote.is-hidden { color: var(--color-muted); font-style: italic; }
 .done-note { color: var(--color-muted); padding-block: var(--space-sm); }
 
-/* the tag */
-.tag { background: var(--grain), var(--fibre), var(--color-card); border-radius: var(--radius-stock); padding: var(--space-md) var(--space-lg) var(--space-md) var(--space-xl); box-shadow: inset 0 0 0 1px var(--color-rule), 0 5px 0 0 var(--color-edge); position: relative; display: grid; gap: var(--space-2xs); }
-.tag::before { content: ""; position: absolute; left: var(--space-md); top: 50%; translate: 0 -50%; width: 14px; height: 14px; border-radius: 50%; background: var(--color-paper-3); box-shadow: inset 0 0 0 2px var(--color-edge); }
-.tag strong { font: 600 var(--text-xl)/1.1 var(--font-display); letter-spacing: var(--tracking-display); }
-.tag span { color: var(--color-muted); font-size: var(--text-sm); }
+/* the tag: surface for the shared .gift-tag */
+.tag { background: var(--grain), var(--fibre), var(--color-card); border-radius: var(--radius-stock); padding-inline: var(--space-lg); padding-bottom: var(--space-lg); box-shadow: inset 0 0 0 1px var(--color-rule), 0 5px 0 0 var(--color-edge); display: grid; gap: var(--space-xs); margin-top: var(--space-2xl); max-width: 34rem; width: 100%; justify-self: start; }
+.tag.gift-tag--coral { background: var(--grain), var(--fibre), var(--color-accent-3); }
+.tag h2, .tag strong { font: 600 var(--text-xl)/1.1 var(--font-display); letter-spacing: var(--tracking-display); }
+.tag p, .tag > span { color: var(--color-ink-2); font-size: var(--text-sm); }
 
 /* stats */
 .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 0; margin: 0; }
@@ -40,8 +40,6 @@ h2 { font-size: var(--text-section); }
 .stat dt { color: var(--color-muted); font-size: var(--text-sm); order: 2; }
 .stat { display: flex; flex-direction: column; gap: var(--space-2xs); }
 .stat--warn dd { color: var(--color-error); }
-.stats--tight { grid-template-columns: repeat(4, 1fr); }
-.stats--tight .stat dd { font-size: var(--text-xl); }
 .bar { height: 10px; border-radius: var(--radius-pill); background: var(--color-paper-3); overflow: hidden; }
 .bar > i { display: block; height: 100%; background: var(--color-mint-deep); border-radius: inherit; }
 
@@ -59,44 +57,18 @@ details.fold { border-top: 1px solid var(--color-rule); padding-block: var(--spa
 details.fold > summary { min-height: 44px; display: flex; align-items: center; cursor: pointer; font: 600 var(--text-lg)/1.1 var(--font-display); letter-spacing: var(--tracking-display); }
 details.fold[open] > summary { margin-bottom: var(--space-sm); }
 
-/* A: attention */
 .lead { display: grid; gap: var(--space-2xs); }
 .lead p { color: var(--color-muted); }
-.todo { display: grid; gap: var(--space-lg); }
-.todo .sect { padding-bottom: var(--space-sm); }
-
-/* C: timeline */
-.tl { list-style: none; margin: 0; padding: 0; display: grid; }
-.step { display: grid; grid-template-columns: 36px 1fr; gap: var(--space-md); padding-bottom: var(--space-lg); position: relative; }
-.step::before { content: ""; position: absolute; left: 17px; top: 36px; bottom: 0; width: 2px; background: var(--color-rule); }
-.step:last-child::before { display: none; }
-.step .n { width: 36px; height: 36px; border-radius: 50%; display: grid; place-items: center; font: 600 var(--text-md)/1 var(--font-display); background: var(--color-paper-3); color: var(--color-ink-2); }
-.step.is-done .n { background: var(--color-mint); color: var(--color-ink); }
-.step.is-now .n { background: var(--color-ink); color: var(--color-paper); }
-.step .body { display: grid; gap: var(--space-sm); min-width: 0; }
-.step h2 { padding-top: var(--space-2xs); }
-
 .stack-lg { gap: var(--space-lg); }
 
 /* desktop */
 @media (min-width: 900px) {
   #root.narrow { max-width: 62ch; }
-  /* A: two lists side by side, reports and folds full width */
-  .todo { grid-template-columns: 1fr 1fr; column-gap: var(--space-xl); align-items: start; }
-  .todo > .lead, .todo > section:nth-child(4), .todo > div:last-child { grid-column: 1 / -1; }
-  .todo > .lead h1 { font-size: var(--text-display); }
-  /* B: tiles across the top, work lists in two columns */
+  /* tiles across the top, work lists in two columns */
   .boardv { grid-template-columns: 1fr 1fr; column-gap: var(--space-xl); align-items: start; }
   .boardv > :nth-child(-n+4), .boardv > :nth-child(9) { grid-column: 1 / -1; }
   .boardv .stats { grid-template-columns: repeat(7, 1fr); gap: var(--space-sm); }
   .boardv .stat { background: var(--color-card); border: 1px solid var(--color-rule); border-radius: var(--radius-stock); padding: var(--space-md); }
-  /* C: horizontal timeline, reports and settings below */
-  .tlv { grid-template-columns: 1fr 1fr; column-gap: var(--space-xl); align-items: start; }
-  .tlv > :nth-child(-n+2) { grid-column: 1 / -1; }
-  .tl { grid-template-columns: repeat(5, minmax(0, 1fr)); gap: var(--space-md); align-items: start; }
-  .step { grid-template-columns: 1fr; gap: var(--space-sm); padding-bottom: 0; align-content: start; }
-  .step::before { left: 44px; right: calc(-1 * var(--space-md)); top: 17px; bottom: auto; width: auto; height: 2px; }
-  .step .body > .sect { gap: var(--space-xs); }
 }
 
 /* states */
@@ -108,7 +80,6 @@ details.fold[open] > summary { margin-bottom: var(--space-sm); }
 .err .acts { display: flex; gap: var(--space-xs); flex-wrap: wrap; }
 .privacy { color: var(--color-muted); font-size: var(--text-sm); }
 @media (prefers-reduced-motion: reduce) { .skel { animation: none; } }
-@media (max-width: 380px) { .stats--tight { grid-template-columns: repeat(2, 1fr); } }
 </style>
 </head>
 <body>
@@ -133,16 +104,17 @@ const S = {
   nudged: {}, backup: {}, reports: B.reports.map(r => ({ ...r, hidden: false, closed: false })),
   set: { min: G.budgetMin, max: G.budgetMax, rules: G.houseRules, date: G.exchangeDate, gameOn: G.gameOn },
 };
-let cur = { variant: 'A', state: 'full' };
+let cur = { variant: 'B', state: 'full' };
 
 /* ---------- pieces ---------- */
 const nudgeHref = n => 'https://wa.me/?text=' + encodeURIComponent(`Hi ${n}, your Secret Santa match in ${G.name} is waiting. Open the app when you get a minute and take a look.`);
 const stat = (n, l, warn) => `<div class="stat${warn && n ? ' stat--warn' : ''}"><dd>${n}</dd><dt>${l}</dt></div>`;
-const statsHtml = (tight) => `<dl class="stats${tight ? ' stats--tight' : ''}">${[
+const statsHtml = () => `<dl class="stats">${[
   stat(B.joined, 'Joined'), stat(B.sittingOut, 'Sitting out'), stat(B.opened, 'Opened match'), stat(B.sent, 'Sent'),
   stat(B.received, 'Received'), stat(B.confirmed, 'Confirmed'), stat(B.overdue, 'Overdue', true)].join('')}</dl>`;
 
-const certificate = () => `<div class="tag" role="status"><strong class="num">${G.participants} people, ${G.participants} Santas, verified</strong><span>Everyone gives one gift and gets one. You can't see who drew whom, and neither can we.</span></div>`;
+const tagCls = c => `tag gift-tag${S.seen ? ' gift-tag--still' : ''}${c ? ' gift-tag--coral' : ''}`;
+const certificate = coral => `<div class="${tagCls(coral)}" role="status"><strong class="num">${G.participants} people, ${G.participants} Santas, verified</strong><span>Everyone gives one gift and gets one. You can't see who drew whom, and neither can we.</span></div>`;
 
 const notOpened = () => `<section class="sect" aria-labelledby="no"><h2 id="no">Not opened yet</h2>
   <p>A nudge never says who they drew.</p>
@@ -172,14 +144,14 @@ const settings = () => `<section class="sect" aria-labelledby="st"><h2 id="st">G
     <label class="check"><input type="checkbox" data-set="gameOn" ${S.set.gameOn ? 'checked' : ''}> Guessing game is on</label>
   </div></section>`;
 
-const reveal = () => S.revealed ? '<div class="tag" role="status"><strong>Revealed</strong><span>Everyone can see their Santa now.</span></div>'
+const reveal = () => S.revealed ? '<div class="sect" role="status"><h2>Revealed</h2><p>Everyone can see their Santa now.</p></div>'
   : S.confirm === 'reveal' ? `<div class="confirm" role="group" aria-label="Confirm reveal"><p><strong>Reveal everyone's Santa now?</strong> This ends the game early and can't be undone. You'll find out your own Santa too.</p>
     <div class="acts"><button class="btn btn--ink" data-act="reveal-yes">Yes, reveal now</button><button class="btn" data-act="cancel">Not yet</button></div></div>`
   : `<div class="sect"><p>Reveal happens on its own at 9:00 am on ${dateFmt(G.revealAt.slice(0, 10))}.</p><div><button class="btn btn--ink" data-act="reveal">Reveal now</button></div></div>`;
 
 const drawPanel = () => {
   const enough = G.participants >= 4;
-  return `<section class="sect" aria-labelledby="dr"><h2 id="dr">Run the draw</h2>
+  return `<section class="${tagCls()}" aria-labelledby="dr"><h2 id="dr">Run the draw</h2>
   <dl class="stats"><div class="stat"><dd>${G.memberCount}</dd><dt>In the group</dt></div><div class="stat"><dd>${B.sittingOut}</dd><dt>Sitting out</dt></div><div class="stat"><dd>${G.participants}</dd><dt>Playing</dt></div></dl>
   ${!enough ? '<p>You need at least 4 people playing. Share the code and check back.</p>'
   : S.confirm === 'draw' ? `<div class="confirm" role="group" aria-label="Confirm draw"><p><strong>Draw names for ${G.participants} people?</strong> You won't see who got whom. You can run it again until someone opens their match.</p>
@@ -204,42 +176,16 @@ const errorView = () => `<div class="err" role="alert">${head('The draw did not 
 const emptyView = () => `${head('Waiting for more people.')}<section class="sect"><dl class="stats"><div class="stat"><dd>2</dd><dt>In the group</dt></div><div class="stat"><dd>4</dd><dt>Needed to draw</dt></div></dl>
   <p>Share the code <strong class="num">${G.code}</strong> and the draw opens up at 4 players.</p><div><button class="btn btn--primary" disabled>Run draw</button></div></section>${settings()}`;
 
-/* ---------- variants ---------- */
-function varA() { // what needs you
-  const n = B.notOpened.length + B.needsBackup.filter(x => !S.backup[x]).length + S.reports.filter(r => !r.closed && !r.hidden).length;
-  return `<div class="todo">
-    <div class="lead"><h1>${n ? `${n} thing${n > 1 ? 's' : ''} need you` : 'Nothing needs you'}</h1><p>${G.name}, ${dateFmt(G.exchangeDate)}. ${certificateInline()}</p></div>
-    ${notOpened()}${backup()}${reports()}
-    <div>
-      <details class="fold"><summary>Where things stand</summary>${statsHtml(true)}</details>
-      <details class="fold"><summary>Group settings</summary>${settings().replace(/<h2.*?<\/h2>/, '')}</details>
-      <details class="fold"><summary>Reveal</summary>${reveal()}</details>
-    </div></div>`;
-}
-const certificateInline = () => `${G.participants} people, ${G.participants} Santas, verified.`;
-
-function varB() { // status board
+/* ---------- board ---------- */
+function board() {
   const pct = Math.round(B.confirmed / G.participants * 100);
   return `<div class="sect stack-lg boardv">
     ${head(`Exchange on ${dateFmt(G.exchangeDate)}`)}
-    ${certificate()}
+    ${certificate(true)}
     <section class="sect" aria-labelledby="sb"><h2 id="sb">Board</h2>${statsHtml()}
       <div class="bar" role="img" aria-label="${B.confirmed} of ${G.participants} gifts confirmed"><i style="width:${pct}%"></i></div>
       <p class="muted num" style="font-size:var(--text-sm)">${B.confirmed} of ${G.participants} gifts confirmed</p></section>
     ${locked()}${notOpened()}${backup()}${reports()}${settings()}${reveal()}</div>`;
-}
-
-function varC() { // timeline
-  const step = (cls, n, title, body) => `<li class="step ${cls}"><span class="n num" aria-hidden="true">${n}</span><div class="body"><h2>${title}</h2>${body}</div></li>`;
-  return `<div class="sect stack-lg tlv">${head('The exchange, step by step.')}
-  <ol class="tl">
-    ${step('is-done', 1, 'People joined', `<p class="num">${B.joined} joined, ${B.sittingOut} sitting out.</p>`)}
-    ${step('is-done', 2, 'Names drawn', `${certificate()}${locked()}`)}
-    ${step('is-now', 3, 'Matches opened', `<p class="num"><strong>${B.opened}</strong> of ${G.participants} have opened theirs.</p>${notOpened().replace(/<h2.*?<\/h2>/, '')}`)}
-    ${step('', 4, 'Gifts on their way', `<p class="num">${B.sent} sent, ${B.received} received, ${B.confirmed} confirmed, ${B.overdue} overdue.</p>${backup().replace(/<h2.*?<\/h2>/, '')}`)}
-    ${step('', 5, `Reveal on ${dateFmt(G.exchangeDate)}`, reveal())}
-  </ol>
-  ${reports()}${settings()}</div>`;
 }
 
 function predrawView() {
@@ -254,9 +200,10 @@ function render(variant, state) {
   else if (state === 'error') html = errorView();
   else if (state === 'empty') html = emptyView();
   else if (state === 'predraw') html = predrawView();
-  else html = { A: varA, B: varB, C: varC }[variant]();
+  else html = board();
   root.classList.toggle('narrow', !(state === 'full'));
   root.innerHTML = html;
+  S.seen = true;
 }
 
 root.addEventListener('click', e => {
@@ -283,7 +230,7 @@ root.addEventListener('input', e => {
 });
 
 Prototype.init({
-  variants: { A: 'What needs you', B: 'Status board', C: 'Exchange timeline' },
+  variants: { B: 'Status board' },
   states: ['full', 'predraw', 'empty', 'loading', 'error'],
   render,
 });

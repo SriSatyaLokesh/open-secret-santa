@@ -57,9 +57,6 @@
 .gift--done { background: color-mix(in oklab, var(--color-mint) 30%, var(--color-card)); }
 .savebar { position: sticky; bottom: calc(76px + env(safe-area-inset-bottom, 0px)); z-index: var(--z-raised); display: flex; align-items: center; gap: var(--space-md); justify-content: space-between; padding: var(--space-sm) var(--space-md); border-radius: var(--radius-card); background: var(--color-card); box-shadow: var(--shadow-card); }
 .savebar span { font-size: var(--text-sm); color: var(--color-muted); }
-.tabs { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-xs); padding: var(--space-2xs); border-radius: var(--radius-pill); background: var(--color-paper-3); }
-.tabs button { min-height: 48px; border: 0; border-radius: var(--radius-pill); background: transparent; color: var(--color-ink-2); font: 600 .9375rem/1.1 var(--font-body); cursor: pointer; padding: 0 var(--space-sm); }
-.tabs button[aria-selected="true"] { background: var(--color-card); color: var(--color-ink); box-shadow: var(--shadow-card); }
 .acc { display: grid; gap: var(--space-sm); }
 .acc details { border-radius: var(--radius-card); background: var(--grain), var(--fibre), var(--color-card); box-shadow: var(--shadow-card); }
 .acc summary { list-style: none; display: flex; align-items: center; gap: var(--space-sm); min-height: 64px; padding: var(--space-sm) var(--space-md); cursor: pointer; border-radius: var(--radius-card); }
@@ -74,22 +71,22 @@
 .meter i { display: block; height: 100%; background: var(--color-mint-deep); border-radius: inherit; transition: translate var(--dur-short) var(--ease-out); }
 .skel--h { min-height: 32px; width: 55%; }
 .skel--b { min-height: 120px; }
-.prev, .rail { display: none; }
-.pane--off { display: none; }
+.rail { display: none; }
+.cgrid { display: grid; gap: var(--space-lg); grid-template-columns: minmax(0, 1fr); grid-template-areas: "head" "tag" "main"; }
+.cgrid > .head { grid-area: head; }
+.cgrid > .tagcol { grid-area: tag; min-width: 0; }
+.cgrid > .mainc { grid-area: main; min-width: 0; }
+.cgrid > .rail { grid-area: rail; }
+.santa { display: grid; gap: var(--space-sm); padding-inline: var(--space-md); padding-bottom: var(--space-lg); margin-top: 56px; }
+.santa h2 { font-size: var(--text-section); }
+.santa dl { display: grid; gap: var(--space-xs); margin: 0; }
+.santa dt { font-size: var(--text-sm); color: var(--color-muted); }
+.santa dd { margin: 0; overflow-wrap: anywhere; }
+.santa ul { margin: 0; padding-left: var(--space-md); }
+.santa .no { color: var(--color-error); }
 @media (min-width: 900px) {
-  .split { grid-template-columns: minmax(0, 640px) minmax(0, 1fr); align-items: start; gap: var(--space-xl); }
-  .split > .stack { min-width: 0; }
-  .prev { display: grid; gap: var(--space-md); position: sticky; top: var(--space-lg); align-content: start; }
-  .prev h2 { font-size: var(--text-section); }
-  .prev dl { display: grid; gap: var(--space-sm); margin: 0; }
-  .prev dt { font-size: var(--text-sm); color: var(--color-muted); }
-  .prev dd { margin: 0; overflow-wrap: anywhere; }
-  .prev ul { margin: 0; padding-left: var(--space-md); }
-  .prev .no { color: var(--color-error); }
-  .duo { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: start; gap: var(--space-xl); }
-  .duo > .pane { min-width: 0; align-content: start; }
-  .pane--off { display: grid; }
-  .tabs { display: none; }
+  .cgrid { grid-template-columns: 240px minmax(0, 1fr); grid-template-areas: "rail head" "rail tag" "rail main"; align-items: start; gap: var(--space-lg) var(--space-xl); }
+  .santa { padding-inline: var(--space-lg); }
   .rail { display: grid; gap: var(--space-sm); position: sticky; top: var(--space-lg); align-content: start; }
   .rail h2 { font-size: var(--text-title); }
   .rail ul { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-2xs); }
@@ -97,8 +94,10 @@
   .rail button:hover { background: var(--color-paper-3); }
   .rail button[aria-current="true"] { background: var(--color-paper-2); box-shadow: var(--shadow-card); }
   .rail small { display: block; color: var(--color-muted); font-size: var(--text-sm); }
-  .rail--wrap { grid-template-columns: 280px minmax(0, 680px); align-items: start; gap: var(--space-xl); }
-  .rail--wrap > .stack { min-width: 0; }
+}
+@media (min-width: 1100px) {
+  .cgrid { grid-template-columns: 220px minmax(0, 1fr) 340px; grid-template-areas: "rail head tag" "rail main tag"; }
+  .cgrid > .tagcol { position: sticky; top: var(--space-md); }
 }
 @media (prefers-reduced-motion: reduce) {
   .chip, .sw input, .sw input::after, .meter i { transition: none; }
@@ -120,7 +119,7 @@
   const D = window.SAMPLE;
   const root = document.getElementById('root');
   document.getElementById('groupName').textContent = D.group.name;
-  let S = null, curState = null, curVariant = 'A';
+  let S = null, curState = null, curVariant = 'C';
 
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const ico = {
@@ -150,7 +149,7 @@
       nw: { title: '', price: '', link: '' }, np: '',
       got: false, gotOpen: false, what: '', thanks: '',
       err: state === 'error', saved: false,
-      tab: S ? S.tab : 'santa', open: 'projects'
+      open: 'projects'
     };
   }
   const locked = () => {
@@ -235,49 +234,28 @@
   };
   const sec = k => { const [t, p, b] = sections[k]; return `<section class="card sec" aria-labelledby="h-${k}"><div class="sec__top"><h2 id="h-${k}">${t}</h2>${priv(p)}</div>${b()}</section>`; };
 
-  /* ---------- variants ---------- */
-  const preview = () => `<aside class="card prev" aria-label="Preview of what your Santa sees">
-    <h2>What my Santa sees</h2><p class="muted">Updates as you type. Your name is never on it.</p>
+  /* ---------- the gift tag: what my Santa sees ---------- */
+  const none = t => `<span class="muted">${t}</span>`;
+  const tagCard = () => `<aside class="card gift-tag gift-tag--still santa" id="santaTag" aria-label="Preview of what your Santa sees">
+    <h2>What my Santa sees</h2>
     <dl>
-      <div><dt>Wishlist</dt><dd>${S.wish.length ? `<ul>${S.wish.map(w => `<li>${esc(w.title)}${w.price ? ', ₹' + Number(w.price).toLocaleString('en-IN') : ''}</li>`).join('')}</ul>` : '<span class="muted">Nothing yet</span>'}</dd></div>
-      <div><dt>About me</dt><dd>${S.about ? esc(S.about) : '<span class="muted">Nothing yet</span>'}</dd></div>
-      <div><dt>Allergies</dt><dd>${S.allergies ? esc(S.allergies) : '<span class="muted">None given</span>'}</dd></div>
-      <div><dt>Please no</dt><dd class="no">${S.pleaseNo ? esc(S.pleaseNo) : '<span class="muted">Nothing</span>'}</dd></div>
-      <div><dt>Address</dt><dd>${S.address ? esc(S.address) : '<span class="muted">Not given</span>'}</dd></div>
+      <div><dt>Wishlist</dt><dd>${S.wish.length ? `<ul>${S.wish.map(w => `<li>${esc(w.title)}${w.price ? ', ₹' + Number(w.price).toLocaleString('en-IN') : ''}</li>`).join('')}</ul>` : none('Nothing yet')}</dd></div>
+      <div><dt>About me</dt><dd>${S.about ? esc(S.about) : none('Nothing yet')}</dd></div>
+      <div><dt>Allergies</dt><dd>${S.allergies ? esc(S.allergies) : none('None given')}</dd></div>
+      <div><dt>Please no</dt><dd class="no">${S.pleaseNo ? esc(S.pleaseNo) : none('Nothing')}</dd></div>
     </dl>
-    ${priv('addr')}<p class="muted" style="font-size:var(--text-sm)">Projects, never-pair picks and your choices are not shown here.</p></aside>`;
-  function varA() { // one long tag, grouped by who sees it
-    return `<div class="stack">
-      <div class="head"><h1>My card</h1><p class="muted measure">This is the card your Santa reads. Each block says who can see it.</p></div>
-      ${errorBar()}${giftPanel()}
-      <div class="stack split">
-        <div class="stack">${sec('projects')}${sec('wish')}${sec('about')}${sec('address')}${sec('never')}${sec('toggles')}
-        ${saveBar()}</div>${preview()}</div></div>`;
-  }
-  function varB() { // two tabs: Santa's side vs private
-    const t = S.tab;
-    return `<div class="stack">
-      <div class="head"><h1>My card</h1></div>
-      ${errorBar()}${giftPanel()}
-      <div class="tabs" role="tablist" aria-label="Card view">
-        <button role="tab" type="button" aria-selected="${t === 'santa'}" data-act="tab" data-v="santa">What my Santa sees</button>
-        <button role="tab" type="button" aria-selected="${t === 'me'}" data-act="tab" data-v="me">Just for me</button></div>
-      <div class="stack duo">
-        <div class="stack pane ${t === 'santa' ? '' : 'pane--off'}"><p class="muted measure">Your Santa reads this once the draw runs. They never learn who you are.</p>
-        ${sec('wish')}${sec('about')}${sec('address')}</div>
-        <div class="stack pane ${t === 'me' ? '' : 'pane--off'}"><p class="muted measure">Projects are visible to the group, the rest is private to you.</p>${sec('projects')}${sec('never')}${sec('toggles')}</div></div>
-      ${saveBar()}</div>`;
-  }
+    <p class="muted" style="font-size:var(--text-sm)">Updates as you type. Your name is never on it.</p></aside>`;
   function varC() { // checklist accordion with progress
     const keys = ['projects', 'wish', 'about', 'address', 'never'];
     const done = keys.filter(k => sections[k][3]()).length;
     const rail = `<nav class="card rail" aria-label="Card checklist"><h2>${done} of ${keys.length} filled in</h2><ul>${keys.concat('toggles').map(k => {
       const [t, p, , ok] = sections[k], on = ok() && k !== 'toggles';
       return `<li><button type="button" data-act="open" data-v="${k}" ${S.open === k ? 'aria-current="true"' : ''}><span class="tick ${on ? 'tick--on' : ''}">${on ? ico.tick : ''}</span><span>${t}<small>${{ santa: 'Your Santa sees it', group: 'Group sees it', me: 'Only you', addr: 'Only your Santa' }[p]}</small></span></button></li>`; }).join('')}</ul></nav>`;
-    return `<div class="stack rail--wrap">${rail}<div class="stack">
+    return `<div class="cgrid">${rail}
       <div class="head"><h1>My card</h1><p class="muted">${done} of ${keys.length} parts filled in. All are optional.</p>
         <div class="meter" role="progressbar" aria-valuemin="0" aria-valuemax="${keys.length}" aria-valuenow="${done}" aria-label="Card progress"><i style="width:${done / keys.length * 100}%"></i></div></div>
-      ${errorBar()}${giftPanel()}
+      <div class="tagcol">${tagCard()}</div>
+      <div class="stack mainc">${errorBar()}${giftPanel()}
       <div class="acc">${keys.concat('toggles').map(k => {
         const [t, p, b, ok] = sections[k];
         return `<details data-k="${k}" ${S.open === k ? 'open' : ''}><summary><span class="tick ${ok() && k !== 'toggles' ? 'tick--on' : ''}">${ok() && k !== 'toggles' ? ico.tick : ''}</span>
@@ -296,7 +274,7 @@
     curVariant = variant;
     if (state === 'loading') { root.innerHTML = skeleton(); return; }
     const keep = document.activeElement && document.activeElement.id;
-    root.innerHTML = variant === 'B' ? varB() : variant === 'C' ? varC() : varA();
+    root.innerHTML = varC();
     if (keep) { const el = document.getElementById(keep); if (el) el.focus(); }
   }
   const redraw = () => render(curVariant, curState);
@@ -307,7 +285,7 @@
     const f = e.target.dataset.f; if (!f) return;
     if (f.startsWith('nw.')) S.nw[f.slice(3)] = e.target.value; else S[f] = e.target.value;
     S.saved = false;
-    const pv = root.querySelector('.prev'); if (pv) pv.outerHTML = preview();
+    const pv = document.getElementById('santaTag'); if (pv) pv.outerHTML = tagCard();
   });
   root.addEventListener('change', e => {
     const k = e.target.dataset.t; if (!k) return;
@@ -324,7 +302,6 @@
     else if (a === 'addproj') { const n = S.np.trim(); if (!n) return; if (!S.allProjects.includes(n)) S.allProjects.push(n); if (!S.projects.includes(n)) S.projects.push(n); S.np = ''; }
     else if (a === 'addwish') { const t = S.nw.title.trim(); if (!t) return; S.wish.push({ id: 'n' + Date.now(), title: t, price: S.nw.price.replace(/\D/g, ''), link: S.nw.link.trim() }); S.nw = { title: '', price: '', link: '' }; }
     else if (a === 'rmwish') S.wish = S.wish.filter(w => w.id !== v);
-    else if (a === 'tab') S.tab = v;
     else if (a === 'open') S.open = v;
     else if (a === 'save') { S.err = false; S.saved = true; }
     else if (a === 'retry') { S.err = false; S.saved = true; }
@@ -337,7 +314,7 @@
   });
 
   Prototype.init({
-    variants: { A: 'One long tag', B: 'Santa sees / just me', C: 'Checklist' },
+    variants: { C: 'Checklist' },
     states: ['full', 'empty', 'loading', 'error'],
     render
   });

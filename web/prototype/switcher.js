@@ -33,7 +33,7 @@
     }
     function step(d) { variant = keys[(keys.indexOf(variant) + d + keys.length) % keys.length]; draw(); }
 
-    bar.append(btn('←', 'Previous variant', () => step(-1)), label, btn('→', 'Next variant', () => step(1)));
+    if (keys.length > 1) bar.append(btn('←', 'Previous variant', () => step(-1)), label, btn('→', 'Next variant', () => step(1)));
     if (states.length > 1) bar.append(stateSel);
     const home = document.createElement('a'); home.href = '../index.html'; home.textContent = 'All screens'; home.style.cssText = 'color:#fff;padding:8px 10px';
     bar.append(home);

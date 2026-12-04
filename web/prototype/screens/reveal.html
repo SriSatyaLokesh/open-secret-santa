@@ -9,9 +9,8 @@
 <style>
 /* PROTOTYPE — throwaway. Reveal screen.
  * Hallmark · shape: app screen · genre: playful · theme: Hum (deal 1/3, seed secret-santa-web-app-8090·a403a592·2026-12-04·r0)
- * nav: top bar with group name and tabs · signature: the gift tag (the reveal is a coral tag with the Santa's name) · states: loading, empty (before reveal), error, full, left
+ * nav: top bar with group name and tabs · signature: the gift tag (coral tag pulled from the opened envelope) · states: loading, empty (before reveal), error, full, left
  * axes: light/rounded-sans/chromatic-yellow · posture: full-palette · contrast: pass · v2.0.0 */
-/* Hallmark · pre-emit critique: P_ H_ E_ S_ R_ V_ · weakest: countdown tiles in A are the busiest piece; kept to one row of four */
 
 .stack { display: grid; gap: var(--space-md); }
 .row { display: flex; flex-wrap: wrap; gap: var(--space-sm); align-items: center; }
@@ -22,32 +21,19 @@ h3 { font-size: var(--text-lg); }
 .big { font-size: clamp(2.6rem, 14vw, 4.4rem); line-height: .98; }
 .num { font-variant-numeric: tabular-nums; }
 
-/* loud coral reveal tag */
-.tag {
-  position: relative; background: var(--grain), var(--fibre), var(--color-accent-3); color: var(--color-ink);
-  border-radius: var(--radius-card); padding: var(--space-xl) var(--space-lg) var(--space-lg);
-  box-shadow: var(--shadow-card); display: grid; gap: var(--space-xs);
-  animation: pop var(--dur-long) var(--ease-spring) both;
-}
-.tag::before { content: ""; position: absolute; top: 14px; left: 50%; translate: -50% 0; width: 18px; height: 18px; border-radius: 50%; background: var(--color-paper); box-shadow: inset 0 1px 2px color-mix(in oklab, var(--color-ink) 30%, transparent); }
-.tag > * { text-align: center; }
-.tag p { color: var(--color-ink); }
-@keyframes pop { from { opacity: 0; transform: scale(.94) rotate(-1.5deg); } to { opacity: 1; transform: none; } }
-
-/* countdown */
-.cd { display: grid; grid-template-columns: repeat(4, 1fr); gap: var(--space-xs); }
-.cd > div { background: var(--grain), var(--fibre), var(--color-card); border-radius: var(--radius-stock); box-shadow: inset 0 0 0 1px var(--color-rule), 0 4px 0 0 var(--color-edge); padding: var(--space-md) var(--space-2xs) var(--space-sm); text-align: center; display: grid; gap: var(--space-2xs); min-width: 0; }
-.cd b { font: 600 clamp(1.7rem, 9vw, 2.6rem)/1 var(--font-display); letter-spacing: var(--tracking-display); font-variant-numeric: tabular-nums; }
-.cd span { font-size: var(--text-sm); color: var(--color-muted); }
+/* gift tag content (shared .gift-tag does the card, hole and string) */
+.tagc { text-align: center; justify-items: center; gap: var(--space-xs); color: var(--color-ink); }
+.tagc p { color: var(--color-ink); }
 
 /* sealed envelope (variant B) */
 .env { position: relative; background: var(--grain), var(--fibre), var(--color-kraft); border-radius: var(--radius-card); padding: var(--space-xl) var(--space-lg); color: var(--color-ink); box-shadow: var(--shadow-card); display: grid; gap: var(--space-sm); justify-items: center; text-align: center; overflow: hidden; }
 .env::before { content: ""; position: absolute; inset: 0 0 auto 0; height: 46%; background: color-mix(in oklab, var(--color-ink) 9%, transparent); clip-path: polygon(0 0, 100% 0, 50% 100%); }
 .env > * { position: relative; }
+/* opened: slim envelope, the tag slides out of it */
+.env--open { padding: var(--space-md) var(--space-lg) var(--space-xl); }
+.env--open::before { clip-path: polygon(0 100%, 100% 100%, 50% 0); inset: auto 0 0 0; }
+.pull { position: relative; z-index: 1; margin-top: calc(var(--space-lg) * -1); }
 .env p { color: var(--color-ink); }
-
-/* underline moment (variant B open) */
-.hl { background: linear-gradient(transparent 58%, var(--color-accent-3) 58% 92%, transparent 92%); padding-inline: .08em; }
 
 /* lists */
 .list { list-style: none; margin: 0; padding: 0; display: grid; }
@@ -60,13 +46,6 @@ h3 { font-size: var(--text-lg); }
 .check { display: flex; align-items: center; gap: var(--space-sm); min-height: 44px; cursor: pointer; }
 .check input { width: 24px; height: 24px; accent-color: var(--color-accent-2); flex: none; }
 
-/* tabs (variant C) */
-.tabs { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-xs); background: var(--color-paper-3); border-radius: var(--radius-stock); padding: var(--space-2xs); }
-.tabs button { min-height: 44px; border: 0; border-radius: calc(var(--radius-stock) - 4px); background: transparent; color: var(--color-ink-2); font: 600 .9375rem/1.2 var(--font-body); cursor: pointer; padding: 0 var(--space-xs); transition: background-color var(--dur-micro) var(--ease-snap), box-shadow var(--dur-micro) var(--ease-snap); }
-.tabs button[aria-selected="true"] { background: var(--color-card); box-shadow: var(--shadow-card); color: var(--color-ink); }
-.band { background: var(--grain), var(--fibre), var(--color-accent-3); border-radius: var(--radius-card); padding: var(--space-md) var(--space-lg); display: flex; align-items: baseline; gap: var(--space-sm); flex-wrap: wrap; box-shadow: var(--shadow-card); animation: pop var(--dur-long) var(--ease-spring) both; }
-.band h1 { font-size: var(--text-2xl); }
-
 .done { color: var(--color-mint-deep); }
 .skel-line { height: 18px; }
 
@@ -78,22 +57,15 @@ h3 { font-size: var(--text-lg); }
   .sticky { position: sticky; top: var(--space-md); }
   .narrow { max-width: 720px; margin-inline: auto; }
   .narrow--wide { max-width: 860px; }
-  .tag { padding: var(--space-2xl) var(--space-xl) var(--space-xl); }
   .big { font-size: clamp(3.6rem, 6vw, 6rem); }
-  .tag--solo .big { font-size: clamp(4rem, 8vw, 7rem); }
-  .cd { gap: var(--space-md); }
-  .cd > div { padding: var(--space-xl) var(--space-sm) var(--space-md); }
-  .cd b { font-size: clamp(3rem, 6vw, 5rem); }
+  .pull .gift-tag { padding-inline: var(--space-2xl); }
   .env { padding: var(--space-2xl) var(--space-2xl); }
   .env h1 { font-size: var(--text-3xl); max-width: 20ch; }
-  .band { padding: var(--space-lg) var(--space-xl); }
-  .band h1 { font-size: var(--text-3xl); }
   .center { text-align: center; justify-items: center; }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .tag, .band { animation: none; }
-  .tabs button { transition: none; }
+  .pull { animation: none; }
 }
 </style>
 </head>
@@ -110,8 +82,8 @@ h3 { font-size: var(--text-lg); }
 <script>
 const S = window.SAMPLE, G = S.group, R = S.reveal;
 const mine = R.detectives.find(d => d.name === S.me.name);   // I found my Santa in the game
-const st = { thanked: false, drafting: false, draft: '', optIn: false, opened: false, tab: 'det' };
-let cur = { v: 'A', s: 'full' };
+const st = { thanked: false, drafting: false, draft: '', optIn: false, opened: false };
+let cur = { v: 'B', s: 'full' };
 const $ = (id) => document.getElementById(id);
 document.getElementById('grp').textContent = G.name;
 
@@ -122,11 +94,8 @@ function parts() {
   return { d: Math.floor(s / 86400), h: Math.floor(s % 86400 / 3600), m: Math.floor(s % 3600 / 60), s: s % 60 };
 }
 const cdText = (k) => String(parts()[k]).padStart(k === 'd' ? 1 : 2, '0');
-const cdb = (k, label) => `<div><b data-cd="${k}">${cdText(k)}</b><span>${label}</span></div>`;
-const cdGrid = () => `<div class="cd" role="timer" aria-label="Time until reveal">${cdb('d','days')}${cdb('h','hours')}${cdb('m','minutes')}${cdb('s','seconds')}</div>`;
 const cdSentence = () => { const p = parts(); return `<span data-cd-line>${p.d} days, ${p.h} hours to go</span>`; };
 setInterval(() => {
-  document.querySelectorAll('[data-cd]').forEach(e => e.textContent = cdText(e.dataset.cd));
   document.querySelectorAll('[data-cd-line]').forEach(e => { const p = parts(); e.textContent = `${p.d} days, ${p.h} hours to go`; });
 }, 1000);
 
@@ -158,34 +127,15 @@ const board = () => `<section class="card stack" aria-labelledby="lb"><h2 id="lb
 <section class="card stack" aria-labelledby="bk"><h2 id="bk">Best-kept secrets</h2><p class="sm">Santas nobody managed to find.</p>${hidden()}</section>
 <section class="card stack">${optIn()}</section>`;
 
-/* ---------- full: variants ---------- */
-function fullA() {
-  return `<div class="stack split">
-    <div class="stack sticky"><div class="tag"><p>Your Santa was</p><h1 class="big">${R.santa}</h1><p>${guessLine()}</p></div>
-    <section class="card stack">${thank()}</section></div>
-    <div class="stack">${board()}</div></div>`;
-}
-function fullB() {
+/* ---------- full: sealed envelope ---------- */
+function full() {
   if (!st.opened) return `<div class="stack narrow"><div class="env"><h1>Your Santa has something to tell you</h1><p>Open it when you're ready. Nobody else can see this.</p><button class="btn btn--primary" data-act="open">Open it</button></div></div>`;
   return `<div class="stack">
-    <section class="card stack center" style="text-align:center"><p class="muted">Your Santa was</p><h1 class="big tag--solo"><span class="hl">${R.santa}</span></h1><p>${guessLine()}</p></section>
+    <div class="narrow"><div class="env env--open" aria-hidden="true"><span class="sm">Opened</span></div>
+    <div class="pull"><section class="card gift-tag gift-tag--coral stack tagc" aria-live="polite"><p>Your Santa was</p><h1 class="big">${R.santa}</h1><p>${guessLine()}</p></section></div></div>
     <div class="stack split split--even">
     <section class="card stack">${thank()}</section>
     <section class="card stack"><h2>Who else worked it out</h2>${detectives()}<h3>Best-kept secrets</h3>${hidden()}${optIn()}</section></div></div>`;
-}
-function fullC() {
-  const body = st.tab === 'det'
-    ? `<p class="sm">Fewest guesses to find their Santa.</p>${detectives()}`
-    : `<p class="sm">Santas nobody managed to find.</p>${hidden()}`;
-  return `<div class="stack">
-    <div class="band"><h1>Your Santa was ${R.santa}</h1></div>
-    <div class="stack split split--even">
-    <div class="stack"><p>${guessLine()}</p>
-    <section class="card stack">${thank()}</section></div>
-    <section class="card stack"><div class="tabs" role="tablist" aria-label="Leaderboard">
-      <button role="tab" aria-selected="${st.tab === 'det'}" data-act="tab" data-tab="det">Fastest detectives</button>
-      <button role="tab" aria-selected="${st.tab === 'hid'}" data-act="tab" data-tab="hid">Best-kept secrets</button></div>
-      <div role="tabpanel">${body}</div>${optIn()}</section></div></div>`;
 }
 
 /* ---------- left: Santa deleted account ---------- */
@@ -195,24 +145,15 @@ function left() {
 }
 
 /* ---------- empty: before reveal ---------- */
-function emptyA() {
-  return `<div class="stack narrow narrow--wide"><section class="card stack center"><h1>Reveal in</h1>${cdGrid()}<p class="sm">${revealDate}</p></section>
-    <section class="card stack"><h2>Your gift</h2>${giftLine()}${giftBtn()}</section></div>`;
-}
-function emptyB() {
+function empty() {
   return `<div class="stack narrow"><div class="env"><h1><span class="num">${cdSentence()}</span></h1><p>Your Santa's name is sealed until ${revealDate}.</p></div>
     <section class="card stack">${giftLine()}${giftBtn()}</section></div>`;
-}
-function emptyC() {
-  return `<div class="stack split split--even"><section class="card stack"><p class="muted">Your Santa is revealed on ${revealDate}</p>
-    <h1 class="num">${cdSentence()}</h1></section>
-    <section class="card stack"><h2>Before then</h2><ul class="list"><li><span>Gift for ${S.giftee.name}</span><span class="pill ${S.gift.state === 'not_sent' ? '' : 'pill--mint'}">${S.gift.state === 'not_sent' ? 'Not sent yet' : 'Sent'}</span></li><li><span>Leaderboard</span><span class="sm">Opens after the reveal</span></li></ul>${giftBtn()}</section></div>`;
 }
 
 /* ---------- loading / error ---------- */
 const skel = (h, w = '100%') => `<div class="skel" style="height:${h}px;width:${w}"></div>`;
 function loading(v) {
-  const top = v === 'C' ? skel(64) : skel(190);
+  const top = skel(190);
   return `<div class="stack narrow narrow--wide" aria-busy="true" aria-label="Loading your reveal">${top}<div class="card stack">${skel(20, '70%')}${skel(54)}</div><div class="card stack">${skel(24, '50%')}${skel(52)}${skel(52)}</div></div>`;
 }
 function error(v) {
@@ -220,7 +161,7 @@ function error(v) {
 }
 
 /* ---------- render ---------- */
-const views = { full: { A: fullA, B: fullB, C: fullC }, empty: { A: emptyA, B: emptyB, C: emptyC } };
+const views = { full, empty };
 function render(v, s) {
   cur = { v, s };
   const root = $('root');
@@ -228,7 +169,7 @@ function render(v, s) {
   if (s === 'loading') html = loading(v);
   else if (s === 'error') html = error(v);
   else if (s === 'left') html = left();
-  else html = views[s][v]();
+  else html = views[s]();
   root.innerHTML = html;
 }
 
@@ -237,7 +178,6 @@ document.addEventListener('click', (e) => {
   const a = t.dataset.act, ta = $('ty'); if (ta) st.draft = ta.value;
   if (a === 'draft') st.drafting = true;
   else if (a === 'open') st.opened = true;
-  else if (a === 'tab') st.tab = t.dataset.tab;
   else if (a === 'retry') { location.href = '?variant=' + cur.v + '&state=full'; return; }
   else if (a === 'opt') { st.optIn = t.checked; return; }
   else return;
@@ -249,7 +189,7 @@ document.addEventListener('submit', (e) => {
 });
 
 Prototype.init({
-  variants: { A: 'Gift tag', B: 'Sealed envelope', C: 'Band and tabs' },
+  variants: { B: 'Sealed envelope' },
   states: ['full', 'empty', 'loading', 'error', 'left'],
   render
 });

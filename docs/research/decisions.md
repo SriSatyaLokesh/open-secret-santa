@@ -29,5 +29,8 @@ Answers from the product owner to open questions in the research docs.
 | Joining | Via invite link; WhatsApp is only one way to share it |
 | Projects | On joining, members add projects they worked on. Group-wide project list; first entry creates it, others pick from a dropdown |
 | Project matching strength | **Strong**: draw matches within shared projects whenever possible, falls back to cross-project. Owner accepts that guessing gets easier |
+| Platforms | Phone and desktop both first-class: phone at 375 px, own desktop layout from 900 px, content capped at 1120 px |
+| UI look | Hum theme (cream grained paper, card-stock buttons, Chillax). **The gift tag** (hole-punched card on a kraft string) is the signature on every screen |
+| Screen layouts (UX), picked from prototypes 2026-12-04 | Landing: gift tag. My groups: two doors (start / enter a code). Join: one question per screen. My card: checklist with progress. My giftee: tabs with countdown. Hint & Guess: chat bubbles. Admin: status board. Reveal: sealed envelope |
 
 Note on #1: with instant yes/no answers, any guess cap ≥ (team size − 2) guarantees the giftee finds their Santa by elimination.

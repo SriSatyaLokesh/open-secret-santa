@@ -8,14 +8,15 @@
 <link rel="stylesheet" href="../fonts/chillax.css">
 <link rel="stylesheet" href="../shared.css">
 <style>
-/* PROTOTYPE — throwaway. Hint and Guess thread, three variants.
+/* PROTOTYPE — throwaway. Hint and Guess thread, one variant (Chat bubbles, owner's pick).
  * Hallmark · shape: app screen · genre: playful · theme: Hum (deal 1/3, seed secret-santa-web-app-8090·a403a592·2026-12-04·r0)
  * nav: top bar with group name · signature: the gift tag (every message is card stock; the verdict is the one loud coral moment) · states: loading, empty, error, full, gameoff, capped
  * axes: light/rounded-sans/chromatic-yellow · posture: full-palette · contrast: pass · v2.0.0 */
-/* Hallmark · pre-emit critique: P_ H_ E_ S_ R_ V_ · weakest: variant C tag tilt is decorative, kept at under 1 degree */
+/* Hallmark · pre-emit critique: P_ H_ E_ S_ R_ V_ */
 
+.meterA { padding-top: var(--space-xl); } /* compact on phone */
 .thread { display: grid; gap: var(--space-md); padding-bottom: 48px; } /* room so the fixed prototype bar never covers Send */
-.cols, .main, .side, .wb { display: contents; }
+.cols, .main, .side { display: contents; }
 .head { display: grid; gap: var(--space-2xs); }
 .head h1 { font-size: var(--text-2xl); }
 .head p { color: var(--color-muted); font-size: var(--text-sm); }
@@ -33,17 +34,6 @@
 .segs i.on { background: var(--color-ink); }
 .meterA { display: grid; gap: var(--space-sm); }
 .meterA > div { display: grid; gap: var(--space-xs); }
-.tiles { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-sm); }
-.tiles.one { grid-template-columns: 1fr; }
-.tile { background: var(--color-card); border-radius: var(--radius-stock); box-shadow: inset 0 0 0 1px var(--color-rule); padding: var(--space-sm) var(--space-md); display: grid; gap: var(--space-3xs); }
-.tile b { font: 600 var(--text-3xl)/1 var(--font-display); letter-spacing: var(--tracking-display); }
-.tile span { font-size: var(--text-sm); color: var(--color-muted); }
-.ruler { display: grid; gap: var(--space-sm); }
-.ruler > div { display: grid; gap: var(--space-2xs); }
-.ticks { display: flex; justify-content: space-between; height: 18px; border-bottom: 2px solid var(--color-ink); }
-.ticks i { width: 2px; background: var(--color-paper-3); align-self: end; height: 10px; }
-.ticks i.on { background: var(--color-ink); height: 18px; }
-
 /* kind labels */
 .kind { display: inline-flex; align-items: center; min-height: 24px; padding: 0 var(--space-xs); border-radius: var(--radius-pill); font-size: var(--text-sm); color: var(--color-ink); background: var(--color-paper-3); width: fit-content; }
 .kind--hint { background: color-mix(in oklab, var(--color-accent) 60%, var(--color-card)); }
@@ -63,12 +53,11 @@
 
 /* verdict */
 .verdict { display: inline-flex; align-items: center; min-height: 36px; padding: 0 var(--space-md); border-radius: var(--radius-stock); font-weight: 600; background: var(--color-paper-3); width: fit-content; margin-top: var(--space-xs); }
-.verdict--yes { background: var(--color-accent-3); color: var(--color-ink); animation: pop var(--dur-long) var(--ease-spring) both; }
-@keyframes pop { from { transform: scale(.85); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+.verdict--yes { width: fit-content; max-width: 100%; margin-top: var(--space-xl); padding-inline: var(--space-lg); padding-bottom: var(--space-md); }
 .system { text-align: center; color: var(--color-ink-2); font-size: var(--text-sm); padding: var(--space-xs) var(--space-md); background: var(--color-hill-1); border-radius: var(--radius-stock); }
 
 /* report */
-.link-btn { min-height: 44px; padding: 0 var(--space-xs); border: 0; background: none; color: var(--color-accent-2); font: 500 var(--text-sm)/1 var(--font-body); text-decoration: underline; cursor: pointer; }
+.link-btn { justify-self: start; min-height: 44px; padding: 0 var(--space-xs); border: 0; background: none; color: var(--color-accent-2); font: 500 var(--text-sm)/1 var(--font-body); text-decoration: underline; cursor: pointer; }
 .confirm { display: grid; gap: var(--space-xs); padding: var(--space-sm); border-radius: var(--radius-stock); background: var(--color-paper-2); font-size: var(--text-sm); }
 .confirm .row { display: flex; gap: var(--space-xs); flex-wrap: wrap; }
 .reported { font-size: var(--text-sm); color: var(--color-muted); }
@@ -92,31 +81,6 @@
 .picker button[aria-pressed="true"] { background: var(--color-ink); color: var(--color-paper); border-color: var(--color-ink); }
 .picker button:disabled { opacity: .45; cursor: not-allowed; }
 
-/* B: guess board + rail log */
-.hero { display: grid; gap: var(--space-md); }
-.hero h2 { font-size: var(--text-xl); }
-.rail { display: grid; }
-.rail .row { display: grid; grid-template-columns: 92px 1fr; gap: var(--space-md); padding: var(--space-md) 0; border-top: 1px solid var(--color-rule); }
-.rail .row:first-child { border-top: 0; }
-.rail .side { display: grid; gap: var(--space-2xs); align-content: start; }
-.rail .body { display: grid; gap: var(--space-2xs); min-width: 0; overflow-wrap: anywhere; }
-.rail .row.mine .body { }
-
-/* C: tags on a string */
-.string { position: relative; display: grid; gap: var(--space-lg); padding-left: var(--space-lg); }
-.string::before { content: ""; position: absolute; left: 7px; top: 0; bottom: 0; width: 2px; background: var(--color-kraft); }
-.tag { position: relative; display: grid; gap: var(--space-xs); padding: var(--space-md) var(--space-md) var(--space-md) var(--space-lg); background: var(--grain), var(--fibre), var(--color-card); box-shadow: var(--shadow-card); border-radius: 6px var(--radius-stock) var(--radius-stock) var(--radius-stock); transform: rotate(-.5deg); }
-.tag:nth-child(even) { transform: rotate(.5deg); }
-.tag.mine { background: var(--color-sugar); box-shadow: none; }
-.tag::before { content: ""; position: absolute; left: var(--space-xs); top: var(--space-md); width: 10px; height: 10px; border-radius: 50%; background: var(--color-paper); box-shadow: inset 0 0 0 2px var(--color-kraft); }
-.tag .meta { display: flex; align-items: center; gap: var(--space-xs); flex-wrap: wrap; }
-.tag p { overflow-wrap: anywhere; }
-.writebar { position: sticky; bottom: 120px; z-index: var(--z-raised); display: flex; justify-content: center; }
-dialog { inset-inline: 16px; margin-inline: auto; width: auto; max-width: 520px; border: 0; border-radius: var(--radius-card); padding: var(--space-lg); background: var(--color-card); color: var(--color-ink); box-shadow: var(--shadow-card); font-family: var(--font-body); }
-dialog::backdrop { background: color-mix(in oklab, var(--color-ink) 45%, transparent); }
-dialog .dh { display: flex; justify-content: space-between; align-items: center; margin-bottom: var(--space-md); }
-dialog h2 { font-size: var(--text-xl); }
-
 /* states */
 .empty { display: grid; gap: var(--space-md); justify-items: start; }
 .empty h2 { font-size: var(--text-xl); }
@@ -130,17 +94,13 @@ dialog h2 { font-size: var(--text-xl); }
 @media (min-width: 900px) {
   .thread { gap: var(--space-lg); }
   .sides { max-width: 420px; }
-  .cols { display: grid; gap: var(--space-lg); align-items: start; grid-template-columns: minmax(0, 1fr) 340px; grid-template-areas: "main side" "main wb"; }
+  .cols { display: grid; gap: var(--space-lg); align-items: start; grid-template-columns: minmax(0, 1fr) 340px; grid-template-areas: "main side"; }
   .main { display: grid; gap: var(--space-md); grid-area: main; min-width: 0; }
   .side { display: grid; gap: var(--space-md); grid-area: side; position: sticky; top: var(--space-md); }
-  .wb { display: block; grid-area: wb; }
-  .cols--b { grid-template-columns: 400px minmax(0, 1fr); grid-template-areas: "side main"; }
-  .writebar { position: static; display: grid; }
-  .string, .rail { max-width: 68ch; }
-  .tag { max-width: 60ch; }
+  .meterA { padding-top: var(--space-2xl); }
 }
 @media (prefers-reduced-motion: reduce) {
-  .skel, .verdict--yes { animation: none; }
+  .skel { animation: none; }
   .sides button { transition: none; }
 }
 </style>
@@ -162,7 +122,7 @@ dialog h2 { font-size: var(--text-xl); }
   const others = S0.members.filter(m => m.id !== S0.me.id);
   const SECRET_SANTA = 'Rohit'; // the demo's correct guess
 
-  let T, lastState, V = 'A', ST = 'full', forced = null;
+  let T, lastState, ST = 'full', forced = null;
 
   function fresh(state) {
     const full = state === 'full' || state === 'gameoff' || state === 'capped';
@@ -213,15 +173,12 @@ dialog h2 { font-size: var(--text-xl); }
 
   // ----- pieces
   function segs(left, total) { return '<div class="segs" aria-hidden="true">' + Array.from({ length: total }, (_, i) => '<i class="' + (i < left ? 'on' : '') + '"></i>').join('') + '</div>'; }
-  function ticks(left, total) { return '<div class="ticks" aria-hidden="true">' + Array.from({ length: total }, (_, i) => '<i class="' + (i < left ? 'on' : '') + '"></i>').join('') + '</div>'; }
   const msgText = s => '<span class="count-text"><strong>' + s.left + ' of 10</strong> messages left</span>';
   const gText = s => '<span class="count-text"><strong>' + s.guessesLeft + ' of ' + s.cap + '</strong> guesses left</span>';
 
   function counter() {
     const s = cur(), g = guessing();
-    if (V === 'A') return '<div class="card meterA"><div>' + msgText(s) + segs(s.left, 10) + '</div>' + (g ? '<div>' + gText(s) + segs(s.guessesLeft, s.cap) + '</div>' : '') + '</div>';
-    if (V === 'B') return '<div class="tiles' + (g ? '' : ' one') + '"><div class="tile"><b>' + s.left + '</b><span>of 10 messages left</span></div>' + (g ? '<div class="tile"><b>' + s.guessesLeft + '</b><span>of ' + s.cap + ' guesses left</span></div>' : '') + '</div>';
-    return '<div class="ruler"><div>' + msgText(s) + ticks(s.left, 10) + '</div>' + (g ? '<div>' + gText(s) + ticks(s.guessesLeft, s.cap) + '</div>' : '') + '</div>';
+    return '<div class="card gift-tag gift-tag--still meterA"><div>' + msgText(s) + segs(s.left, 10) + '</div>' + (g ? '<div>' + gText(s) + segs(s.guessesLeft, s.cap) + '</div>' : '') + '</div>';
   }
 
   function sideName(m) { return m.from === 'me' ? 'You' : isGiftee() ? 'Your Santa' : S0.giftee.name; }
@@ -235,7 +192,7 @@ dialog h2 { font-size: var(--text-xl); }
 
   function verdict(m) {
     if (m.kind !== 'guess') return '';
-    return m.guess.correct ? '<span class="verdict verdict--yes">Yes! ' + esc(m.guess.name) + ' is your Santa</span>' : '<span class="verdict">Not them</span>';
+    return m.guess.correct ? '<div class="card gift-tag gift-tag--coral verdict--yes"><b>Yes! ' + esc(m.guess.name) + ' is your Santa</b></div>' : '<span class="verdict">Not them</span>';
   }
   function body(m) { return m.kind === 'guess' ? '<p>You guessed <strong>' + esc(m.guess.name) + '</strong>.</p>' : '<p>' + esc(m.body) + '</p>'; }
   const kindTag = m => '<span class="kind kind--' + m.kind + '">' + KIND[m.kind] + '</span>';
@@ -245,12 +202,9 @@ dialog h2 { font-size: var(--text-xl); }
     const items = ms.map((m, i) => {
       if (m.kind === 'system') return '<div class="system">' + esc(m.body) + '</div>';
       const mine = m.from === 'me', cls = mine ? ' mine' : '';
-      if (V === 'A') return '<div class="msg' + cls + '"><div class="meta">' + kindTag(m) + '<span class="who">' + sideName(m) + '</span></div><div class="bub">' + body(m) + '</div>' + verdict(m) + reportUI(i, m) + '</div>';
-      if (V === 'B') return '<div class="row' + cls + '"><div class="side">' + kindTag(m) + '<span class="who">' + sideName(m) + '</span></div><div class="body">' + body(m) + verdict(m) + reportUI(i, m) + '</div></div>';
-      return '<div class="tag' + cls + '"><div class="meta">' + kindTag(m) + '<span class="who">' + sideName(m) + '</span></div>' + body(m) + verdict(m) + reportUI(i, m) + '</div>';
+      return '<div class="msg' + cls + '"><div class="meta">' + kindTag(m) + '<span class="who">' + sideName(m) + '</span></div><div class="bub">' + body(m) + '</div>' + verdict(m) + reportUI(i, m) + '</div>';
     }).join('');
-    const wrap = V === 'A' ? 'log' : V === 'B' ? 'rail' : 'string';
-    return '<div class="' + wrap + '" role="log" aria-label="Messages" aria-live="polite">' + items + '</div>';
+    return '<div class="log" role="log" aria-label="Messages" aria-live="polite">' + items + '</div>';
   }
 
   function picker() {
@@ -318,29 +272,7 @@ dialog h2 { font-size: var(--text-xl); }
 
   // ----- variants
   function bodyFor(hasMsgs) {
-    const s = cur();
-    if (V === 'A') {
-      return heading() + '<div class="cols cols--a"><div class="side">' + counter() + gameNote() + '</div><div class="main">' + (hasMsgs ? log() : empty()) + '<div class="dock card">' + composer('draft') + '</div></div></div>';
-    }
-    if (V === 'B') {
-      let hero;
-      if (isGiftee()) {
-        const gb = guessBlock();
-        hero = '<div class="card hero"><h2>' + (s.solved ? 'You found your Santa' : 'Who is your Santa?') + '</h2>' +
-          (s.solved ? '<p class="verdict verdict--yes">Yes! ' + esc(s.solved) + ' is your Santa</p>' : gb ? '<p class="notice">' + esc(gb) + '</p>' : '<p class="muted">Pick one name from the whole group. You hear back right away, and only you see it.</p>') +
-          (T.gameOn && !s.solved ? picker() + (s.left > 0 ? '<div>' + guessBtn(true) + '</div>' : capNotice()) : '') + '</div>';
-        T.kind = 'question';
-      } else {
-        T.kind = T.kind === 'answer' ? 'answer' : 'hint';
-        hero = '<div class="card hero"><h2>Drop a hint for ' + esc(S0.giftee.name) + '</h2>' + (s.left > 0 ? '<div class="composer">' + kindSeg() + textBox('draft') + '<div class="foot">' + sendBtn(true, 'send') + '</div></div>' : capNotice()) + '</div>';
-      }
-      const q = isGiftee() ? '<div class="composer">' + textBox('draft') + '<div class="foot">' + (s.left > 0 ? sendBtn(false, 'send') : capNotice()) + '</div></div>' : '';
-      return heading() + '<div class="cols cols--b"><div class="side">' + counter() + gameNote() + hero + '</div><div class="main">' + (hasMsgs ? '<h2 class="head" style="font-size:var(--text-lg)">The thread so far</h2>' + log() : empty()) + q + '</div></div>';
-    }
-    // C
-    const writeLabel = s.left <= 0 ? '' : isGiftee() ? 'Write to your Santa' : 'Write to ' + esc(S0.giftee.name);
-    return heading() + '<div class="cols cols--c"><div class="side">' + counter() + gameNote() + '</div><div class="main">' + (hasMsgs ? log() : empty()) + '</div><div class="wb">' + (s.left <= 0 ? capNotice() : '<div class="writebar"><button class="btn btn--primary" data-act="sheet">' + writeLabel + '</button></div>') +
-      '<dialog id="sheet" aria-labelledby="sh"><div class="dh"><h2 id="sh">' + writeLabel + '</h2><button class="btn btn--small" data-act="close">Close</button></div>' + composer('draft') + '</dialog></div></div>';
+    return heading() + '<div class="cols"><div class="side">' + counter() + gameNote() + '</div><div class="main">' + (hasMsgs ? log() : empty()) + '<div class="dock card">' + composer('draft') + '</div></div></div>';
   }
 
   // ----- states
@@ -361,8 +293,6 @@ dialog h2 { font-size: var(--text-xl); }
     const root = document.getElementById('root');
     const hadFocus = document.activeElement && document.activeElement.id === 'draft';
     root.innerHTML = html;
-    const dlg = document.getElementById('sheet');
-    if (dlg) { dlg.addEventListener('close', () => { T.sheet = false; }); if (T.sheet) dlg.showModal(); }
     if (hadFocus) { const d = document.getElementById('draft'); if (d) { d.focus(); d.setSelectionRange(d.value.length, d.value.length); } }
   }
 
@@ -385,18 +315,15 @@ dialog h2 { font-size: var(--text-xl); }
     else if (a === 'report') { T.reporting = T.side + el.dataset.i; }
     else if (a === 'report-no') { T.reporting = null; }
     else if (a === 'report-yes') { T.reported[T.reporting] = true; T.reporting = null; }
-    else if (a === 'sheet') { T.sheet = true; }
-    else if (a === 'close') { const d = document.getElementById('sheet'); T.sheet = false; if (d) d.close(); return; }
     else if (a === 'retry') { forced = 'full'; }
     draw();
     if (a === 'starter') { const d = document.getElementById('draft'); if (d) d.focus(); }
   });
 
   Prototype.init({
-    variants: { A: 'Chat bubbles', B: 'Guess board', C: 'Tags on a string' },
+    variants: { A: 'Chat bubbles' },
     states: ['full', 'empty', 'loading', 'error', 'gameoff', 'capped'],
     render(variant, state) {
-      V = variant;
       if (state !== lastState) { lastState = state; forced = null; T = fresh(state); }
       ST = state;
       draw();

@@ -83,6 +83,25 @@ What makes it different, in order:
 - **Admin:** the group's creator. Same as a member, plus: group settings, run draw, hide messages, end a thread, see counts and flags. **Never sees pairs or Santa identities** [owner].
 - A person can be in many groups.
 
+## 6a. Screens and look [owner, 2026-12-04]
+
+Picked from the prototypes on branch `prototype/ui-screens` (`web/prototype/`, one layout per screen). The prototypes are the reference for layout and states; the build reuses their structure, not their code.
+
+- **Look:** Hum theme: cream grained paper, card-stock controls that press down, blue-black ink, Chillax. Pear = the one primary action, blue = links and focus, coral = the one loud moment, mint = done.
+- **Signature:** the gift tag, a hole-punched card on a kraft string. Each screen's hero object is a tag: the invite, the group, your card preview, your giftee, the guess counter, the draw certificate, the reveal (coral).
+- **Phone and desktop:** phone layout at 375 px; from 900 px each screen has its own column layout, content capped at 1120 px.
+
+| Screen | Layout |
+|---|---|
+| Landing and sign-in | Gift tag that flips to the terms |
+| My groups | Two doors: start a group, or enter a code; your groups as tags |
+| Join | One question per screen |
+| My card | Checklist with progress, live "What my Santa sees" tag |
+| My giftee | Tabs with a countdown; single "Mark as sent" |
+| Hint & Guess | Chat bubbles, history first, composer last |
+| Admin | Status board: count tiles, then lists |
+| Reveal | Sealed envelope that you open; your Santa's tag comes out |
+
 ## 7. Core flows
 
 ### 7.1 Create and join
@@ -211,6 +230,6 @@ Caps (10 messages, guess limit) are enforced on insert by counting in the same `
 - OAuth library, session format and expiry.
 - Exact schema, indexes, migrations.
 - Draw algorithm internals, within §7.2's rules and C2's budget.
-- UI layout and visual design (phone and desktop both first-class; light theme first).
+- Visual polish beyond §6a (light theme first).
 - Test harness setup for D1.
 - Repo layout.

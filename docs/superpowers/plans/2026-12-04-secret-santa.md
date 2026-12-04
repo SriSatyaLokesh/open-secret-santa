@@ -512,7 +512,7 @@ New group form: name, budget min and max in ₹, house rules, exchange date (`<i
 
 Join: shows the group preview, then "Join". On success → `/g/:id?tab=card`. Errors are shown in plain words ("This group has already drawn names. Ask the organizer to add you next time.").
 
-- [ ] **Step 1:** Build the pages for phone and desktop (test at 375, 900 and 1280 px width; desktop gets its own column layout from 900 px), with visible focus states and labelled inputs.
+- [ ] **Step 1:** Build the pages to the layouts in spec §6a, using `web/prototype/screens/*.html` as the visual and state reference (gift-tag signature, Hum tokens from `web/prototype/tokens.css`). Build them for phone and desktop (test at 375, 900 and 1280 px width; desktop gets its own column layout from 900 px), with visible focus states and labelled inputs.
 - [ ] **Step 2:** Run `npm run typecheck && npm run build` — expect success.
 - [ ] **Step 3:** Run `npm run dev:api` and `npm run dev:web`, then check manually on a phone-sized viewport: sign in with a test Google account, accept terms, create a group, open the invite link in a second browser profile, join. Record any bug, fix it, re-check.
 - [ ] **Step 4: Commit** `git commit -m "feat(web): landing, sign-in, groups and joining"`

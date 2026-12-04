@@ -12,18 +12,17 @@
  * Hallmark · shape: app screen · genre: playful · theme: Hum (deal 1/3, seed secret-santa-web-app-8090·a403a592·2026-12-04·r0)
  * nav: top bar with wordmark only (no group yet) · signature: the gift tag (the invite is a tag with a punched hole) · states: full, loading, error (drawn / full / unknown code)
  * axes: light/rounded-sans/chromatic-yellow · posture: full-palette · contrast: pass · v2.0.0 */
-/* Hallmark · pre-emit critique: P_ H_ E_ S_ R_ V_ · weakest: three variants share one step model, so the setup content repeats */
+/* Hallmark · pre-emit critique: P_ H_ E_ S_ R_ V_ · variant C only (owner pick) */
 
 .stack { display: grid; gap: var(--space-md); }
 .lede { color: var(--color-ink-2); }
 .small { font-size: var(--text-sm); color: var(--color-muted); }
 h1 { font-size: var(--text-3xl); }
-h2 { font-size: var(--text-xl); }
-h2 { font-size: var(--text-xl); }
 
-/* gift tag invite */
-.tag { position: relative; background: var(--grain), var(--fibre), var(--color-card); border-radius: var(--radius-card); box-shadow: var(--shadow-card); padding: var(--space-lg); padding-top: var(--space-xl); display: grid; gap: var(--space-md); }
-.tag::before { content: ""; position: absolute; top: var(--space-sm); left: 50%; translate: -50% 0; width: 16px; height: 16px; border-radius: var(--radius-pill); background: var(--color-paper); box-shadow: inset 0 1px 2px var(--color-edge); }
+/* gift tag: card stock on the shared .gift-tag string and hole */
+.tg { background: var(--grain), var(--fibre), var(--color-card); border-radius: var(--radius-card); box-shadow: var(--shadow-card); padding: var(--space-2xl) var(--space-lg) var(--space-lg); display: grid; gap: var(--space-md); width: 100%; max-width: 560px; margin-inline: auto; margin-top: var(--space-3xl); }
+.tg.gift-tag--coral { background: var(--grain), var(--fibre), var(--color-accent-3); }
+.tg h1 { font-size: var(--text-3xl); overflow-wrap: anywhere; }
 .facts { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-md); margin: 0; }
 .facts div { min-width: 0; }
 .facts dt { font-size: var(--text-sm); color: var(--color-muted); }
@@ -57,27 +56,10 @@ h2 { font-size: var(--text-xl); }
 .actions .btn--primary { flex: 1 1 200px; }
 .added { display: flex; justify-content: space-between; gap: var(--space-sm); align-items: center; background: var(--color-paper-2); border-radius: var(--radius-stock); padding: var(--space-sm) var(--space-md); }
 
-/* A: rail of panels */
-.panel { background: var(--grain), var(--fibre), var(--color-card); border-radius: var(--radius-card); box-shadow: var(--shadow-card); padding: var(--space-md) var(--space-lg); display: grid; gap: var(--space-md); }
-.panel[data-s="todo"] { box-shadow: none; background: none; box-shadow: inset 0 0 0 1px var(--color-rule); color: var(--color-muted); }
-.panel header { display: flex; align-items: center; gap: var(--space-sm); min-height: 44px; }
-.panel header h2 { flex: 1; min-width: 0; font-size: var(--text-lg); }
-.num { flex: none; width: 36px; height: 36px; border-radius: var(--radius-pill); display: grid; place-items: center; background: var(--color-ink); color: var(--color-paper); font: 600 1rem/1 var(--font-display); }
-.panel[data-s="todo"] .num { background: var(--color-paper-3); color: var(--color-muted); }
-
-/* B: single scroll sections */
-.sect { display: grid; gap: var(--space-md); }
-.sect + .sect { padding-top: var(--space-lg); border-top: 1px solid var(--color-rule); }
-.locked { opacity: .5; pointer-events: none; }
-
-/* C: focus */
-.focus { min-height: calc(100dvh - 190px); display: grid; align-content: center; gap: var(--space-lg); }
-.focus h1 { font-size: var(--text-3xl); max-width: 14ch; }
-.rows { display: grid; margin: 0; }
-.rows div { display: flex; justify-content: space-between; gap: var(--space-md); padding: var(--space-sm) 0; border-bottom: 1px solid var(--color-rule); }
-.rows dt { color: var(--color-muted); }
-.rows dd { margin: 0; font-weight: 600; text-align: right; overflow-wrap: anywhere; }
+/* one question per screen */
+.stage { display: grid; }
 .top2 { display: flex; align-items: center; gap: var(--space-sm); min-height: 56px; }
+.top2--s { max-width: 560px; width: 100%; margin-inline: auto; }
 .top2 .steps { flex: 1; }
 .back { min-width: 44px; min-height: 44px; border: 0; background: none; font: 600 1rem/1 var(--font-body); color: var(--color-accent-2); cursor: pointer; border-radius: var(--radius-stock); }
 
@@ -87,32 +69,10 @@ h2 { font-size: var(--text-xl); }
 .skel-h { min-height: 40px; width: 70%; }
 .skel-c { min-height: 220px; border-radius: var(--radius-card); }
 @media (prefers-reduced-motion: reduce) { .chip span { transition: none; } }
-@media (min-width: 560px) { .focus h1 { font-size: 2.6rem; } }
 
-/* desktop (phone layout above is untouched) */
-.a-side, .a-main, .b-side { display: grid; gap: var(--space-md); }
-.b-main { display: block; }
 @media (min-width: 900px) {
-  /* A: title + progress pinned left, panels run on the right */
-  .cols-a { grid-template-columns: minmax(0, 340px) minmax(0, 1fr); gap: var(--space-xl); align-items: start; }
-  .cols-a .a-side { position: sticky; top: var(--space-lg); }
-  .cols-a .a-main { max-width: 62ch; }
-  .cols-a h1 { font-size: 3rem; }
-  /* B: the gift tag pinned left, sections scroll on the right */
-  .cols-b { grid-template-columns: minmax(0, 380px) minmax(0, 1fr); gap: var(--space-xl); align-items: start; }
-  .cols-b .b-side { position: sticky; top: var(--space-lg); }
-  .cols-b .b-main { max-width: 62ch; }
-  /* C: intro splits title and details; later steps centre on a readable column */
-  .top2--s { max-width: 62ch; width: 100%; margin-inline: auto; }
-  .focus { min-height: calc(100dvh - 220px); }
-  .focus > .stack, .focus > .btn { max-width: 62ch; width: 100%; margin-inline: auto; }
-  .focus h1 { font-size: 3.5rem; max-width: 16ch; }
-  .focus--intro { grid-template-columns: minmax(0, 1fr) minmax(0, 420px); column-gap: var(--space-xl); align-content: center; align-items: center; }
-  .focus--intro > .stack, .focus--intro > .btn { max-width: none; margin: 0; }
-  .focus--intro h1 { font-size: 4.5rem; max-width: 10ch; }
-  .focus--intro > .stack { grid-row: 1 / 3; grid-column: 1; }
-  .focus--intro > .rows { grid-column: 2; grid-row: 1; align-self: end; }
-  .focus--intro > .btn { grid-column: 2; grid-row: 2; align-self: start; margin-top: var(--space-md); }
+  .tg { padding: var(--space-2xl) var(--space-xl) var(--space-xl); }
+  .tg h1 { font-size: 3rem; }
 }
 </style>
 </head>
@@ -126,17 +86,12 @@ const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;',
 const inr = n => '₹' + Number(n).toLocaleString('en-IN');
 const date = d => new Date(d + 'T00:00:00').toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
 const root = document.getElementById('root');
-const fresh = () => ({ step: 0, projects: ['Payments revamp'], extra: [], wishTitle: '', wishPrice: '', wishAdded: null, wishLater: false, sitOut: false, newProj: '', variant: 'A' });
-let S = fresh(), V = 'A', ST = 'full';
+const fresh = () => ({ step: 0, projects: ['Payments revamp'], extra: [], wishTitle: '', wishPrice: '', wishAdded: null, wishLater: false, sitOut: false, newProj: '', variant: 'C' });
+let S = fresh(), V = 'C', ST = 'full';
 const STEPS = ['Join', 'Projects', 'First wish'];
 
 /* shared pieces */
 const topbar = () => `<div class="topbar"><a class="wordmark" href="../index.html">Secret Santa</a></div>`;
-const facts = () => `<dl class="facts">
-  <div class="wide"><dt>Group</dt><dd>${esc(G.name)}</dd></div>
-  <div><dt>Gift budget</dt><dd>${inr(G.budgetMin)} to ${inr(G.budgetMax)}</dd></div>
-  <div><dt>Exchange date</dt><dd>${date(G.exchangeDate)}</dd></div>
-  <div><dt>Already in</dt><dd>${G.memberCount} people</dd></div></dl>`;
 const bar = (n) => `<ol class="steps" aria-label="Progress">${STEPS.map((_, i) => `<li data-s="${i < n ? 'done' : i === n ? 'now' : ''}"></li>`).join('')}</ol>`;
 const stepLabel = n => `<p class="progress-text" aria-live="polite">${n < 3 ? `Step ${n + 1} of 3: ${STEPS[n]}` : 'All set'}</p>`;
 const joinBtn = () => `<button class="btn btn--primary" type="button" data-act="join">Join ${esc(G.name)}</button>`;
@@ -163,11 +118,11 @@ const sitBody = () => `<label class="check"><input type="checkbox" data-act="sit
 const finishLabel = () => S.sitOut ? 'Finish, sitting out' : 'Finish setup';
 const finishBtn = () => `<button class="btn btn--primary" type="button" data-act="finish">${finishLabel()}</button>`;
 
-const doneView = (wrap) => `${wrap ? '' : topbar()}<div class="stack measure">
-  <span class="pill pill--coral done-pill">${S.sitOut ? 'You are sitting out' : 'You are in'}</span>
+const doneView = () => `${topbar()}<div class="stage"><div class="tg gift-tag gift-tag--still gift-tag--coral">
+  <span class="pill pill--mint done-pill">${S.sitOut ? 'You are sitting out' : 'You are in'}</span>
   <h1>${S.sitOut ? 'Maybe next year.' : 'Welcome to ' + esc(G.name) + '.'}</h1>
   <p class="lede">${S.sitOut ? 'Nobody can see that you are sitting out. You can change your mind before the draw.' : 'You can edit your card and wishlist any time before names are drawn.'}</p>
-  <div class="actions"><a class="btn btn--primary" href="../index.html">Go to the group</a></div></div>`;
+  <div class="actions"><a class="btn btn--primary" href="../index.html">Go to the group</a></div></div></div>`;
 
 const errView = (kind) => {
   const k = {
@@ -177,59 +132,27 @@ const errView = (kind) => {
   }[kind];
   return `${topbar()}<div class="err" role="alert"><h1>${k[0]}</h1><p class="lede">${k[1]}</p>${k[2]}</div>`;
 };
-const errKind = () => ST === 'error-full' ? 'full' : ST === 'error-code' ? 'code' : ST === 'error-drawn' ? 'drawn' : { A: 'drawn', B: 'full', C: 'code' }[V];
+const errKind = () => ST === 'error-full' ? 'full' : ST === 'error-drawn' ? 'drawn' : 'code';
 
 const loading = () => `${topbar()}<div class="stack" aria-busy="true" aria-label="Loading invite"><div class="skel skel-h"></div><div class="skel skel-c"></div><div class="skel" style="min-height:54px"></div></div>`;
 
-/* variant A: rail of panels, one open at a time */
-function viewA() {
-  if (S.step === 3) return doneView();
-  const panel = (i, body, cta) => {
-    const s = i < S.step ? 'done' : i === S.step ? 'now' : 'todo';
-    const sum = [`Joined ${esc(G.name)}`, S.projects.length ? esc(S.projects.join(', ')) : 'No projects picked', S.wishAdded ? esc(S.wishAdded.title) : 'Wishlist later'][i];
-    return `<section class="panel" data-s="${s}" aria-label="${STEPS[i]}"><header><span class="num">${i + 1}</span><h2>${STEPS[i]}</h2>${s === 'done' ? '<span class="pill pill--mint">Done</span>' : ''}</header>
-      ${s === 'now' ? body + cta : s === 'done' ? `<p class="small">${sum}</p>` : ''}</section>`;
-  };
-  return `${topbar()}<div class="stack cols-a"><div class="a-side"><div><p class="small">You're invited to</p><h1>${esc(G.name)}</h1></div>${bar(S.step)}${stepLabel(S.step)}</div>
-  <div class="a-main">${panel(0, facts(), `<div class="actions">${joinBtn()}</div>`)}
-  ${panel(1, projectsBody(), `<div class="actions"><button class="btn btn--primary" type="button" data-act="next">Continue</button></div>`)}
-  ${panel(2, wishBody() + sitBody(), `<div class="actions">${finishBtn()}</div>`)}</div></div>`;
-}
-
-/* variant B: one scroll, setup unlocks after joining */
-function viewB() {
-  if (S.step === 3) return doneView();
-  const joined = S.step > 0;
-  const n = (joined ? 1 : 0) + (S.projects.length ? 1 : 0) + (S.wishAdded || S.wishLater ? 1 : 0);
-  return `${topbar()}<div class="stack cols-b"><div class="b-side">
-  <div class="tag"><p class="small" style="text-align:center">An invite for you</p>${facts()}
-    ${joined ? '<span class="pill pill--mint" style="justify-self:start">You joined</span>' : joinBtn()}</div>
-  ${joined ? `<div><ol class="steps" aria-label="Progress">${[0, 1, 2].map(i => `<li data-s="${i < n ? 'done' : ''}"></li>`).join('')}</ol><p class="progress-text" aria-live="polite" style="margin-top:8px">${n} of 3 done</p></div>` : `<p class="small">After joining there are two quick things to set up. Both can be changed later.</p>`}</div>
-  <div class="b-main ${joined ? '' : 'locked'}" ${joined ? '' : 'aria-hidden="true" inert'}>
-    <section class="sect"><h2>Who have you worked with?</h2>${projectsBody()}</section>
-    <section class="sect"><h2>A first wish</h2>${wishBody()}</section>
-    <section class="sect"><h2>Not playing?</h2>${sitBody()}</section>
-    <section class="sect">${finishBtn()}</section></div></div>`;
-}
-
-/* variant C: one question at a time, big type */
 function viewC() {
   if (S.step === 3) return doneView();
   const head = `<div class="top2${S.step > 0 ? ' top2--s' : ''}">${S.step > 0 ? '<button class="back" type="button" data-act="back">Back</button>' : '<a class="wordmark" href="../index.html">Secret Santa</a>'}${S.step > 0 ? bar(S.step) : ''}</div>`;
   let body;
-  if (S.step === 0) body = `<div class="focus focus--intro"><div class="stack"><p class="small">You're invited to</p><h1>${esc(G.name)}</h1></div>
-    <dl class="rows"><div><dt>Gift budget</dt><dd>${inr(G.budgetMin)} to ${inr(G.budgetMax)}</dd></div><div><dt>Exchange date</dt><dd>${date(G.exchangeDate)}</dd></div><div><dt>Already in</dt><dd>${G.memberCount} people</dd></div></dl>
+  if (S.step === 0) body = `<div class="tg gift-tag"><div class="stack"><p class="small">You're invited to</p><h1>${esc(G.name)}</h1></div>
+    <dl class="facts"><div><dt>Gift budget</dt><dd>${inr(G.budgetMin)} to ${inr(G.budgetMax)}</dd></div><div><dt>Exchange date</dt><dd>${date(G.exchangeDate)}</dd></div><div class="wide"><dt>Already in</dt><dd>${G.memberCount} people</dd></div></dl>
     ${joinBtn()}</div>`;
-  else if (S.step === 1) body = `<div class="focus"><div class="stack">${stepLabel(1)}<h1>Who have you worked with?</h1>${projectsBody()}</div><button class="btn btn--primary" type="button" data-act="next">Continue</button></div>`;
-  else body = `<div class="focus"><div class="stack">${stepLabel(2)}<h1>Any wish to start?</h1>${wishBody()}${sitBody()}</div>${finishBtn()}</div>`;
-  return head + body;
+  else if (S.step === 1) body = `<div class="tg gift-tag gift-tag--still">${stepLabel(1)}<h1>Who have you worked with?</h1>${projectsBody()}<button class="btn btn--primary" type="button" data-act="next">Continue</button></div>`;
+  else body = `<div class="tg gift-tag gift-tag--still">${stepLabel(2)}<h1>Any wish to start?</h1>${wishBody()}${sitBody()}${finishBtn()}</div>`;
+  return head + `<div class="stage">${body}</div>`;
 }
 
 function render(variant, state) {
   const prevV = V; V = variant; ST = state;
   if (prevV !== V) S = fresh();
   const active = document.activeElement && document.activeElement.id;
-  root.innerHTML = state === 'loading' ? loading() : state.startsWith('error') ? errView(errKind()) : ({ A: viewA, B: viewB, C: viewC }[V])();
+  root.innerHTML = state === 'loading' ? loading() : state.startsWith('error') ? errView(errKind()) : viewC();
   if (active) { const el = document.getElementById(active); if (el) el.focus(); }
   else if (!state.startsWith('error') && state !== 'loading') { const h = root.querySelector('h1'); if (h) { h.tabIndex = -1; } }
 }
@@ -262,7 +185,7 @@ function act(a) {
 }
 
 Prototype.init({
-  variants: { A: 'Rail of panels', B: 'One scroll', C: 'One question at a time' },
+  variants: { C: 'One question per screen' },
   states: ['full', 'loading', 'error', 'error-drawn', 'error-full', 'error-code'],
   render
 });
