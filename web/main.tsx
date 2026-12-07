@@ -2,6 +2,7 @@ import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { createBrowserRouter, Link, Outlet, RouterProvider, ScrollRestoration } from "react-router-dom";
 import { Topbar } from "./components/Topbar";
+import { Group } from "./pages/Group";
 import { Groups } from "./pages/Groups";
 import { Join } from "./pages/Join";
 import { Landing } from "./pages/Landing";
@@ -30,8 +31,7 @@ const router = createBrowserRouter([
       { path: "/groups", element: <Groups /> },
       { path: "/groups/new", element: <NewGroup /> },
       { path: "/join/:code", element: <Join /> },
-      // ponytail: Task 11 replaces this with the group page.
-      { path: "/g/:id", element: <Notice title="You're in. The group page is coming soon." /> },
+      { path: "/g/:id/:tab?", element: <Group /> },
       { path: "*", element: <Notice title="This page isn't here." /> },
     ],
   },
