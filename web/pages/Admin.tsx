@@ -1,6 +1,14 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { api, ApiError, fmtDate } from "../api";
 import { GiftTag } from "../components/GiftTag";
+import { Alert } from "@/components/ui/alert";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Skeleton } from "@/components/ui/skeleton";
+import { Textarea } from "@/components/ui/textarea";
 import type { TabProps } from "./Group";
 
 type Named = { id: string; name: string };
@@ -47,16 +55,16 @@ export function Admin({ group, reload }: TabProps) {
 
   if (failed)
     return (
-      <section className="card errbox d:max-w-[62ch]" role="alert">
+      <Alert variant="error" role="alert" className="d:max-w-[62ch]">
         <h1 className="text-xl max-w-none">We couldn't load the board</h1>
         <p className="muted">Your connection may have dropped. Nothing was lost.</p>
-        <button className="btn btn--primary" type="button" onClick={load}>Try again</button>
-      </section>
+        <Button type="button" onClick={load}>Try again</Button>
+      </Alert>
     );
   if (!board)
     return (
       <div className="grid gap-4" aria-busy="true" aria-label="Loading the board">
-        <div className="skel h-9 w-3/5" /><div className="skel h-[140px] rounded-card" /><div className="skel h-[90px]" /><div className="skel h-[140px]" />
+        <Skeleton className="h-9 w-3/5" /><Skeleton className="h-[140px] rounded-card" /><Skeleton className="h-[90px]" /><Skeleton className="h-[140px]" />
       </div>
     );
 
@@ -72,8 +80,8 @@ export function Admin({ group, reload }: TabProps) {
     <div className="confirm" role="group" aria-label="Confirm">
       <p>{text}</p>
       <div className="flex flex-wrap gap-2">
-        <button className={`btn ${primary ? "btn--primary" : ""}`} type="button" disabled={busy} onClick={onYes} autoFocus>{yes}</button>
-        <button className="btn" type="button" onClick={() => setConfirm("")}>Not yet</button>
+        <Button variant={primary ? "default" : "secondary"} type="button" disabled={busy} onClick={onYes} autoFocus>{yes}</Button>
+        <Button variant="secondary" type="button" onClick={() => setConfirm("")}>Not yet</Button>
       </div>
     </div>
   );
@@ -98,7 +106,7 @@ export function Admin({ group, reload }: TabProps) {
           {playing < 4 ? <p>You need at least 4 people playing. Share the code <strong className="font-outlier">{group.code}</strong> and check back.</p>
             : confirm === "draw" ? confirmBox(`Draw names for ${playing} people? You won't see who got whom. You can run it again until someone opens their match.`, "Yes, run the draw", runDraw, true)
             : <p>You play too, so the draw stays hidden from you as well.</p>}
-          {confirm !== "draw" && <button className="btn btn--primary justify-self-start" type="button" disabled={playing < 4} onClick={() => setConfirm("draw")}>Run draw</button>}
+          {confirm !== "draw" && <Button className="justify-self-start" type="button" disabled={playing < 4} onClick={() => setConfirm("draw")}>Run draw</Button>}
           {errNote("draw")}
         </GiftTag>
       ) : (
@@ -129,7 +137,7 @@ export function Admin({ group, reload }: TabProps) {
           {confirm === "draw" ? confirmBox("Run the draw again? Everyone gets a new match. Nobody has opened theirs yet, so nothing is lost.", "Yes, draw again", runDraw, false) : (
             <>
               <p className="small">Nobody has opened their match yet, so you can still run the draw again. Opening your own match locks the draw.</p>
-              <button className="btn btn--small justify-self-start" type="button" onClick={() => setConfirm("draw")}>Run draw again</button>
+              <Button variant="secondary" size="sm" className="justify-self-start" type="button" onClick={() => setConfirm("draw")}>Run draw again</Button>
             </>
           )}
           {errNote("draw")}
@@ -150,10 +158,12 @@ export function Admin({ group, reload }: TabProps) {
             <ul className="rows">
               {board.notOpened.map((m) => (
                 <li key={m.id} className="row"><span className="font-semibold [overflow-wrap:anywhere]">{m.name}</span>
-                  <a className="btn btn--small" target="_blank" rel="noopener noreferrer" aria-label={`Nudge ${m.name} on WhatsApp`}
-                    href={`https://wa.me/?text=${encodeURIComponent(`Hi ${m.name}, your Secret Santa match in ${group.name} is waiting. Open the app when you get a minute and take a look: ${location.origin}/g/${gid}`)}`}>
-                    Nudge on WhatsApp
-                  </a></li>
+                  <Button variant="secondary" size="sm" asChild>
+                    <a target="_blank" rel="noopener noreferrer" aria-label={`Nudge ${m.name} on WhatsApp`}
+                      href={`https://wa.me/?text=${encodeURIComponent(`Hi ${m.name}, your Secret Santa match in ${group.name} is waiting. Open the app when you get a minute and take a look: ${location.origin}/g/${gid}`)}`}>
+                      Nudge on WhatsApp
+                    </a>
+                  </Button></li>
               ))}
             </ul>
           ) : <p className="muted">Everyone has opened their match.</p>}
@@ -181,9 +191,9 @@ export function Admin({ group, reload }: TabProps) {
                   <p className="basis-full [overflow-wrap:anywhere]">“{r.body}”</p>
                   <span className="small tabular-nums">Reported {new Date(r.createdAt).toLocaleDateString("en-IN", { day: "numeric", month: "short" })}</span>
                   <span className="flex flex-wrap gap-2">
-                    <button className="btn btn--small" type="button" onClick={() => mod(r, "hide")}>Hide</button>
-                    {r.closed ? <span className="pill">Thread closed</span>
-                      : <button className="btn btn--small" type="button" onClick={() => mod(r, "close-thread")}>Close thread</button>}
+                    <Button variant="secondary" size="sm" type="button" onClick={() => mod(r, "hide")}>Hide</Button>
+                    {r.closed ? <Badge>Thread closed</Badge>
+                      : <Button variant="secondary" size="sm" type="button" onClick={() => mod(r, "close-thread")}>Close thread</Button>}
                   </span>
                 </li>
               ))}
@@ -203,7 +213,7 @@ export function Admin({ group, reload }: TabProps) {
             : (
               <>
                 <p className="small">Reveal happens on its own at 9:00 am on {fmtDate(group.exchangeDate)}.</p>
-                <button className="btn justify-self-start" type="button" onClick={() => setConfirm("reveal")}>Reveal now</button>
+                <Button variant="secondary" className="justify-self-start" type="button" onClick={() => setConfirm("reveal")}>Reveal now</Button>
               </>
             )}
           {errNote("reveal")}
@@ -234,16 +244,19 @@ function Settings({ group, reload }: TabProps) {
     <details className="fold span-all">
       <summary>Group settings</summary>
       <form className="grid gap-4 d:max-w-[640px]" onSubmit={save}>
-        <div className="field"><label htmlFor="s-name">Group name</label><input id="s-name" name="name" required maxLength={60} defaultValue={group.name} /></div>
+        <div className="grid gap-1 min-w-0"><Label htmlFor="s-name">Group name</Label><Input id="s-name" name="name" required maxLength={60} defaultValue={group.name} /></div>
         <div className="grid grid-cols-2 gap-3">
-          <div className="field"><label htmlFor="s-min">Budget from (₹)</label><input id="s-min" name="budgetMin" type="number" inputMode="numeric" required min={1} step={1} defaultValue={group.budgetMin} /></div>
-          <div className="field"><label htmlFor="s-max">Budget up to (₹)</label><input id="s-max" name="budgetMax" type="number" inputMode="numeric" required min={1} step={1} defaultValue={group.budgetMax} /></div>
+          <div className="grid gap-1 min-w-0"><Label htmlFor="s-min">Budget from (₹)</Label><Input id="s-min" name="budgetMin" type="number" inputMode="numeric" required min={1} step={1} defaultValue={group.budgetMin} /></div>
+          <div className="grid gap-1 min-w-0"><Label htmlFor="s-max">Budget up to (₹)</Label><Input id="s-max" name="budgetMax" type="number" inputMode="numeric" required min={1} step={1} defaultValue={group.budgetMax} /></div>
         </div>
-        <div className="field"><label htmlFor="s-rules">House rules</label><textarea id="s-rules" name="houseRules" maxLength={1000} defaultValue={group.houseRules} /></div>
-        <div className="field"><label htmlFor="s-date">Exchange date</label><input id="s-date" name="exchangeDate" type="date" required defaultValue={group.exchangeDate} /></div>
-        <label className="check"><input type="checkbox" name="gameOn" defaultChecked={group.gameOn} /><span><b>Hint &amp; Guess</b><span className="small">Anonymous hints and guessing between each Santa and giftee.</span></span></label>
+        <div className="grid gap-1 min-w-0"><Label htmlFor="s-rules">House rules</Label><Textarea id="s-rules" name="houseRules" maxLength={1000} defaultValue={group.houseRules} /></div>
+        <div className="grid gap-1 min-w-0"><Label htmlFor="s-date">Exchange date</Label><Input id="s-date" name="exchangeDate" type="date" required defaultValue={group.exchangeDate} /></div>
+        <Label className="flex gap-3 items-start min-h-11 cursor-pointer text-base text-ink">
+          <Checkbox name="gameOn" defaultChecked={group.gameOn} />
+          <span><b className="block font-semibold">Hint &amp; Guess</b><span className="small">Anonymous hints and guessing between each Santa and giftee.</span></span>
+        </Label>
         <p className={msg[1] ? "text-sm text-mint-deep" : "err-text"} role="status">{msg[0]}</p>
-        <button className="btn justify-self-start" type="submit">Save settings</button>
+        <Button variant="secondary" className="justify-self-start" type="submit">Save settings</Button>
       </form>
     </details>
   );
