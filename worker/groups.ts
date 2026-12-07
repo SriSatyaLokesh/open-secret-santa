@@ -78,7 +78,9 @@ const byCode = (c: Context<G>) =>
 groups.get("/api/join/:code", async (c) => {
   const g = await byCode(c);
   if (!g) return fail(c, 404, "not_found", "No group with that code");
-  return c.json({ name: g.name, budgetMin: g.budgetMin, budgetMax: g.budgetMax, exchangeDate: g.exchangeDate, memberCount: g.memberCount, drawState: g.drawState });
+  const member = !!(await c.env.DB.prepare("SELECT 1 x FROM group_members WHERE group_id = ? AND user_id = ?").bind(g.id, c.var.user.id).first());
+  // The group id is only for members, so they can be sent back to their group.
+  return c.json({ name: g.name, budgetMin: g.budgetMin, budgetMax: g.budgetMax, exchangeDate: g.exchangeDate, memberCount: g.memberCount, drawState: g.drawState, member, ...(member && { id: g.id }) });
 });
 
 groups.post("/api/join/:code", async (c) => {

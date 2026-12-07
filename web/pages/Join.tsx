@@ -5,7 +5,7 @@ import { Countdown } from "../components/Countdown";
 import { GiftTag } from "../components/GiftTag";
 import { Topbar } from "../components/Topbar";
 
-type Preview = { name: string; budgetMin: number; budgetMax: number; exchangeDate: string; memberCount: number; drawState: string };
+type Preview = { name: string; budgetMin: number; budgetMax: number; exchangeDate: string; memberCount: number; drawState: string; member: boolean; id?: string };
 type Project = { id: string; name: string };
 // Steps live in history state, so the browser's Back button walks back through them.
 type Step = { step: 0 | 1 | 2 | 3; id?: string; name?: string; sitOut?: boolean };
@@ -84,9 +84,13 @@ function InviteStep({ code, onJoined }: { code: string; onJoined: (id: string, n
   const [g, setG] = useState<Preview | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const navigate = useNavigate();
   const load = () => {
     setError(null);
-    api<Preview>("GET", `/api/join/${encodeURIComponent(code)}`).then(setG, (e) => setError(e instanceof ApiError ? e.code : "network"));
+    api<Preview>("GET", `/api/join/${encodeURIComponent(code)}`).then(
+      (p) => (p.member ? navigate(`/g/${p.id}`, { replace: true }) : setG(p)),
+      (e) => setError(e instanceof ApiError ? e.code : "network"),
+    );
   };
   useEffect(load, [code]);
 
