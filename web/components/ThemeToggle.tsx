@@ -23,6 +23,9 @@ export function ThemeToggle() {
     const root = document.documentElement;
     if (m === "system") delete root.dataset.theme;
     else root.dataset.theme = m;
+    // theme-color metas in index.html: follow the media query, or pin the forced one
+    for (const meta of document.querySelectorAll<HTMLMetaElement>("meta[data-scheme]"))
+      meta.media = m === "system" ? `(prefers-color-scheme: ${meta.dataset.scheme})` : meta.dataset.scheme === m ? "all" : "not all";
     try {
       if (m === "system") localStorage.removeItem("theme");
       else localStorage.setItem("theme", m);

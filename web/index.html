@@ -5,7 +5,10 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="description" content="Draw names, drop hints, guess your Santa. No ads, and even the host can't peek.">
 <meta name="color-scheme" content="light dark">
-<script>try{var t=localStorage.getItem("theme");if(t==="light"||t==="dark")document.documentElement.dataset.theme=t}catch(e){}</script>
+<meta name="theme-color" content="#f7f5ec" media="(prefers-color-scheme: light)" data-scheme="light">
+<meta name="theme-color" content="#1c1712" media="(prefers-color-scheme: dark)" data-scheme="dark">
+<!-- Applies the stored theme before paint (mirrors ThemeToggle.tsx). Needs a CSP hash or nonce if a CSP is ever added. -->
+<script>try{var t=localStorage.getItem("theme");if(t==="light"||t==="dark"){document.documentElement.dataset.theme=t;document.querySelectorAll("meta[data-scheme]").forEach(function(m){m.media=m.dataset.scheme===t?"all":"not all"})}}catch(e){}</script>
 <title>Secret Santa</title>
 <link rel="preload" href="/fonts/chillax-500.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="/fonts/chillax-600.woff2" as="font" type="font/woff2" crossorigin>

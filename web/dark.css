@@ -1,7 +1,7 @@
 /* Hum after dark: warm brown-black paper, off-white ink. Follows the system unless
    <html data-theme="light|dark"> overrides it (ThemeToggle, inline script in index.html).
    The `dark` variant also drives Tailwind/shadcn `dark:` utilities. Text pairs meet WCAG AA
-   (lowest: ink-2 on coral 4.6:1). Selectors use :is() not :where() so the :root
+   (lowest: muted on the .alert tint 5.1:1). Selectors use :is() not :where() so the :root
    overrides out-rank the `:root { color-scheme: light }` block in styles.css. */
 @custom-variant dark {
   &:is([data-theme="dark"], [data-theme="dark"] *) { @slot; }
@@ -14,12 +14,12 @@
     /* surfaces: elevated = lighter, sunken (paper-2/3) = darker */
     --color-paper: oklch(21% 0.012 70); --color-paper-2: oklch(19% 0.012 70); --color-paper-3: oklch(17% 0.012 70);
     --color-card: oklch(26% 0.014 75); --color-rule: oklch(34% 0.014 75); --color-edge: oklch(13% 0.01 70);
-    --color-ink: oklch(93% 0.012 85); --color-ink-2: oklch(85% 0.012 85); --color-muted: oklch(70% 0.014 85);
+    --color-ink: oklch(93% 0.012 85); --color-ink-2: oklch(86% 0.012 85); --color-muted: oklch(70% 0.014 85);
     /* pear stays pear with dark text (--color-accent-ink is not overridden) */
     --color-accent: oklch(87% 0.175 96); --color-accent-deep: oklch(66% 0.15 92);
     --color-accent-2: oklch(76% 0.11 250); --color-focus: oklch(76% 0.11 250);
     /* fills that carry --color-ink text go deep so light ink reads on them */
-    --color-accent-3: oklch(47% 0.14 25); --color-mint: oklch(43% 0.09 155); --color-kraft: oklch(46% 0.07 62);
+    --color-accent-3: oklch(45% 0.14 25); --color-mint: oklch(41% 0.09 155); --color-kraft: oklch(43% 0.07 62);
     --color-sugar: oklch(33% 0.045 240); --color-hill-1: oklch(27% 0.03 118); --color-hill-2: oklch(31% 0.045 135);
     /* mint-deep is used as text and as a bar fill on dark tracks */
     --color-mint-deep: oklch(78% 0.13 155);
@@ -40,3 +40,7 @@ dialog.sheet { @variant dark { &::backdrop { background: oklch(0% 0 0 / 0.6); } 
 .kind--hint { @variant dark { background: color-mix(in oklab, var(--color-accent) 28%, var(--color-card)); } }
 /* switch thumb is --color-ink (light) and would vanish on pear */
 .sw input:checked { @variant dark { &::after { background: var(--color-accent-ink); } } }
+/* muted text fails on the deep coral/kraft/blue fills; inside them, secondary text is ink-2 */
+.env, .gift-tag--coral, .callout, .msg--mine .bub { @variant dark { --color-muted: var(--color-ink-2); } }
+/* the 47% coral border is under 3:1 on dark paper */
+.alert { @variant dark { border-color: oklch(62% 0.16 25); } }
