@@ -1,5 +1,8 @@
 import { Hono } from "hono";
+import { account } from "./account";
+import { auth, requireTerms, requireUser } from "./auth";
 import { cryptoRng, type AppDeps, type AppEnv } from "./env";
+import { fail } from "./http";
 
 export function makeApp(deps: Partial<AppDeps> = {}) {
   const app = new Hono<AppEnv>();
@@ -8,6 +11,12 @@ export function makeApp(deps: Partial<AppDeps> = {}) {
     await next();
   });
   app.get("/api/health", (c) => c.json({ ok: true }));
+  app.route("/", auth);
+  // Everything under /api needs a session; routes registered below this line also need accepted terms.
+  app.use("/api/*", requireUser);
+  app.route("/", account);
+  app.use("/api/*", requireTerms);
+  app.notFound((c) => fail(c, 404, "not_found", "Not found"));
   return app;
 }
 

@@ -1,0 +1,114 @@
+import { env } from "cloudflare:workers";
+import { describe, expect, it } from "vitest";
+import { makeApp } from "../worker/index";
+import { api, createUser } from "./helpers";
+
+const b64 = (o: unknown) => btoa(JSON.stringify(o)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+const claims = { aud: "test-client-id", iss: "https://accounts.google.com", email_verified: true, sub: "g-1", email: "a@example.com", name: "Ann" };
+const jwt = (over: object = {}) => `${b64({ alg: "none" })}.${b64({ ...claims, ...over })}.sig`;
+const google = (over: object = {}, status = 200) =>
+  (async () => new Response(JSON.stringify({ id_token: jwt(over) }), { status })) as unknown as typeof fetch;
+
+const call = (path: string, deps = {}, init: RequestInit = {}) => makeApp(deps).request(path, { redirect: "manual", ...init }, env);
+const cookieOf = (res: Response, name: string) =>
+  res.headers.getSetCookie().find((c) => c.startsWith(`${name}=`));
+
+/** start → callback; returns the callback response. */
+async function signIn(over: object = {}, next?: string, state?: string, status = 200) {
+  const start = await call("/auth/google/start" + (next ? `?next=${encodeURIComponent(next)}` : ""));
+  const oauth = cookieOf(start, "ss_oauth")!.split(";")[0];
+  const st = decodeURIComponent(oauth.slice("ss_oauth=".length)).split(".")[0];
+  return call(`/auth/google/callback?code=c&state=${state ?? st}`, { googleFetch: google(over, status) }, { headers: { cookie: oauth } });
+}
+
+describe("google sign-in", () => {
+  it("start redirects to Google with PKCE and sets ss_oauth", async () => {
+    const res = await call("/auth/google/start");
+    expect(res.status).toBe(302);
+    const loc = new URL(res.headers.get("location")!);
+    expect(loc.host).toBe("accounts.google.com");
+    expect(loc.searchParams.get("code_challenge_method")).toBe("S256");
+    expect(loc.searchParams.get("scope")).toBe("openid email profile");
+    expect(loc.searchParams.get("redirect_uri")).toBe(`${env.APP_URL}/auth/google/callback`);
+    const c = cookieOf(res, "ss_oauth")!;
+    expect(c).toMatch(/Path=\/auth/i);
+    expect(c).toMatch(/HttpOnly/i);
+  });
+
+  it("callback creates a user and session, and is idempotent per sub", async () => {
+    const res = await signIn({ sub: "g-idem" });
+    expect(res.status).toBe(302);
+    expect(res.headers.get("location")).toBe("/groups");
+    const s = cookieOf(res, "ss_session")!;
+    expect(s).toMatch(/HttpOnly/i);
+    expect(s).toMatch(/Secure/i);
+    expect(s).toMatch(/SameSite=Lax/i);
+    expect(s).toMatch(/Max-Age=2592000/i);
+    expect(cookieOf(res, "ss_oauth")).toMatch(/Max-Age=0/i);
+    await signIn({ sub: "g-idem" });
+    const n = await env.DB.prepare("SELECT COUNT(*) n FROM users WHERE google_sub = ?").bind("g-idem").first<{ n: number }>();
+    expect(n!.n).toBe(1);
+  });
+
+  it("session cookie authenticates /api/me", async () => {
+    const res = await signIn({ sub: "g-me" });
+    const cookie = cookieOf(res, "ss_session")!.split(";")[0];
+    const me = await api({ cookie }, "GET", "/api/me");
+    expect(me.status).toBe(200);
+    expect(me.body.email).toBe("a@example.com");
+    expect(me.body.acceptedTermsAt).toBeNull();
+  });
+
+  it("rejects mismatched state and missing oauth cookie", async () => {
+    const res = await signIn({}, undefined, "wrong");
+    expect(res.status).toBe(400);
+    expect((await res.json() as any).error.code).toBe("invalid_state");
+    const none = await call("/auth/google/callback?code=c&state=x", { googleFetch: google() });
+    expect(none.status).toBe(400);
+  });
+
+  it("rejects bad aud, unverified email, bad iss and token endpoint failure", async () => {
+    for (const [over, status] of [[{ aud: "other" }, 200], [{ email_verified: false }, 200], [{ iss: "https://evil.com" }, 200], [{}, 400]] as const) {
+      const res = await signIn(over, undefined, undefined, status);
+      expect(res.status).toBe(401);
+      expect((await res.json() as any).error.code).toBe("invalid_token");
+    }
+  });
+
+  it("keeps a safe next and drops open redirects", async () => {
+    expect((await signIn({ sub: "g-n1" }, "/join/ABC123")).headers.get("location")).toBe("/join/ABC123");
+    for (const bad of ["//evil.com", "/\\evil.com","https://evil.com"])
+      expect((await signIn({ sub: "g-n2" }, bad)).headers.get("location")).toBe("/groups");
+  });
+
+  it("logout deletes the session", async () => {
+    const u = await createUser("Lo Gout");
+    const res = await call("/auth/logout", {}, { method: "POST", headers: { cookie: u.cookie } });
+    expect(res.status).toBe(200);
+    expect((await api(u, "GET", "/api/me")).status).toBe(401);
+  });
+});
+
+describe("gates", () => {
+  it("health is public", async () => expect((await api(null, "GET", "/api/health")).status).toBe(200));
+
+  it("/api/me needs a session; expired sessions are rejected", async () => {
+    expect((await api(null, "GET", "/api/me")).status).toBe(401);
+    const u = await createUser("Old Timer");
+    await env.DB.prepare("UPDATE sessions SET expires_at = ? WHERE user_id = ?").bind(new Date(Date.now() - 1000).toISOString(), u.id).run();
+    const r = await api(u, "GET", "/api/me");
+    expect(r.status).toBe(401);
+    expect(r.body.error.code).toBe("unauthenticated");
+  });
+
+  it("requires terms for other /api routes until accepted", async () => {
+    const u = await createUser("No Terms", false);
+    const before = await api(u, "GET", "/api/groups");
+    expect(before.status).toBe(403);
+    expect(before.body.error.code).toBe("terms_required");
+    expect((await api(u, "POST", "/api/me/accept-terms")).body).toEqual({ ok: true });
+    expect((await api(u, "GET", "/api/me")).body.acceptedTermsAt).not.toBeNull();
+    // /api/groups lands in a later task: past the gate it is 404 for now.
+    expect((await api(u, "GET", "/api/groups")).status).not.toBe(403);
+  });
+});
