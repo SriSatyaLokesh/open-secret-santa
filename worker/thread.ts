@@ -32,7 +32,7 @@ async function cap(c: Context<G>, giftee: string, p: number) {
 
 thread.get("/api/groups/:id/thread", async (c) => {
   const as = c.req.query("as") ?? "";
-  if (!KINDS[as]) return bad(c, "as must be santa or giftee");
+  if (as !== "santa" && as !== "giftee") return bad(c, "as must be santa or giftee");
   const a = await pair(c, as);
   const err = check(c, a);
   if (err) return err;
@@ -59,7 +59,7 @@ thread.get("/api/groups/:id/thread", async (c) => {
 thread.post("/api/groups/:id/thread", async (c) => {
   const b = ((await c.req.json().catch(() => null)) ?? {}) as any;
   const { as, kind } = b;
-  if (!KINDS[as]?.includes(kind)) return bad(c, "Santa may send hint or answer; giftee may send question or guess");
+  if ((as !== "santa" && as !== "giftee") || !KINDS[as].includes(kind)) return bad(c, "Santa may send hint or answer; giftee may send question or guess");
   const isGuess = kind === "guess";
   if (!isGuess && (typeof b.body !== "string" || !bodyAllowed(b.body))) return bad(c, "Message must be 1-280 characters with no links");
   const a = await pair(c, as);

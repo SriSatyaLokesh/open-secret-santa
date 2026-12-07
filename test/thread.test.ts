@@ -144,6 +144,7 @@ describe("thread", () => {
     expect(code(await send(g.giftee, g.id, { as: "giftee", kind: "hint", body: "x" }))).toEqual([400, "invalid_input"]);
     expect(code(await hint(g.santa, g.id, "see https://x.y"))).toEqual([400, "invalid_input"]);
     expect(code(await send(g.santa, g.id, { as: "judge", kind: "hint", body: "x" }))).toEqual([400, "invalid_input"]);
+    expect(code(await view(g.santa, g.id, "constructor"))).toEqual([400, "invalid_input"]);
     expect((await send(g.giftee, g.id, { as: "giftee", kind: "question", body: "Big?" })).status).toBe(201);
     expect((await send(g.santa, g.id, { as: "santa", kind: "answer", body: "Small" })).status).toBe(201);
   });
