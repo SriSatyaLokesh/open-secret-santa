@@ -38,6 +38,7 @@ export function Privacy() {
         <section className="grid gap-2">
           <h2>When it's deleted</h2>
           <p>Addresses are deleted 30 days after a group's reveal. Everything else about the group is deleted 60 days after the reveal.</p>
+          <p>You can delete your account any time with "Delete my account" at the top of your groups page.</p>
         </section>
 
         <section className="grid gap-2">

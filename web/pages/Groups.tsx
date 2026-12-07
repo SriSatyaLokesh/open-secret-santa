@@ -3,7 +3,7 @@ import { Link, useNavigate } from "react-router-dom";
 import { api, fmtDate, type Me } from "../api";
 import { Countdown } from "../components/Countdown";
 import { tagClass } from "../components/GiftTag";
-import { signOut, Topbar } from "../components/Topbar";
+import { DeleteAccount, signOut, Topbar } from "../components/Topbar";
 
 type Group = { id: string; name: string; role: string; drawState: "open" | "drawn" | "locked" | "revealed"; exchangeDate: string };
 type Data = { me: Me; groups: Group[] };
@@ -82,9 +82,10 @@ export function Groups() {
   const top = (
     <Topbar>
       {data && (
-        <div className="flex items-center gap-2 small">
+        <div className="flex flex-wrap items-center justify-end gap-2 small">
           <span className="hidden min-[520px]:inline">Signed in as {data.me.name}</span>
           <button className="quiet" type="button" onClick={signOut}>Sign out</button>
+          <DeleteAccount />
         </div>
       )}
     </Topbar>
