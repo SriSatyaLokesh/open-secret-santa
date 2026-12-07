@@ -2,6 +2,10 @@ import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { api, ApiError, type Me } from "../api";
 import { GiftTag } from "../components/GiftTag";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Skeleton } from "@/components/ui/skeleton";
 
 export const TAGLINE = "Draw names, drop hints, guess your Santa. No ads, and even the host can't peek.";
 const TERMS = [
@@ -65,10 +69,10 @@ export function Landing() {
       <div className="grid gap-4 w-full d:max-w-[440px] d:justify-self-center">
         {view === "loading" ? (
           <GiftTag variant="still" aria-busy="true" aria-label="Loading">
-            <div className="skel h-12 w-4/5" />
-            <div className="skel w-full" />
-            <div className="skel w-3/5" />
-            <div className="skel min-h-[54px]" />
+            <Skeleton className="h-12 w-4/5" />
+            <Skeleton className="w-full" />
+            <Skeleton className="w-3/5" />
+            <Skeleton className="min-h-[54px]" />
           </GiftTag>
         ) : (
           <GiftTag aria-label={view === "terms" ? "Terms" : "Welcome"}>
@@ -78,29 +82,29 @@ export function Landing() {
                 <ul className="ticks">{TERMS.map((t) => <li key={t}>{t}</li>)}</ul>
                 <p className="small">The details are in the <Link to="/privacy">privacy notice</Link>.</p>
                 {termsError && <p className="err-text" role="alert">{termsError}</p>}
-                <button className="btn btn--primary w-full" type="button" onClick={agree} disabled={busy}>
+                <Button className="w-full" type="button" onClick={agree} disabled={busy}>
                   {busy ? "Saving…" : "I agree"}
-                </button>
+                </Button>
               </div>
             ) : (
               <div className="grid gap-4" key="front">
                 <h1 className="text-display-s max-w-[14ch]">Secret Santa, without the spoilers.</h1>
                 <p className="lede">{TAGLINE}</p>
-                {invited && <p className="pill pill--mint">You have an invite. Sign in to see it.</p>}
+                {invited && <Badge variant="mint">You have an invite. Sign in to see it.</Badge>}
                 {view === "error" && (
-                  <div className="err-note" role="alert">
-                    <strong>We couldn't check whether you're signed in.</strong>
-                    <span className="muted">Your connection may have dropped. Nothing was lost.</span>
-                    <button className="btn btn--small" type="button" onClick={load}>Try again</button>
-                  </div>
+                  <Alert role="alert">
+                    <AlertTitle>We couldn't check whether you're signed in.</AlertTitle>
+                    <AlertDescription>Your connection may have dropped. Nothing was lost.</AlertDescription>
+                    <Button variant="secondary" size="sm" type="button" onClick={load}>Try again</Button>
+                  </Alert>
                 )}
                 {view === "signin" && signinFailed && (
-                  <div className="err-note" role="alert">
-                    <strong>Google sign-in didn't finish.</strong>
-                    <span className="muted">Nothing was saved. Try once more.</span>
-                  </div>
+                  <Alert role="alert">
+                    <AlertTitle>Google sign-in didn't finish.</AlertTitle>
+                    <AlertDescription>Nothing was saved. Try once more.</AlertDescription>
+                  </Alert>
                 )}
-                <a className="btn btn--primary w-full" href={signInHref}>{signinFailed ? "Try Google again" : "Sign in with Google"}</a>
+                <Button asChild className="w-full"><a href={signInHref}>{signinFailed ? "Try Google again" : "Sign in with Google"}</a></Button>
               </div>
             )}
           </GiftTag>
