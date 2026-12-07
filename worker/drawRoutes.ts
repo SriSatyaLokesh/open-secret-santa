@@ -1,5 +1,6 @@
 import { Hono } from "hono";
 import { draw } from "./draw";
+import { giftState, isOverdue } from "./gifts";
 import { fail } from "./http";
 import { mustBeMember, type G } from "./groups";
 
@@ -44,7 +45,6 @@ drawRoutes.get("/api/groups/:id/giftee", async (c) => {
   ]);
   const a = asg.results[0];
   if (!a) return fail(c, 404, "not_found", "You are not in the draw");
-  const state = a.received_at ? (a.sent_at ? "confirmed" : "received") : a.sent_at ? "sent" : "not_sent";
   return c.json({
     giftee: {
       id: a.id, name: a.name,
@@ -52,8 +52,8 @@ drawRoutes.get("/api/groups/:id/giftee", async (c) => {
       wishlist: items.results.map((w: any) => ({ ...w, buyingByMe: !!w.buyingByMe })),
     },
     gift: {
-      state, sentAt: a.sent_at, hintOnSend: a.hint_on_send, receivedAt: a.received_at, receivedNote: a.received_note,
-      overdue: !a.received_at && c.var.deps.now().getTime() >= Date.parse(g.r) - 48 * 36e5,
+      state: giftState(a), sentAt: a.sent_at, hintOnSend: a.hint_on_send, receivedAt: a.received_at, receivedNote: a.received_note,
+      overdue: isOverdue(g.r, a.received_at, c.var.deps.now()),
     },
   });
 });

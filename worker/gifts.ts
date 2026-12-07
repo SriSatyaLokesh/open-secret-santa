@@ -1,0 +1,102 @@
+import { Hono, type Context } from "hono";
+import { bodyAllowed } from "./game";
+import { mustBeMember, type G } from "./groups";
+import { fail } from "./http";
+
+export type GiftState = "not_sent" | "sent" | "received" | "confirmed";
+export const giftState = (r: { sent_at: string | null; received_at: string | null }): GiftState =>
+  r.received_at ? (r.sent_at ? "confirmed" : "received") : r.sent_at ? "sent" : "not_sent";
+/** The 48h window before reveal_at opens; overdue = window open and nothing received. */
+export const isOverdue = (revealAt: string, receivedAt: string | null, now: Date): boolean =>
+  !receivedAt && now.getTime() >= Date.parse(revealAt) - 48 * 36e5;
+
+export const gifts = new Hono<G>();
+gifts.use("/api/groups/:id/*", mustBeMember);
+
+type C = Context<G>;
+const notFound = (c: C) => fail(c, 404, "not_found", "Not found");
+/** Optional hint/note: null if absent, false if present but not allowed. */
+const note = async (c: C): Promise<string | null | false> => {
+  const b: any = await c.req.json().catch(() => ({}));
+  const v = b?.hint ?? b?.note;
+  return v === undefined ? null : typeof v === "string" && bodyAllowed(v) ? v.trim() : false;
+};
+const badNote = (c: C) => fail(c, 400, "invalid_input", "Message must be 1-280 characters and contain no links");
+
+gifts.post("/api/groups/:id/sent", async (c) => {
+  const [gid, uid, DB] = [c.req.param("id"), c.var.user.id, c.env.DB];
+  const hint = await note(c);
+  if (hint === false) return badNote(c);
+  const r = await DB.prepare("UPDATE assignments SET sent_at = ?, hint_on_send = ? WHERE group_id = ? AND santa_id = ? AND sent_at IS NULL").bind(c.var.deps.now().toISOString(), hint, gid, uid).run();
+  if (r.meta.changes) return c.json({ ok: true });
+  const mine = await DB.prepare("SELECT 1 x FROM assignments WHERE group_id = ? AND santa_id = ?").bind(gid, uid).first();
+  return mine ? fail(c, 409, "already_sent", "Already marked as sent") : notFound(c);
+});
+
+gifts.post("/api/groups/:id/received", async (c) => {
+  const [gid, uid, DB] = [c.req.param("id"), c.var.user.id, c.env.DB];
+  const n = await note(c);
+  if (n === false) return badNote(c);
+  const r = await DB.prepare("UPDATE assignments SET received_at = ?, received_note = ? WHERE group_id = ? AND giftee_id = ? AND received_at IS NULL").bind(c.var.deps.now().toISOString(), n, gid, uid).run();
+  if (!r.meta.changes && !(await DB.prepare("SELECT 1 x FROM assignments WHERE group_id = ? AND giftee_id = ?").bind(gid, uid).first())) return notFound(c);
+  return c.json({ ok: true });
+});
+
+const myRow = (c: C) =>
+  c.env.DB.prepare("SELECT a.sent_at, a.hint_on_send, a.received_at, a.backup_needed, g.reveal_at FROM assignments a JOIN groups g ON g.id = a.group_id WHERE a.group_id = ? AND a.giftee_id = ?")
+    .bind(c.req.param("id"), c.var.user.id).first<any>();
+
+gifts.get("/api/groups/:id/my-gift", async (c) => {
+  const a = await myRow(c);
+  if (!a) return notFound(c);
+  const overdue = isOverdue(a.reveal_at, a.received_at, c.var.deps.now());
+  return c.json({ state: giftState(a), hintOnSend: a.hint_on_send, receivedAt: a.received_at, overdue, canRequestBackup: overdue && !a.backup_needed });
+});
+
+gifts.post("/api/groups/:id/backup-request", async (c) => {
+  const a = await myRow(c);
+  if (!a) return notFound(c);
+  if (!isOverdue(a.reveal_at, a.received_at, c.var.deps.now())) return fail(c, 409, "not_overdue", "Backup can be requested once the gift is overdue");
+  await c.env.DB.prepare("UPDATE assignments SET backup_needed = 1 WHERE group_id = ? AND giftee_id = ? AND received_at IS NULL").bind(c.req.param("id"), c.var.user.id).run();
+  return c.json({ ok: true });
+});
+
+gifts.get("/api/groups/:id/board", async (c) => {
+  if (c.var.role !== "admin") return fail(c, 403, "forbidden", "Admins only");
+  const [gid, DB] = [c.req.param("id"), c.env.DB];
+  const g = (await DB.prepare("SELECT reveal_at FROM groups WHERE id = ?").bind(gid).first<{ reveal_at: string }>())!;
+  const [m, a, notOpened, needsBackup] = await DB.batch<any>([
+    DB.prepare("SELECT count(*) joined, coalesce(sum(sat_out), 0) sittingOut, coalesce(sum(sat_out = 0 AND opened_match_at IS NOT NULL), 0) opened FROM group_members WHERE group_id = ?").bind(gid),
+    DB.prepare("SELECT coalesce(sum(sent_at IS NOT NULL), 0) sent, coalesce(sum(received_at IS NOT NULL), 0) received, coalesce(sum(sent_at IS NOT NULL AND received_at IS NOT NULL), 0) confirmed, coalesce(sum(received_at IS NULL), 0) unreceived FROM assignments WHERE group_id = ?").bind(gid),
+    DB.prepare("SELECT u.id, u.name FROM group_members m JOIN users u ON u.id = m.user_id WHERE m.group_id = ? AND m.sat_out = 0 AND m.opened_match_at IS NULL ORDER BY u.name").bind(gid),
+    DB.prepare("SELECT u.id, u.name FROM assignments a JOIN users u ON u.id = a.giftee_id WHERE a.group_id = ? AND a.backup_needed = 1 ORDER BY u.name").bind(gid),
+  ]);
+  const { unreceived, ...counts } = a.results[0];
+  const windowOpen = isOverdue(g.reveal_at, null, c.var.deps.now());
+  return c.json({ ...m.results[0], ...counts, overdue: windowOpen ? unreceived : 0, notOpened: notOpened.results, needsBackup: needsBackup.results });
+});
+
+gifts.post("/api/groups/:id/reveal", async (c) => {
+  if (c.var.role !== "admin") return fail(c, 403, "forbidden", "Admins only");
+  const r = await c.env.DB.prepare("UPDATE groups SET draw_state = 'revealed', revealed_at = ? WHERE id = ? AND draw_state IN ('drawn','locked')").bind(c.var.deps.now().toISOString(), c.req.param("id")).run();
+  return r.meta.changes ? c.json({ ok: true }) : fail(c, 409, "not_ready", "The draw has not happened yet, or is already revealed");
+});
+
+gifts.get("/api/groups/:id/my-santa", async (c) => {
+  const a = await c.env.DB.prepare("SELECT a.guessed_correct_at, g.draw_state, u.id, u.name FROM assignments a JOIN groups g ON g.id = a.group_id LEFT JOIN users u ON u.id = a.santa_id WHERE a.group_id = ? AND a.giftee_id = ?")
+    .bind(c.req.param("id"), c.var.user.id).first<any>();
+  if (!a) return notFound(c);
+  if (a.draw_state !== "revealed" && !a.guessed_correct_at) return fail(c, 409, "not_revealed", "Not revealed yet");
+  return c.json({ santa: a.id ? { id: a.id, name: a.name } : null });
+});
+
+// Detectives only: listing un-guessed Santas ("hidden") would leak pairs by elimination.
+gifts.get("/api/groups/:id/leaderboard", async (c) => {
+  const gid = c.req.param("id");
+  const g = await c.env.DB.prepare("SELECT draw_state s FROM groups WHERE id = ?").bind(gid).first<{ s: string }>();
+  if (g?.s !== "revealed") return fail(c, 409, "not_revealed", "Not revealed yet");
+  const { results } = await c.env.DB.prepare(
+    "SELECT u.name, (SELECT count(*) FROM messages m WHERE m.assignment_id = a.id AND m.kind = 'guess') guesses FROM assignments a JOIN group_members gm ON gm.group_id = a.group_id AND gm.user_id = a.giftee_id JOIN users u ON u.id = a.giftee_id WHERE a.group_id = ? AND a.guessed_correct_at IS NOT NULL AND gm.leaderboard_opt_in = 1 ORDER BY guesses, u.name",
+  ).bind(gid).all();
+  return c.json({ detectives: results });
+});
