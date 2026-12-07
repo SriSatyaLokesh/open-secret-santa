@@ -111,7 +111,10 @@ function InviteStep({ code, onJoined }: { code: string; onJoined: (id: string, n
       const [title, body] = known(g?.name);
       return <Problem title={title} body={body} action={<Link className="btn btn--primary" to="/groups">{error === "not_found" ? "Enter a different code" : "Back to my groups"}</Link>} />;
     }
-    return <Problem title="We couldn't open this invite." body="Your connection may have dropped. Nothing was lost."
+    const [title, body] = error === "rate_limited"
+      ? ["Too many tries. Wait a minute.", "You've tried a lot of invites in a short time. Wait a minute, then try again."]
+      : ["We couldn't open this invite.", "Your connection may have dropped. Nothing was lost."];
+    return <Problem title={title} body={body}
       action={<button className="btn btn--primary" type="button" onClick={g ? join : load}>Try again</button>} />;
   }
 

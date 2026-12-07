@@ -71,6 +71,10 @@ groups.get("/api/groups", async (c) => {
 
 // -- joining ---------------------------------------------------------------
 
+// Per signed-in user, so guessing codes is slow; preview and join share the budget.
+groups.use("/api/join/:code", async (c, next) =>
+  (await c.env.JOIN_RL.limit({ key: c.var.user.id })).success ? next() : fail(c, 429, "rate_limited", "Too many tries. Wait a minute and try again."));
+
 const byCode = (c: Context<G>) =>
   c.env.DB.prepare("SELECT id, name, budget_min budgetMin, budget_max budgetMax, exchange_date exchangeDate, draw_state drawState, (SELECT count(*) FROM group_members WHERE group_id = groups.id) memberCount FROM groups WHERE code = ?")
     .bind(c.req.param("code")!.toUpperCase()).first<any>();

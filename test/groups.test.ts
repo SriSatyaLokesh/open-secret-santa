@@ -197,6 +197,14 @@ describe("groups", () => {
     expect((await api(admin, "PATCH", `/api/groups/${id}`, { name: "Renamed", exchangeDate: "2026-12-24" }, after)).status).toBe(200);
   });
 
+  it("the 11th join attempt in a minute is rate_limited (preview and join share the limit)", async () => {
+    const { code } = await make();
+    const u = await createUser("Burst");
+    for (let i = 0; i < 10; i++) expect((await api(u, i % 2 ? "POST" : "GET", `/api/join/${code}`)).status).toBe(200);
+    expect(await api(u, "GET", `/api/join/${code}`)).toEqual({ status: 429, body: { error: { code: "rate_limited", message: expect.any(String) } } });
+    expect((await api(await createUser("Other"), "GET", `/api/join/${code}`)).status).toBe(200);
+  });
+
   it("concurrent joins by one user both succeed with one row", async () => {
     const { id, code } = await make();
     const u = await createUser("Racer");
