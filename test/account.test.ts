@@ -25,7 +25,7 @@ describe("DELETE /api/me", () => {
   it("Santa deleting mid-exchange flags the giftee for backup; my-santa is null after reveal; cookie cleared", async () => {
     const g = await group(5);
     const rows = await draw(g);
-    const pair = rows.find((r) => r.santa_id !== g.admin.id)!;
+    const pair = rows.find((r) => r.santa_id !== g.admin.id && r.giftee_id !== g.admin.id)!; // board hides the viewer's own backup flag
     const santa = g.members.find((m) => m.id === pair.santa_id)!;
     const giftee = g.members.find((m) => m.id === pair.giftee_id)!;
     const del = await (await import("../worker/index")).makeApp(deps).request("/api/me", { method: "DELETE", headers: { cookie: santa.cookie } }, env);

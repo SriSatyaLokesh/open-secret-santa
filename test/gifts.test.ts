@@ -21,7 +21,7 @@ async function drawn() {
   await api(admin, "POST", `/api/groups/${id}/draw`, undefined, deps);
   const rows = (await env.DB.prepare("SELECT santa_id, giftee_id FROM assignments WHERE group_id = ?").bind(id).all<any>()).results;
   const by = (uid: string) => members.find((m) => m.id === uid)!;
-  const pair = rows[0];
+  const pair = rows.find((r) => r.giftee_id !== admin.id)!; // board hides the viewer's own backup flag
   return { id, admin, members, santa: by(pair.santa_id), giftee: by(pair.giftee_id), by, rows };
 }
 const outsider = async (d: Awaited<ReturnType<typeof drawn>>) => {
