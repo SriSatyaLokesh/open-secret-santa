@@ -6,5 +6,5 @@
   "d1_databases": [{ "binding": "DB", "database_name": "secret-santa", "database_id": "b393e433-0149-4f56-9c45-ab7c746d6a85", "migrations_dir": "migrations" }],
   "ratelimits": [{ "name": "JOIN_RL", "namespace_id": "1001", "simple": { "limit": 10, "period": 60 } }],
   "triggers": { "crons": ["*/30 * * * *"] },
-  "vars": { "APP_URL": "http://localhost:8787" }
+  "vars": { "APP_URL": "https://secret-santa.srisatyalokesh2-12.workers.dev" }
 }
