@@ -1,8 +1,16 @@
-import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent, type RefObject } from "react";
+import { useEffect, useState, type FormEvent, type KeyboardEvent } from "react";
 import { api, ApiError, fmtDate, inr } from "../api";
 import { daysUntil } from "../components/Countdown";
 import { GiftTag } from "../components/GiftTag";
 import type { TabProps } from "./Group";
+import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Alert } from "@/components/ui/alert";
+import { Dialog, DialogContent, DialogFooter, DialogTitle } from "@/components/ui/dialog";
+import { Label } from "@/components/ui/label";
+import { Skeleton } from "@/components/ui/skeleton";
+import { Textarea } from "@/components/ui/textarea";
 
 type Item = { id: string; title: string; link: string | null; price: number | null; notes: string; buyingByMe: boolean };
 type GiftState = "not_sent" | "sent" | "received" | "confirmed";
@@ -20,31 +28,31 @@ export function Giftee({ group }: TabProps) {
   const [data, setData] = useState<Data | null>(null);
   const [error, setError] = useState<ApiError | null>(null);
   const [tab, setTab] = useState<Tab>("read");
-  const sheet = useRef<HTMLDialogElement>(null);
+  const [sheetOpen, setSheetOpen] = useState(false);
   const load = () => { setError(null); api<Data>("GET", `/api/groups/${group.id}/giftee`).then(setData, setError); };
   useEffect(load, [group.id]);
 
   if (error?.status === 404)
     return (
-      <section className="card grid gap-3 d:max-w-[62ch]">
+      <Card asChild className="grid gap-3 d:max-w-[62ch]"><section>
         <h1 className="text-xl max-w-none">You're not in this draw</h1>
         <p className="muted">You sat this one out, so you have no giftee. You can still follow along with the group.</p>
-      </section>
+      </section></Card>
     );
   if (error)
     return (
-      <section className="card errbox d:max-w-[62ch]" role="alert">
+      <Alert variant="error" role="alert" className="d:max-w-[62ch]">
         <h1 className="text-xl max-w-none">We couldn't load your giftee</h1>
         <p className="muted">Your match is safe. The page just didn't get through. Check your connection and try again.</p>
-        <button className="btn btn--primary" type="button" onClick={load}>Try again</button>
-      </section>
+        <Button type="button" onClick={load}>Try again</Button>
+      </Alert>
     );
   if (!data)
     return (
       <div className="grid gap-4" aria-busy="true" aria-label="Loading your giftee">
-        <div className="skel h-[180px] rounded-card" />
-        <div className="skel h-12" />
-        <div className="skel h-[240px] rounded-card" />
+        <Skeleton className="h-[180px] rounded-card" />
+        <Skeleton className="h-12" />
+        <Skeleton className="h-[240px] rounded-card" />
       </div>
     );
 
@@ -57,7 +65,7 @@ export function Giftee({ group }: TabProps) {
     </div>
   );
   const sendBtn = (cls: string) => gift.state === "not_sent" && (
-    <button className={`btn btn--primary ${cls}`} type="button" onClick={() => sheet.current?.showModal()}>Mark as sent</button>
+    <Button className={cls} type="button" onClick={() => setSheetOpen(true)}>Mark as sent</Button>
   );
   const pick = (t: Tab) => { setTab(t); document.getElementById(`tab-${t}`)?.focus(); };
   const keys = (e: KeyboardEvent) => {
@@ -92,7 +100,7 @@ export function Giftee({ group }: TabProps) {
           <button key={k} id={`tab-${k}`} type="button" role="tab" aria-selected={tab === k} aria-controls="gpanel" tabIndex={tab === k ? 0 : -1} onClick={() => setTab(k)}>{label}</button>
         ))}
       </div>
-      <div id="gpanel" role="tabpanel" aria-labelledby={`tab-${tab}`} tabIndex={0} className="card gpanel grid gap-6">
+      <Card id="gpanel" role="tabpanel" aria-labelledby={`tab-${tab}`} tabIndex={0} className="gpanel grid gap-6">
         {tab === "read" && (
           <>
             {(g.card.allergies || g.card.pleaseNo) && (
@@ -128,9 +136,9 @@ export function Giftee({ group }: TabProps) {
                       {w.price != null && <div className="small">{inr(w.price)}</div>}
                       {w.notes && <div className="small [overflow-wrap:anywhere]">{w.notes}</div>}
                     </div>
-                    <button type="button" className={`btn btn--small ${w.buyingByMe ? "btn--mint" : ""}`} aria-pressed={w.buyingByMe} onClick={() => claim(w)}>
+                    <Button type="button" variant="secondary" size="sm" className={w.buyingByMe ? "shadow-[inset_0_0_0_3px_var(--color-mint-deep),0_var(--edge)_0_0_var(--color-edge)]" : undefined} aria-pressed={w.buyingByMe} onClick={() => claim(w)}>
                       {w.buyingByMe ? "You're buying this" : "I'm buying this"}
-                    </button>
+                    </Button>
                   </li>
                 ))}
               </ul>
@@ -158,14 +166,15 @@ export function Giftee({ group }: TabProps) {
             {sendBtn("only-m")}
           </>
         )}
-      </div>
-      <SentSheet sheet={sheet} gid={group.id} code={group.code} name={g.name} onSent={load} />
+      </Card>
+      <SentSheet open={sheetOpen} setOpen={setSheetOpen} gid={group.id} code={group.code} name={g.name} onSent={load} />
     </div>
   );
 }
 
-function SentSheet({ sheet, gid, code, name, onSent }: { sheet: RefObject<HTMLDialogElement | null>; gid: string; code: string; name: string; onSent: () => void }) {
-  const [ticks, setTicks] = useState(0);
+function SentSheet({ open, setOpen, gid, code, name, onSent }: { open: boolean; setOpen: (o: boolean) => void; gid: string; code: string; name: string; onSent: () => void }) {
+  const [checks, setChecks] = useState<Record<string, boolean>>({});
+  const ticks = Object.values(checks).filter(Boolean).length;
   const [hint, setHint] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -175,35 +184,44 @@ function SentSheet({ sheet, gid, code, name, onSent }: { sheet: RefObject<HTMLDi
     setBusy(true);
     try {
       await api("POST", `/api/groups/${gid}/sent`, hint.trim() ? { hint: hint.trim() } : {});
-      sheet.current?.close();
+      setOpen(false);
       onSent();
     } catch (err) {
-      if (err instanceof ApiError && err.code === "already_sent") { sheet.current?.close(); onSent(); setBusy(false); return; }
+      if (err instanceof ApiError && err.code === "already_sent") { setOpen(false); onSent(); setBusy(false); return; }
       setError(err instanceof ApiError && err.code === "invalid_input" ? "Hints are up to 280 characters, with no links." : "That didn't go through. Try again.");
     }
     setBusy(false);
   };
   return (
-    <dialog ref={sheet} className="sheet" aria-labelledby="sheet-h">
-      <form className="grid gap-4" onSubmit={submit} onChange={(e) => setTicks(e.currentTarget.querySelectorAll(".ck:checked").length)}>
-        <h2 id="sheet-h" className="text-xl">Before you mark it sent</h2>
-        <fieldset className="grid gap-1 border-0 p-0 m-0">
-          <legend className="small mb-2">Keep your name off the parcel</legend>
-          <label className="check"><input type="checkbox" className="ck" /><span>Remove your name from the gift note</span></label>
-          <label className="check"><input type="checkbox" className="ck" /><span>Turn off your name in the Amazon/Flipkart gift message</span></label>
-          <label className="check"><input type="checkbox" className="ck" /><span>Use the group code <strong className="font-outlier">{code}</strong> instead of your return address</span></label>
-        </fieldset>
-        <div className="field"><label htmlFor="hint">Add a hint for {name} (optional)</label>
-          <textarea id="hint" maxLength={280} value={hint} onChange={(e) => setHint(e.currentTarget.value)} aria-describedby="hint-help" aria-invalid={bad} />
-          <span id="hint-help" className="help">{hint.length} of 280. Text only, no links.</span>
-          {bad && <span className="err-text" role="alert">Hints can't have links.</span>}
-        </div>
-        {error && <p className="err-text" role="alert">{error}</p>}
-        <div className="flex flex-wrap gap-3 justify-end">
-          <button className="btn" type="button" onClick={() => sheet.current?.close()}>Not yet</button>
-          <button className="btn btn--primary" type="submit" disabled={ticks < 3 || bad || busy}>{busy ? "Marking…" : "Mark as sent"}</button>
-        </div>
-      </form>
-    </dialog>
+    <Dialog open={open} onOpenChange={setOpen}>
+      <DialogContent aria-describedby={undefined}>
+        <DialogTitle>Before you mark it sent</DialogTitle>
+        <form className="grid gap-4" onSubmit={submit}>
+          <fieldset className="grid gap-1 border-0 p-0 m-0">
+            <legend className="small mb-2">Keep your name off the parcel</legend>
+            {[
+              ["note", "Remove your name from the gift note"],
+              ["msg", "Turn off your name in the Amazon/Flipkart gift message"],
+              ["code", <>Use the group code <strong className="font-outlier">{code}</strong> instead of your return address</>],
+            ].map(([k, label]) => (
+              <Label key={k as string} className="flex gap-3 items-start min-h-11 cursor-pointer text-base text-ink">
+                <Checkbox checked={!!checks[k as string]} onCheckedChange={(c) => setChecks((m) => ({ ...m, [k as string]: c === true }))} />
+                <span>{label}</span>
+              </Label>
+            ))}
+          </fieldset>
+          <div className="grid gap-1 min-w-0"><Label htmlFor="hint">Add a hint for {name} (optional)</Label>
+            <Textarea id="hint" maxLength={280} value={hint} onChange={(e) => setHint(e.currentTarget.value)} aria-describedby="hint-help" aria-invalid={bad} />
+            <p id="hint-help" className="text-sm text-muted">{hint.length} of 280. Text only, no links.</p>
+            {bad && <span className="err-text" role="alert">Hints can't have links.</span>}
+          </div>
+          {error && <p className="err-text" role="alert">{error}</p>}
+          <DialogFooter>
+            <Button variant="secondary" type="button" onClick={() => setOpen(false)}>Not yet</Button>
+            <Button type="submit" disabled={ticks < 3 || bad || busy}>{busy ? "Marking…" : "Mark as sent"}</Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
   );
 }
