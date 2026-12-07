@@ -33,12 +33,15 @@ export function Admin({ group, reload }: TabProps) {
     setBusy(true);
     setError({ at: "", msg: "" });
     try { await api("POST", `/api/groups/${gid}/${path}`); setConfirm(""); done(); }
-    catch (e) { setError({ at: path, msg: (e instanceof ApiError && DRAW_ERR[e.code]) || "That didn't go through. Try again." }); }
+    catch (e) {
+      setError({ at: path, msg: (e instanceof ApiError && DRAW_ERR[e.code]) || "That didn't go through. Try again." });
+      if (e instanceof ApiError && e.code === "group_locked") { setConfirm(""); reload(); load(); }
+    }
     setBusy(false);
   };
   const mod = (r: Report, what: "hide" | "close-thread") =>
     api("POST", `/api/groups/${gid}/admin/messages/${r.messageId}/${what}`).then(
-      () => setReports(what === "hide" ? reports.filter((x) => x !== r) : reports.map((x) => (x === r ? { ...x, closed: true } : x))),
+      () => setReports((rs) => (what === "hide" ? rs.filter((x) => x.messageId !== r.messageId) : rs.map((x) => (x.messageId === r.messageId ? { ...x, closed: true } : x)))),
       () => setError({ at: "reports", msg: "That didn't go through. Try again." }),
     );
 
@@ -58,6 +61,8 @@ export function Admin({ group, reload }: TabProps) {
     );
 
   const drawn = group.drawState !== "open";
+  // The group prop can lag the server (opening a match locks the draw); the board's count is fresher.
+  const locked = group.drawState === "locked" || (group.drawState === "drawn" && board.opened > 0);
   const playing = board.joined - board.sittingOut;
   const n = group.certificate?.participants ?? playing;
   const confirmBox = (text: string, yes: string, onYes: () => void, primary: boolean) => (
@@ -83,9 +88,9 @@ export function Admin({ group, reload }: TabProps) {
         <GiftTag className="span-all max-w-[34rem]" aria-labelledby="dr-h">
           <h2 id="dr-h" className="text-xl">Run the draw</h2>
           <dl className="stats stats--3">
-            <div className="stat"><dd>{board.joined}</dd><dt>In the group</dt></div>
-            <div className="stat"><dd>{board.sittingOut}</dd><dt>Sitting out</dt></div>
-            <div className="stat"><dd>{playing}</dd><dt>Playing</dt></div>
+            <div className="stat"><dt>In the group</dt><dd>{board.joined}</dd></div>
+            <div className="stat"><dt>Sitting out</dt><dd>{board.sittingOut}</dd></div>
+            <div className="stat"><dt>Playing</dt><dd>{playing}</dd></div>
           </dl>
           {playing < 4 ? <p>You need at least 4 people playing. Share the code <strong className="font-outlier">{group.code}</strong> and check back.</p>
             : confirm === "draw" ? confirmBox(`Draw names for ${playing} people? You won't see who got whom. You can run it again until someone opens their match.`, "Yes, run the draw", runDraw, true)
@@ -105,7 +110,7 @@ export function Admin({ group, reload }: TabProps) {
         <dl className="stats">
           {([["Joined", board.joined], ["Sitting out", board.sittingOut], ["Opened match", board.opened], ["Sent", board.sent],
             ["Received", board.received], ["Confirmed", board.confirmed], ["Overdue", board.overdue]] as const).map(([l, v]) => (
-            <div key={l} className={`stat ${l === "Overdue" && v ? "stat--warn" : ""}`}><dd>{v}</dd><dt>{l}</dt></div>
+            <div key={l} className={`stat ${l === "Overdue" && v ? "stat--warn" : ""}`}><dt>{l}</dt><dd>{v}</dd></div>
           ))}
         </dl>
         {drawn && (
@@ -116,18 +121,18 @@ export function Admin({ group, reload }: TabProps) {
         )}
       </section>
 
-      {group.drawState === "drawn" && (
+      {group.drawState === "drawn" && !locked && (
         <section className="grid gap-2 span-all">
           {confirm === "draw" ? confirmBox("Run the draw again? Everyone gets a new match. Nobody has opened theirs yet, so nothing is lost.", "Yes, draw again", runDraw, false) : (
             <>
-              <p className="small">Nobody has opened their match yet, so you can still run the draw again.</p>
+              <p className="small">Nobody has opened their match yet, so you can still run the draw again. Opening your own match locks the draw.</p>
               <button className="btn btn--small justify-self-start" type="button" onClick={() => setConfirm("draw")}>Run draw again</button>
             </>
           )}
           {errNote("draw")}
         </section>
       )}
-      {group.drawState === "locked" && <p className="small span-all">The draw is locked: {board.opened} {board.opened === 1 ? "person has" : "people have"} opened their match.</p>}
+      {locked && <p className="small span-all">The draw is locked: {board.opened} {board.opened === 1 ? "person has" : "people have"} opened their match.</p>}
 
       {drawn && (
         <section className="grid gap-2 content-start" aria-labelledby="no-h">

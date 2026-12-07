@@ -21,6 +21,8 @@ export function Group() {
   const [error, setError] = useState<ApiError | null>(null);
   const load = () => api<Group>("GET", `/api/groups/${id}`).then((g) => (setGroup(g), setError(null)), setError);
   useEffect(() => { setGroup(null); load(); }, [id]);
+  // Opening a match can lock the draw server-side; re-read quietly on every tab switch.
+  useEffect(() => { if (group) load(); }, [tab]);
 
   if (error)
     return (

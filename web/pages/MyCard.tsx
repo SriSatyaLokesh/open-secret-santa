@@ -17,7 +17,7 @@ type Who = keyof typeof SEES;
 const Lock = () => <p className="lock" role="note">{LOCK_WHY}</p>;
 const toggleIn = (arr: string[], v: string) => (arr.includes(v) ? arr.filter((x) => x !== v) : [...arr, v]);
 
-export function MyCard({ group }: TabProps) {
+export function MyCard({ group, reload }: TabProps) {
   const gid = group.id;
   const locked = group.drawState !== "open";
   const [data, setData] = useState<Loaded | null>(null);
@@ -50,11 +50,11 @@ export function MyCard({ group }: TabProps) {
         {[0, 1, 2].map((i) => <div key={i} className="skel h-16 rounded-card" />)}
       </div>
     );
-  return <CardForm {...data} group={group} locked={locked} reloadGift={load} />;
+  return <CardForm {...data} group={group} locked={locked} reloadGift={load} reloadGroup={reload} />;
 }
 
-function CardForm({ me, mine, projects: allProjects, members, gift, group, locked, reloadGift }:
-  Loaded & Pick<TabProps, "group"> & { locked: boolean; reloadGift: () => void }) {
+function CardForm({ me, mine, projects: allProjects, members, gift, group, locked, reloadGift, reloadGroup }:
+  Loaded & Pick<TabProps, "group"> & { locked: boolean; reloadGift: () => void; reloadGroup: () => void }) {
   const gid = group.id;
   const [card, setCard] = useState(mine.card);
   const [projects, setProjects] = useState(mine.projects);
@@ -82,7 +82,10 @@ function CardForm({ me, mine, projects: allProjects, members, gift, group, locke
       });
       setStatus("saved");
     } catch (e) {
-      setSaveError(e instanceof ApiError && e.code === "invalid_input" ? `Check your card: ${e.message}.` : "We couldn't reach the server. Nothing you typed is lost.");
+      if (e instanceof ApiError && e.code === "group_locked") {
+        setSaveError("The draw has run, so projects, never-pair and sitting out are now locked. Your other changes are still here, so save again to keep them.");
+        reloadGroup();
+      } else setSaveError(e instanceof ApiError && e.code === "invalid_input" ? `Check your card: ${e.message}.` : "We couldn't reach the server. Nothing you typed is lost.");
       setStatus("error");
     }
   };

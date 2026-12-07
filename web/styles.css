@@ -254,7 +254,7 @@
   .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); margin: 0; }
   .stats--3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .stat { display: flex; flex-direction: column; gap: var(--space-2xs); padding: var(--space-sm) var(--space-md) var(--space-sm) 0; border-top: 1px solid var(--color-rule); }
-  .stat dd { margin: 0; font: 600 var(--text-3xl)/1 var(--font-display); letter-spacing: var(--tracking-display); font-variant-numeric: tabular-nums; }
+  .stat dd { order: -1; margin: 0; font: 600 var(--text-3xl)/1 var(--font-display); letter-spacing: var(--tracking-display); font-variant-numeric: tabular-nums; }
   .stat dt { color: var(--color-muted); font-size: var(--text-sm); }
   .stat--warn dd { color: var(--color-error); }
   .bar { height: 10px; border-radius: var(--radius-pill); background: var(--color-paper-3); overflow: hidden; }

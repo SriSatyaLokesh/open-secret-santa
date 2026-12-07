@@ -178,6 +178,7 @@ function SentSheet({ sheet, gid, code, name, onSent }: { sheet: RefObject<HTMLDi
       sheet.current?.close();
       onSent();
     } catch (err) {
+      if (err instanceof ApiError && err.code === "already_sent") { sheet.current?.close(); onSent(); setBusy(false); return; }
       setError(err instanceof ApiError && err.code === "invalid_input" ? "Hints are up to 280 characters, with no links." : "That didn't go through. Try again.");
     }
     setBusy(false);
