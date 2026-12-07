@@ -2,6 +2,14 @@ import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { api, ApiError, inr, type Me } from "../api";
 import { GiftTag } from "../components/GiftTag";
 import type { TabProps } from "./Group";
+import { Alert } from "@/components/ui/alert";
+import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Skeleton } from "@/components/ui/skeleton";
+import { Textarea } from "@/components/ui/textarea";
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 
 type Item = { id: string; title: string; link: string | null; price: number | null; notes: string };
 type Card = { about: string; allergies: string; pleaseNo: string; address: string };
@@ -15,7 +23,6 @@ const SEES = { santa: "Your Santa sees this", group: "Everyone in the group sees
 type Who = keyof typeof SEES;
 
 const Lock = () => <p className="lock" role="note">{LOCK_WHY}</p>;
-const toggleIn = (arr: string[], v: string) => (arr.includes(v) ? arr.filter((x) => x !== v) : [...arr, v]);
 
 export function MyCard({ group, reload }: TabProps) {
   const gid = group.id;
@@ -37,17 +44,17 @@ export function MyCard({ group, reload }: TabProps) {
 
   if (failed)
     return (
-      <section className="card errbox d:max-w-[62ch]" role="alert">
+      <Alert variant="error" role="alert" className="d:max-w-[62ch]">
         <h1 className="text-xl max-w-none">We couldn't load your card</h1>
         <p className="muted">Your connection may have dropped. Nothing was lost.</p>
-        <button className="btn btn--primary" type="button" onClick={load}>Try again</button>
-      </section>
+        <Button type="button" onClick={load}>Try again</Button>
+      </Alert>
     );
   if (!data)
     return (
       <div className="grid gap-4" aria-busy="true" aria-label="Loading your card">
-        <div className="skel h-8 w-1/2" />
-        {[0, 1, 2].map((i) => <div key={i} className="skel h-16 rounded-card" />)}
+        <Skeleton className="h-8 w-1/2" />
+        {[0, 1, 2].map((i) => <Skeleton key={i} className="h-16 rounded-card" />)}
       </div>
     );
   return <CardForm {...data} group={group} locked={locked} reloadGift={load} reloadGroup={reload} />;
@@ -95,24 +102,22 @@ function CardForm({ me, mine, projects: allProjects, members, gift, group, locke
     ["wish", "Wishlist", "santa", <Wishlist key="w" gid={gid} wish={wish} setWish={setWish} budget={`${inr(group.budgetMin)} to ${inr(group.budgetMax)}`} />, wish.length > 0],
     ["about", "About me, allergies, please no", "santa", (
       <div key="a" className="grid gap-4">
-        <div className="field"><label htmlFor="about">About me</label><textarea {...field("about")} placeholder="Sizes, favourite things, what makes you smile" /></div>
-        <div className="field"><label htmlFor="allergies">Allergies</label><input {...field("allergies")} placeholder="Anything your Santa must avoid" /></div>
-        <div className="field"><label htmlFor="pleaseNo">Please no</label><input {...field("pleaseNo")} placeholder="Things you would rather not get" aria-describedby="pn-help" />
-          <span id="pn-help" className="help">Shown to your Santa in red before they buy.</span></div>
+        <div className="grid gap-1 min-w-0"><Label htmlFor="about">About me</Label><Textarea {...field("about")} placeholder="Sizes, favourite things, what makes you smile" /></div>
+        <div className="grid gap-1 min-w-0"><Label htmlFor="allergies">Allergies</Label><Input {...field("allergies")} placeholder="Anything your Santa must avoid" /></div>
+        <div className="grid gap-1 min-w-0"><Label htmlFor="pleaseNo">Please no</Label><Input {...field("pleaseNo")} placeholder="Things you would rather not get" aria-describedby="pn-help" />
+          <p id="pn-help" className="text-sm text-muted">Shown to your Santa in red before they buy.</p></div>
       </div>
     ), !!(card.about || card.allergies || card.pleaseNo)],
     ["address", "Address", "addr", (
-      <div key="ad" className="field"><label htmlFor="address">Where should a gift be sent?</label>
-        <textarea {...field("address")} placeholder="Optional, add it only if gifts will be posted" aria-describedby="ad-help" />
-        <span id="ad-help" className="help">Only your Santa sees this. It is deleted 30 days after the reveal.</span></div>
+      <div key="ad" className="grid gap-1 min-w-0"><Label htmlFor="address">Where should a gift be sent?</Label>
+        <Textarea {...field("address")} placeholder="Optional, add it only if gifts will be posted" aria-describedby="ad-help" />
+        <p id="ad-help" className="text-sm text-muted">Only your Santa sees this. It is deleted 30 days after the reveal.</p></div>
     ), !!card.address],
     ["never", "Never pair with", "me", (
       <div key="n" className="grid gap-3">
-        <div className="flex flex-wrap gap-2" role="group" aria-label="Never pair with">
-          {members.filter((m) => m.id !== me.id).map((m) => (
-            <label key={m.id} className="chip"><input type="checkbox" checked={never.includes(m.id)} disabled={locked} onChange={() => dirty(setNever)(toggleIn(never, m.id))} /><span>{m.name}</span></label>
-          ))}
-        </div>
+        <ToggleGroup type="multiple" variant="chip" aria-label="Never pair with" value={never} onValueChange={dirty(setNever)} disabled={locked}>
+          {members.filter((m) => m.id !== me.id).map((m) => <ToggleGroupItem key={m.id} value={m.id}>{m.name}</ToggleGroupItem>)}
+        </ToggleGroup>
         {locked ? <Lock /> : <p className="small">The draw will never match you with anyone you pick, in either direction. They are never told.</p>}
       </div>
     ), never.length > 0],
@@ -158,7 +163,7 @@ function CardForm({ me, mine, projects: allProjects, members, gift, group, locke
       <div className="mainc grid gap-4">
         {status === "error" && (
           <div className="alert" role="alert"><p><strong>Your card did not save.</strong> {saveError}</p>
-            <button type="button" className="btn btn--small" onClick={save}>Try saving again</button></div>
+            <Button type="button" variant="secondary" size="sm" onClick={save}>Try saving again</Button></div>
         )}
         {gift && <Received gid={gid} gift={gift} reload={reloadGift} />}
         <div className="grid gap-3">
@@ -172,7 +177,7 @@ function CardForm({ me, mine, projects: allProjects, members, gift, group, locke
         </div>
         <div className="savebar">
           <span aria-live="polite">{status === "saved" ? "Saved just now" : status === "saving" ? "Saving…" : "Changes save when you press the button"}</span>
-          <button type="button" className="btn btn--primary btn--small" onClick={save} disabled={status === "saving"}>Save my card</button>
+          <Button type="button" size="sm" className="flex-none whitespace-nowrap" onClick={save} disabled={status === "saving"}>Save my card</Button>
         </div>
       </div>
     </div>
@@ -221,17 +226,15 @@ function Projects({ gid, locked, list, setList, picked, setPicked }:
   return (
     <div className="grid gap-3">
       {list.length ? (
-        <div className="flex flex-wrap gap-2" role="group" aria-label="My projects">
-          {list.map((p) => (
-            <label key={p.id} className="chip"><input type="checkbox" checked={picked.includes(p.id)} disabled={locked} onChange={() => setPicked(toggleIn(picked, p.id))} /><span>{p.name}</span></label>
-          ))}
-        </div>
+        <ToggleGroup type="multiple" variant="chip" aria-label="My projects" value={picked} onValueChange={setPicked} disabled={locked}>
+          {list.map((p) => <ToggleGroupItem key={p.id} value={p.id}>{p.name}</ToggleGroupItem>)}
+        </ToggleGroup>
       ) : <p className="muted">No projects yet. Add the one you work on.</p>}
       {locked ? <Lock /> : (
         <form className="grid gap-2" onSubmit={add}>
           <div className="flex gap-3 items-end">
-            <div className="field flex-1"><label htmlFor="np">Not listed? Add a project</label><input id="np" name="name" maxLength={60} placeholder="Project name" /></div>
-            <button className="btn btn--small" type="submit">+ Add project</button>
+            <div className="grid gap-1 min-w-0 flex-1"><Label htmlFor="np">Not listed? Add a project</Label><Input id="np" name="name" maxLength={60} placeholder="Project name" /></div>
+            <Button variant="secondary" size="sm" type="submit">+ Add project</Button>
           </div>
           <p className="small">New projects are added to the list for everyone.</p>
           {error && <p className="err-text" role="alert">{error}</p>}
@@ -275,11 +278,11 @@ function Wishlist({ gid, wish, setWish, budget }: { gid: string; wish: Item[]; s
         </ul>
       ) : <p className="muted">Nothing here yet. Even one idea helps your Santa a lot.</p>}
       <form className="grid gap-3 grid-cols-[1fr_120px]" onSubmit={add} noValidate>
-        <div className="field col-span-2"><label htmlFor="nwt">Gift idea</label><input id="nwt" name="title" maxLength={120} placeholder="Anything you would like, plain words are fine" /></div>
-        <div className="field"><label htmlFor="nwl">Link, if you have one</label><input id="nwl" name="link" type="url" maxLength={1000} placeholder="https://…" /></div>
-        <div className="field"><label htmlFor="nwp">Price in ₹</label><input id="nwp" name="price" type="number" inputMode="numeric" min={0} step={1} placeholder="Rough" /></div>
+        <div className="grid gap-1 min-w-0 col-span-2"><Label htmlFor="nwt">Gift idea</Label><Input id="nwt" name="title" maxLength={120} placeholder="Anything you would like, plain words are fine" /></div>
+        <div className="grid gap-1 min-w-0"><Label htmlFor="nwl">Link, if you have one</Label><Input id="nwl" name="link" type="url" maxLength={1000} placeholder="https://…" /></div>
+        <div className="grid gap-1 min-w-0"><Label htmlFor="nwp">Price in ₹</Label><Input id="nwp" name="price" type="number" inputMode="numeric" min={0} step={1} placeholder="Rough" /></div>
         {error && <p className="err-text col-span-2" role="alert">{error}</p>}
-        <button className="btn btn--small col-span-2" type="submit">Add to my list</button>
+        <Button variant="secondary" size="sm" className="col-span-2" type="submit">Add to my list</Button>
       </form>
       <p className="small">Group budget is {budget}. Ideas are added straight away.</p>
     </div>
@@ -297,10 +300,10 @@ function Received({ gid, gift, reload }: { gid: string; gift: MyGift; reload: ()
   };
   if (gift.receivedAt)
     return (
-      <section className="card grid gap-2 bg-[color-mix(in_oklab,var(--color-mint)_30%,var(--color-card))]" aria-labelledby="got-h">
+      <Card asChild className="grid gap-2 bg-[color-mix(in_oklab,var(--color-mint)_30%,var(--color-card))]"><section aria-labelledby="got-h">
         <h2 id="got-h">You got your gift</h2>
         <p>Your Santa can see that it arrived. Who they are stays a secret until the reveal.</p>
-      </section>
+      </section></Card>
     );
   const confirm = (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
@@ -309,7 +312,7 @@ function Received({ gid, gift, reload }: { gid: string; gift: MyGift; reload: ()
   };
   const backupAsked = gift.overdue && !gift.canRequestBackup;
   return (
-    <section className="card grid gap-4" aria-labelledby="arr-h">
+    <Card asChild className="grid gap-4"><section aria-labelledby="arr-h">
       <div className="grid gap-1">
         <h2 id="arr-h">Did your gift arrive?</h2>
         <p className="muted">{gift.state === "sent" ? "Your Santa says it's on its way." : "You can tap this even if your Santa hasn't marked it as sent."}</p>
@@ -317,23 +320,23 @@ function Received({ gid, gift, reload }: { gid: string; gift: MyGift; reload: ()
       {gift.hintOnSend && <p className="hintnote">A hint from your Santa: {gift.hintOnSend}</p>}
       {asking ? (
         <form className="grid gap-3" onSubmit={confirm}>
-          <div className="field"><label htmlFor="note">A thank-you for your Santa (optional)</label>
-            <textarea id="note" name="note" maxLength={280} aria-describedby="note-help" />
-            <span id="note-help" className="help">Your Santa sees this. Text only, no links.</span></div>
+          <div className="grid gap-1 min-w-0"><Label htmlFor="note">A thank-you for your Santa (optional)</Label>
+            <Textarea id="note" name="note" maxLength={280} aria-describedby="note-help" />
+            <p id="note-help" className="text-sm text-muted">Your Santa sees this. Text only, no links.</p></div>
           <div className="flex flex-wrap gap-3">
-            <button className="btn" type="submit" disabled={busy}>Confirm, I got it</button>
-            <button className="btn btn--small" type="button" onClick={() => setAsking(false)}>Not yet</button>
+            <Button variant="secondary" type="submit" disabled={busy}>Confirm, I got it</Button>
+            <Button variant="secondary" size="sm" type="button" onClick={() => setAsking(false)}>Not yet</Button>
           </div>
         </form>
-      ) : <button className="btn justify-self-start" type="button" onClick={() => setAsking(true)}>I got it</button>}
+      ) : <Button variant="secondary" className="justify-self-start" type="button" onClick={() => setAsking(true)}>I got it</Button>}
       {gift.canRequestBackup && (
         <div className="grid gap-2 border-t border-rule pt-4">
           <p className="muted">The swap is close and nothing has arrived. The organizer can arrange a backup gift without learning who your Santa is.</p>
-          <button className="btn btn--small justify-self-start" type="button" disabled={busy} onClick={() => post("backup-request")}>Request a backup gift</button>
+          <Button variant="secondary" size="sm" className="justify-self-start" type="button" disabled={busy} onClick={() => post("backup-request")}>Request a backup gift</Button>
         </div>
       )}
       {backupAsked && <p className="small">You asked for a backup gift. The organizer can see it.</p>}
       {error && <p className="err-text" role="alert">{error}</p>}
-    </section>
+    </section></Card>
   );
 }
