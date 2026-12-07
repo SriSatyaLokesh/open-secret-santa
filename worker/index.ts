@@ -5,7 +5,7 @@ import { auth, requireTerms, requireUser } from "./auth";
 import { cryptoRng, type AppDeps, type AppEnv } from "./env";
 import { drawRoutes } from "./drawRoutes";
 import { gifts } from "./gifts";
-import { groups } from "./groups";
+import { groups, mustBeMember } from "./groups";
 import { thread } from "./thread";
 import { fail } from "./http";
 
@@ -21,6 +21,8 @@ export function makeApp(deps: Partial<AppDeps> = {}) {
   app.use("/api/*", requireUser);
   app.route("/", account);
   app.use("/api/*", requireTerms);
+  app.use("/api/groups/:id", mustBeMember);
+  app.use("/api/groups/:id/*", mustBeMember);
   app.route("/", groups);
   app.route("/", drawRoutes);
   app.route("/", gifts);

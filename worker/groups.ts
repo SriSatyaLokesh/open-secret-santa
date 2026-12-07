@@ -96,7 +96,7 @@ groups.post("/api/join/:code", async (c) => {
   return g.drawState !== "open" ? fail(c, 409, "group_locked", "The draw has happened; this group is closed") : fail(c, 409, "group_full", "This group is full");
 });
 
-// -- everything below needs membership of :id (non-members get 404) -----------
+// -- everything below needs membership of :id (non-members get 404); index.ts registers mustBeMember --
 
 export const mustBeMember = async (c: Context<G>, next: () => Promise<void>) => {
   const m = await c.env.DB.prepare("SELECT role FROM group_members WHERE group_id = ? AND user_id = ?").bind(c.req.param("id"), c.var.user.id).first<{ role: string }>();
@@ -104,8 +104,6 @@ export const mustBeMember = async (c: Context<G>, next: () => Promise<void>) => 
   c.set("role", m.role);
   await next();
 };
-groups.use("/api/groups/:id", mustBeMember);
-groups.use("/api/groups/:id/*", mustBeMember);
 
 const draw = (c: Context<G>) => c.env.DB.prepare("SELECT draw_state s FROM groups WHERE id = ?").bind(c.req.param("id")).first<{ s: string }>().then((r) => r!.s);
 

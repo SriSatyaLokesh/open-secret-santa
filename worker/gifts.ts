@@ -1,6 +1,6 @@
 import { Hono, type Context } from "hono";
 import { bodyAllowed } from "./game";
-import { mustBeMember, type G } from "./groups";
+import type { G } from "./groups";
 import { fail } from "./http";
 
 export type GiftState = "not_sent" | "sent" | "received" | "confirmed";
@@ -11,7 +11,6 @@ export const isOverdue = (revealAt: string, receivedAt: string | null, now: Date
   !receivedAt && now.getTime() >= Date.parse(revealAt) - 48 * 36e5;
 
 export const gifts = new Hono<G>();
-gifts.use("/api/groups/:id/*", mustBeMember);
 
 type C = Context<G>;
 const notFound = (c: C) => fail(c, 404, "not_found", "Not found");

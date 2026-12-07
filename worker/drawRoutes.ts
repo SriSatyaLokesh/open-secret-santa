@@ -2,10 +2,9 @@ import { Hono } from "hono";
 import { draw } from "./draw";
 import { giftState, isOverdue } from "./gifts";
 import { fail } from "./http";
-import { mustBeMember, type G } from "./groups";
+import type { G } from "./groups";
 
 export const drawRoutes = new Hono<G>();
-drawRoutes.use("/api/groups/:id/*", mustBeMember);
 
 // Re-runs may not touch anything once a Santa has seen their match (or the group is locked/revealed).
 const OPEN = "NOT EXISTS (SELECT 1 FROM group_members WHERE group_id = ?1 AND opened_match_at IS NOT NULL) AND EXISTS (SELECT 1 FROM groups WHERE id = ?1 AND draw_state IN ('open','drawn'))";

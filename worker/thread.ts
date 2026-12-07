@@ -1,11 +1,10 @@
 import { Hono, type Context } from "hono";
 import { projectMates } from "./draw";
 import { bodyAllowed, guessCap } from "./game";
-import { mustBeMember, type G } from "./groups";
+import type { G } from "./groups";
 import { fail } from "./http";
 
 export const thread = new Hono<G>();
-thread.use("/api/groups/:id/*", mustBeMember);
 
 const KINDS: Record<string, string[]> = { santa: ["hint", "answer"], giftee: ["question", "guess"] };
 const bad = (c: Context, m: string) => fail(c, 400, "invalid_input", m);
