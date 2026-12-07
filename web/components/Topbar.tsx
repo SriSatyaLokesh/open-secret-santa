@@ -1,11 +1,13 @@
 import { useRef, useState, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { api } from "../api";
+import { ThemeToggle } from "./ThemeToggle";
 
 export function Topbar({ home = "/groups", children }: { home?: string; children?: ReactNode }) {
   return (
     <header className="topbar">
       <Link className="wordmark" to={home}>Secret Santa</Link>
+      <ThemeToggle />
       {children}
     </header>
   );

@@ -1,0 +1,42 @@
+/* Hum after dark: warm brown-black paper, off-white ink. Follows the system unless
+   <html data-theme="light|dark"> overrides it (ThemeToggle, inline script in index.html).
+   The `dark` variant also drives Tailwind/shadcn `dark:` utilities. Text pairs meet WCAG AA
+   (lowest: ink-2 on coral 4.6:1). Selectors use :is() not :where() so the :root
+   overrides out-rank the `:root { color-scheme: light }` block in styles.css. */
+@custom-variant dark {
+  &:is([data-theme="dark"], [data-theme="dark"] *) { @slot; }
+  @media (prefers-color-scheme: dark) { &:not([data-theme="light"], [data-theme="light"] *) { @slot; } }
+}
+
+:root {
+  @variant dark {
+    color-scheme: dark;
+    /* surfaces: elevated = lighter, sunken (paper-2/3) = darker */
+    --color-paper: oklch(21% 0.012 70); --color-paper-2: oklch(19% 0.012 70); --color-paper-3: oklch(17% 0.012 70);
+    --color-card: oklch(26% 0.014 75); --color-rule: oklch(34% 0.014 75); --color-edge: oklch(13% 0.01 70);
+    --color-ink: oklch(93% 0.012 85); --color-ink-2: oklch(85% 0.012 85); --color-muted: oklch(70% 0.014 85);
+    /* pear stays pear with dark text (--color-accent-ink is not overridden) */
+    --color-accent: oklch(87% 0.175 96); --color-accent-deep: oklch(66% 0.15 92);
+    --color-accent-2: oklch(76% 0.11 250); --color-focus: oklch(76% 0.11 250);
+    /* fills that carry --color-ink text go deep so light ink reads on them */
+    --color-accent-3: oklch(47% 0.14 25); --color-mint: oklch(43% 0.09 155); --color-kraft: oklch(46% 0.07 62);
+    --color-sugar: oklch(33% 0.045 240); --color-hill-1: oklch(27% 0.03 118); --color-hill-2: oklch(31% 0.045 135);
+    /* mint-deep is used as text and as a bar fill on dark tracks */
+    --color-mint-deep: oklch(78% 0.13 155);
+    --color-error: oklch(71% 0.16 25); --color-success: oklch(76% 0.13 150);
+    --shadow-card: 0 1px 2px oklch(0% 0 0 / 0.35), 0 12px 28px -14px oklch(0% 0 0 / 0.7);
+    /* light specks at low alpha; the light-mode dark specks read as dirt here */
+    --grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='g'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 .97 0 0 0 0 .9 0 0 0 .035 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23g)'/%3E%3C/svg%3E");
+    --fibre: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='300' height='300'%3E%3Cfilter id='f'%3E%3CfeTurbulence type='turbulence' baseFrequency='.012 .2' numOctaves='2' seed='4'/%3E%3CfeColorMatrix values='0 0 0 0 .9 0 0 0 0 .8 0 0 0 0 .6 0 0 0 .015 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23f)'/%3E%3C/svg%3E");
+  }
+}
+
+/* styles.css mixes --color-ink into shadows; ink is light here, so use black. */
+.btn--primary { @variant dark { box-shadow: 0 var(--edge) 0 0 var(--color-accent-deep), 2px calc(var(--edge) + 4px) 10px -3px oklch(0% 0 0 / 0.5); } }
+.gift-tag, .door { @variant dark { &::before { box-shadow: inset 0 2px 3px oklch(0% 0 0 / 0.55); } } }
+.env { @variant dark { &::before { background: oklch(0% 0 0 / 0.16); } } }
+dialog.sheet { @variant dark { &::backdrop { background: oklch(0% 0 0 / 0.6); } } }
+/* 60% pear over a dark card is mid-tone: neither ink reads on it */
+.kind--hint { @variant dark { background: color-mix(in oklab, var(--color-accent) 28%, var(--color-card)); } }
+/* switch thumb is --color-ink (light) and would vanish on pear */
+.sw input:checked { @variant dark { &::after { background: var(--color-accent-ink); } } }
