@@ -38,19 +38,22 @@ gifts.post("/api/groups/:id/received", async (c) => {
   const n = await note(c);
   if (n === false) return badNote(c);
   const r = await DB.prepare("UPDATE assignments SET received_at = ?, received_note = ? WHERE group_id = ? AND giftee_id = ? AND received_at IS NULL").bind(c.var.deps.now().toISOString(), n, gid, uid).run();
-  if (!r.meta.changes && !(await DB.prepare("SELECT 1 x FROM assignments WHERE group_id = ? AND giftee_id = ?").bind(gid, uid).first())) return notFound(c);
+  if (r.meta.changes) return c.json({ ok: true });
+  if (!(await DB.prepare("SELECT 1 x FROM assignments WHERE group_id = ? AND giftee_id = ?").bind(gid, uid).first())) return notFound(c);
+  // Already received: a later thank-you is kept only if none was written yet. 200 either way.
+  if (n) await DB.prepare("UPDATE assignments SET received_note = ? WHERE group_id = ? AND giftee_id = ? AND received_note IS NULL").bind(n, gid, uid).run();
   return c.json({ ok: true });
 });
 
 const myRow = (c: C) =>
-  c.env.DB.prepare("SELECT a.sent_at, a.hint_on_send, a.received_at, a.backup_needed, g.reveal_at FROM assignments a JOIN groups g ON g.id = a.group_id WHERE a.group_id = ? AND a.giftee_id = ?")
+  c.env.DB.prepare("SELECT a.sent_at, a.hint_on_send, a.received_at, a.received_note IS NOT NULL thanked, a.backup_needed, g.reveal_at FROM assignments a JOIN groups g ON g.id = a.group_id WHERE a.group_id = ? AND a.giftee_id = ?")
     .bind(c.req.param("id"), c.var.user.id).first<any>();
 
 gifts.get("/api/groups/:id/my-gift", async (c) => {
   const a = await myRow(c);
   if (!a) return notFound(c);
   const overdue = isOverdue(a.reveal_at, a.received_at, c.var.deps.now());
-  return c.json({ state: giftState(a), hintOnSend: a.hint_on_send, receivedAt: a.received_at, overdue, canRequestBackup: overdue && !a.backup_needed });
+  return c.json({ state: giftState(a), hintOnSend: a.hint_on_send, receivedAt: a.received_at, thanked: !!a.thanked, overdue,canRequestBackup: overdue && !a.backup_needed });
 });
 
 gifts.post("/api/groups/:id/backup-request", async (c) => {

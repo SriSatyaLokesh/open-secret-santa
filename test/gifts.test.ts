@@ -39,6 +39,20 @@ describe("gift status", () => {
     expect((await api(d.giftee, "GET", `/api/groups/${d.id}/my-gift`, undefined, deps)).body).toMatchObject({ state: "confirmed", hintOnSend: "wrapped in red" });
   });
 
+  it("thank-you after received: stored once if none yet, never overwritten, links rejected", async () => {
+    const d = await drawn();
+    const note = () => env.DB.prepare("SELECT received_note n FROM assignments WHERE group_id = ? AND giftee_id = ?").bind(d.id, d.giftee.id).first<{ n: string | null }>().then((r) => r!.n);
+    const post = (body?: object) => api(d.giftee, "POST", `/api/groups/${d.id}/received`, body, deps);
+    expect((await post()).status).toBe(200);
+    expect((await api(d.giftee, "GET", `/api/groups/${d.id}/my-gift`, undefined, deps)).body).toMatchObject({ state: "received", thanked: false });
+    expect((await post({ note: "see www.x.com" })).status).toBe(400);
+    expect((await post({ note: "thank you!" })).status).toBe(200);
+    expect(await note()).toBe("thank you!");
+    expect((await post({ note: "second try" })).status).toBe(200);
+    expect(await note()).toBe("thank you!");
+    expect((await api(d.giftee, "GET", `/api/groups/${d.id}/my-gift`, undefined, deps)).body).toMatchObject({ thanked: true });
+  });
+
   it("hint with a URL -> 400 invalid_input; second /sent -> 409 already_sent", async () => {
     const d = await drawn();
     const bad = await api(d.santa, "POST", `/api/groups/${d.id}/sent`, { hint: "see https://x.com" }, deps);

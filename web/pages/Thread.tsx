@@ -33,30 +33,31 @@ export default function Thread({ groupId }: { groupId: string }) {
   asRef.current = as;
   const url = `/api/groups/${groupId}`;
 
-  /** Quiet refreshes keep what's on screen if they fail; the first load shows the error. */
+  const peopleRef = useRef(people);
+
+  /** Quiet refreshes keep what's on screen if they fail; the first load shows the error.
+   *  Me and the member list ride along with the first load, so their failure shows too. */
   const load = (quiet = false) => {
     const want = asRef.current;
-    return api<Data>("GET", `${url}/thread?as=${want}`).then(
-      (d) => { if (asRef.current === want) { setData(d); setFail(null); } },
+    const who = peopleRef.current
+      ? Promise.resolve(peopleRef.current)
+      : Promise.all([api<Me>("GET", "/api/me"), api<Member[]>("GET", `${url}/members`)]).then(([me, members]) => ({ me, members }));
+    return Promise.all([api<Data>("GET", `${url}/thread?as=${want}`), who]).then(
+      ([d, p]) => { peopleRef.current = p; setPeople(p); if (asRef.current === want) { setData(d); setFail(null); } },
       (e: ApiError) => { if (!quiet && asRef.current === want) setFail(e); },
     );
   };
-
-  useEffect(() => {
-    Promise.all([api<Me>("GET", "/api/me"), api<Member[]>("GET", `${url}/members`)]).then(([me, members]) => setPeople({ me, members }), () => {});
-  }, [url]);
 
   useEffect(() => {
     setData(null);
     setFail(null);
     setDraft("");
     load();
-    // Refetch on focus and every 30 s while the page is visible. No websockets.
+    // Refetch on returning to the tab and every 30 s while it is visible. No websockets.
     const tick = () => document.visibilityState === "visible" && load(true);
     const t = setInterval(tick, 30_000);
-    window.addEventListener("focus", tick);
     document.addEventListener("visibilitychange", tick);
-    return () => { clearInterval(t); window.removeEventListener("focus", tick); document.removeEventListener("visibilitychange", tick); };
+    return () => { clearInterval(t); document.removeEventListener("visibilitychange", tick); };
   }, [url, as]);
 
   const sides = (
@@ -103,7 +104,7 @@ export default function Thread({ groupId }: { groupId: string }) {
     return wrap(
       <section className="card grid gap-2">
         <h2 className="text-xl">Hint & Guess isn't running for this pair</h2>
-        <p className="muted">It needs a group of at least 6 people, the organizer can switch it off, and anyone can opt out. Your gift exchange works the same either way.</p>
+        <p className="muted">Your gift exchange works the same.</p>
       </section>,
     );
 
@@ -136,7 +137,7 @@ function Board({ as, url, data, people, draft, setDraft, reload }: {
       <div className="grid gap-4 min-w-0 d:col-start-1 d:row-start-1">
         {data.messages.length ? (
           <ol className="grid gap-4 list-none m-0 p-0" role="log" aria-label="Messages">
-            {data.messages.map((m) => <Bubble key={m.id} m={m} as={as} nameOf={nameOf} canReport={open} />)}
+            {data.messages.map((m) => <Bubble key={m.id} m={m} as={as} nameOf={nameOf} />)}
           </ol>
         ) : open ? (
           <section className="card grid gap-4 justify-items-start">
@@ -170,7 +171,7 @@ const Segs = ({ left, total }: { left: number; total: number }) => (
   <div className="segs" aria-hidden="true">{Array.from({ length: total }, (_, i) => <i key={i} className={i < left ? "on" : ""} />)}</div>
 );
 
-function Bubble({ m, as, nameOf, canReport }: { m: Msg; as: As; nameOf: (id: string) => string; canReport: boolean }) {
+function Bubble({ m, as, nameOf }: { m: Msg; as: As; nameOf: (id: string) => string }) {
   // The Santa only ever receives a correct guess; it shows as a line, never a name.
   if (m.kind === "guess" && m.from === "them") return <li className="system">Your giftee found you.</li>;
   const mine = m.from === "me";
@@ -188,7 +189,7 @@ function Bubble({ m, as, nameOf, canReport }: { m: Msg; as: As; nameOf: (id: str
       {m.guess && !m.hidden && (m.guess.correct
         ? <GiftTag variant="coral" className="mt-6 px-6 pb-4 pt-12"><b className="[overflow-wrap:anywhere]">Yes! {nameOf(m.guess.memberId)} is your Santa</b></GiftTag>
         : <span className="verdict">Not them</span>)}
-      {!mine && !m.hidden && m.kind !== "guess" && canReport && <Report id={m.id} />}
+      {!mine && !m.hidden && m.kind !== "guess" && <Report id={m.id} />}
     </li>
   );
 }

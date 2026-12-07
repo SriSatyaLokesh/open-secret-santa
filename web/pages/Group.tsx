@@ -5,6 +5,7 @@ import { Topbar } from "../components/Topbar";
 import { Admin } from "./Admin";
 import { Giftee } from "./Giftee";
 import { MyCard } from "./MyCard";
+import Thread from "./Thread";
 
 export type Group = {
   id: string; name: string; code: string; budgetMin: number; budgetMax: number; houseRules: string;
@@ -69,12 +70,7 @@ export function Group() {
       {current === "card" ? <MyCard key={id} {...props} />
         : current === "giftee" ? <Giftee key={id} {...props} />
         : current === "admin" ? <Admin key={id} {...props} />
-        : (
-          <section className="card grid gap-3 d:max-w-[62ch]">
-            <h1 className="text-xl max-w-none">Hint &amp; Guess</h1>
-            <p className="muted">Anonymous hints and guessing open here soon.</p>
-          </section>
-        )}
+        : <Thread key={id} groupId={id} />}
     </main>
   );
 }

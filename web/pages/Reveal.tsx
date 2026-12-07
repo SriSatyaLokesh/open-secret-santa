@@ -7,7 +7,7 @@ import { Topbar } from "../components/Topbar";
 type Group = { name: string; revealAt: string; timezone: string };
 type Santa = { id: string; name: string } | null;
 type Detective = { name: string; guesses: number };
-type Gift = { receivedAt: string | null };
+type Gift = { receivedAt: string | null; thanked: boolean };
 /** sealed: not revealed yet. none: no envelope for this person (no match, or not drawn). */
 type Data = { group: Group; santa: Santa | "sealed" | "none"; board: Detective[] | null; gift: Gift | null; optIn: boolean };
 
@@ -43,7 +43,14 @@ export default function Reveal() {
     ]).then(([group, santa, board, gift, me]) => setData({ group, santa, board, gift, optIn: me.leaderboardOptIn }), () => setFailed(true));
   };
   useEffect(load, [url]);
-  useEffect(() => { const t = setInterval(() => tick((n) => n + 1), 60_000); return () => clearInterval(t); }, []);
+  // Each minute: redraw the countdown, and once revealAt has passed, ask again so the envelope can open.
+  useEffect(() => {
+    const t = setInterval(() => {
+      tick((n) => n + 1);
+      if (data?.santa === "sealed" && Date.now() >= Date.parse(data.group.revealAt)) load();
+    }, 60_000);
+    return () => clearInterval(t);
+  }, [data]);
   useEffect(() => { if (opened) nameRef.current?.focus(); }, [opened]);
 
   const top = (
@@ -94,7 +101,7 @@ export default function Reveal() {
     return shell(
       <section className="card grid gap-3">
         <h1>There's no name to reveal this year</h1>
-        <p className="lede">Your Santa is no longer in the group. Your organizer knows, and your gift still matters.</p>
+        <p className="lede">Your Santa is no longer in the group.</p>
       </section>,
     );
 
@@ -125,30 +132,35 @@ export default function Reveal() {
   );
 }
 
+/** One thank-you per gift, carried by POST /received: it marks the gift received if it isn't yet,
+ *  and after that stores the note only if none was written. */
 function ThankYou({ url, santa, gift }: { url: string; santa: string; gift: Gift | null }) {
-  const [state, setState] = useState<"idle" | "busy" | "done">("idle");
+  const [state, setState] = useState<"idle" | "busy" | "thanked">("idle");
+  const [justReceived, setJustReceived] = useState(false);
   const [err, setErr] = useState("");
   if (!gift) return null;
-  if (gift.receivedAt && state !== "done")
-    return <section className="card grid gap-2"><h2>Your gift</h2><p>You've marked your gift as received.</p></section>;
-  if (state === "done") return <section className="card"><p className="text-mint-deep" role="status">Thank-you sent to {santa}.</p></section>;
+  if (state === "thanked" || gift.thanked)
+    return <section className="card"><p className="text-mint-deep" role="status">Thank-you sent to {santa}.</p></section>;
+  const received = !!gift.receivedAt || justReceived;
   const submit = (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     const note = String(new FormData(e.currentTarget).get("note")).trim();
     if (/https?:\/\/|www\./i.test(note)) return setErr("Links are not allowed. Text only.");
+    if (received && !note) return setErr("Write a few words first.");
     setState("busy");
-    api("POST", `${url}/received`, note ? { note } : {}).then(() => setState("done"), (x: ApiError) => { setErr(x.message); setState("idle"); });
+    api("POST", `${url}/received`, note ? { note } : {}).then(() => { if (note) return setState("thanked"); setJustReceived(true); setState("idle"); },(x: ApiError) => { setErr(x.message); setState("idle"); });
   };
   return (
     <section className="card">
       <form className="grid gap-3" onSubmit={submit} noValidate>
-        <h2>Got your gift?</h2>
+        <h2>{received ? `Say thanks to ${santa}` : "Got your gift?"}</h2>
+        {justReceived && <p className="small" role="status">Marked as received.</p>}
         <div className="field">
-          <label htmlFor="ty">A thank-you to {santa} (optional)</label>
+          <label htmlFor="ty">{received ? `Your thank-you to ${santa}` : `A thank-you to ${santa} (optional)`}</label>
           <textarea id="ty" name="note" rows={3} maxLength={280} placeholder="The shuttlecocks were perfect..." aria-describedby="ty-err" onInput={() => setErr("")} />
         </div>
         <p id="ty-err" className="err-text empty:hidden" role="alert">{err}</p>
-        <button className="btn btn--primary justify-self-start" type="submit" disabled={state === "busy"}>Mark received and send</button>
+        <button className="btn btn--primary justify-self-start" type="submit" disabled={state === "busy"}>{received ? "Send thank-you" : "Mark received"}</button>
       </form>
     </section>
   );
