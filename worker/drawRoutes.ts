@@ -22,6 +22,7 @@ drawRoutes.post("/api/groups/:id/draw", async (c) => {
   if (!res.ok) return res.reason === "too_few" ? fail(c, 422, "too_few", "At least 4 people are needed to draw") : fail(c, 422, "draw_impossible", "No valid draw exists with these never-pair choices");
   const locked = () => fail(c, 409, "group_locked", "The draw is locked; matches have been opened");
   const out = await DB.batch([
+    DB.prepare(`DELETE FROM claims WHERE item_id IN (SELECT id FROM wishlist_items WHERE group_id = ?1) AND ${OPEN}`).bind(gid),
     DB.prepare(`DELETE FROM assignments WHERE group_id = ?1 AND ${OPEN}`).bind(gid),
     ...res.pairs.map((p) => DB.prepare(`INSERT INTO assignments (id, group_id, santa_id, giftee_id) SELECT ?2, ?1, ?3, ?4 WHERE ${OPEN}`).bind(gid, crypto.randomUUID(), p.santa, p.giftee)),
     DB.prepare(`UPDATE groups SET draw_state = 'drawn', participants_at_draw = ?2 WHERE id = ?1 AND ${OPEN}`).bind(gid, participants.length),
@@ -33,15 +34,16 @@ drawRoutes.get("/api/groups/:id/giftee", async (c) => {
   const [gid, uid, DB] = [c.req.param("id"), c.var.user.id, c.env.DB];
   const g = (await DB.prepare("SELECT draw_state s, reveal_at r FROM groups WHERE id = ?").bind(gid).first<{ s: string; r: string }>())!;
   if (g.s === "open") return fail(c, 409, "not_ready", "The draw has not happened yet");
-  const a = await DB.prepare(
-    "SELECT a.giftee_id id, u.name, a.sent_at, a.hint_on_send, a.received_at, a.received_note, k.about, k.allergies, k.please_no, k.address FROM assignments a JOIN users u ON u.id = a.giftee_id LEFT JOIN member_cards k ON k.group_id = a.group_id AND k.user_id = a.giftee_id WHERE a.group_id = ? AND a.santa_id = ?",
-  ).bind(gid, uid).first<any>();
-  if (!a) return fail(c, 404, "not_found", "You are not in the draw");
-  const [, , items] = await DB.batch<any>([
-    DB.prepare("UPDATE group_members SET opened_match_at = COALESCE(opened_match_at, ?3) WHERE group_id = ?1 AND user_id = ?2").bind(gid, uid, c.var.deps.now().toISOString()),
-    DB.prepare("UPDATE groups SET draw_state = 'locked' WHERE id = ? AND draw_state = 'drawn'").bind(gid),
-    DB.prepare("SELECT w.id, w.title, w.link, w.price, w.notes, c.item_id IS NOT NULL buyingByMe FROM wishlist_items w LEFT JOIN claims c ON c.item_id = w.id AND c.santa_id = ?3 WHERE w.group_id = ?1 AND w.user_id = ?2 ORDER BY w.created_at, w.id").bind(gid, a.id, uid),
+  // Open and lock first, then read, all in one batch: what is shown is the stored assignment, and a re-run can no longer change it.
+  const mine = "EXISTS (SELECT 1 FROM assignments WHERE group_id = ?1 AND santa_id = ?2)";
+  const [, , asg, items] = await DB.batch<any>([
+    DB.prepare(`UPDATE group_members SET opened_match_at = COALESCE(opened_match_at, ?3) WHERE group_id = ?1 AND user_id = ?2 AND ${mine}`).bind(gid, uid, c.var.deps.now().toISOString()),
+    DB.prepare(`UPDATE groups SET draw_state = 'locked' WHERE id = ?1 AND draw_state = 'drawn' AND EXISTS (SELECT 1 FROM assignments WHERE group_id = ?1 AND santa_id = ?2)`).bind(gid, uid),
+    DB.prepare("SELECT a.giftee_id id, u.name, a.sent_at, a.hint_on_send, a.received_at, a.received_note, k.about, k.allergies, k.please_no, k.address FROM assignments a JOIN users u ON u.id = a.giftee_id LEFT JOIN member_cards k ON k.group_id = a.group_id AND k.user_id = a.giftee_id WHERE a.group_id = ?1 AND a.santa_id = ?2").bind(gid, uid),
+    DB.prepare("SELECT w.id, w.title, w.link, w.price, w.notes, c.item_id IS NOT NULL buyingByMe FROM wishlist_items w LEFT JOIN claims c ON c.item_id = w.id AND c.santa_id = ?2 WHERE w.group_id = ?1 AND w.user_id = (SELECT giftee_id FROM assignments WHERE group_id = ?1 AND santa_id = ?2) ORDER BY w.created_at, w.id").bind(gid, uid),
   ]);
+  const a = asg.results[0];
+  if (!a) return fail(c, 404, "not_found", "You are not in the draw");
   const state = a.received_at ? (a.sent_at ? "confirmed" : "received") : a.sent_at ? "sent" : "not_sent";
   return c.json({
     giftee: {

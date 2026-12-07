@@ -111,9 +111,35 @@ describe("giftee view and claims", () => {
     const bad = keys(r.body).filter((k) => /santa/i.test(k));
     expect(bad).toEqual([]);
     expect(JSON.stringify(r.body)).not.toContain(t.santa.id);
+    expect(JSON.stringify(r.body)).not.toContain("1 Road");
     expect((await api(t.admin, "GET", `/api/groups/${t.id}`)).body.drawState).toBe("locked");
     const m = await env.DB.prepare("SELECT opened_match_at o FROM group_members WHERE group_id = ? AND user_id = ?").bind(t.id, t.santa.id).first<any>();
     expect(m.o).toBeTruthy();
+  });
+
+  it("giftee route opens and locks for the caller; a sat-out caller locks nothing", async () => {
+    const t = await drawn();
+    const r = await api(t.santa, "GET", `/api/groups/${t.id}/giftee`, undefined, deps);
+    expect(r.body.giftee.id).toBe(t.pair.giftee_id);
+    expect((await api(t.admin, "GET", `/api/groups/${t.id}`)).body.drawState).toBe("locked");
+    const s = await team(5);
+    const x = await createUser("Sitter");
+    await api(x, "POST", `/api/join/${(await env.DB.prepare("SELECT code FROM groups WHERE id = ?").bind(s.id).first<any>()).code}`);
+    await api(x, "PUT", `/api/groups/${s.id}/me`, { sitOut: true });
+    await api(s.admin, "POST", `/api/groups/${s.id}/draw`, undefined, deps);
+    expect((await api(x, "GET", `/api/groups/${s.id}/giftee`)).status).toBe(404);
+    expect((await api(s.admin, "GET", `/api/groups/${s.id}`)).body.drawState).toBe("drawn");
+    const o = await env.DB.prepare("SELECT opened_match_at o FROM group_members WHERE group_id = ? AND user_id = ?").bind(s.id, x.id).first<any>();
+    expect(o.o).toBeNull();
+  });
+
+  it("re-run clears stale claims", async () => {
+    const { id, admin, members } = await team(5);
+    await api(admin, "POST", `/api/groups/${id}/draw`, undefined, deps);
+    const item = await api(members[1], "POST", `/api/groups/${id}/wishlist`, { title: "Mug" });
+    await env.DB.prepare("INSERT INTO claims (item_id, santa_id, created_at) VALUES (?, ?, 'x')").bind(item.body.id, members[2].id).run();
+    await api(admin, "POST", `/api/groups/${id}/draw`, undefined, deps);
+    expect((await env.DB.prepare("SELECT count(*) n FROM claims WHERE item_id = ?").bind(item.body.id).first<any>()).n).toBe(0);
   });
 
   it("giftee with no card gets empty card; owner's wishlist has no claim fields", async () => {
