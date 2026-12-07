@@ -1,5 +1,6 @@
 import { Hono } from "hono";
 import { account } from "./account";
+import { runCron } from "./cron";
 import { auth, requireTerms, requireUser } from "./auth";
 import { cryptoRng, type AppDeps, type AppEnv } from "./env";
 import { drawRoutes } from "./drawRoutes";
@@ -29,7 +30,8 @@ export function makeApp(deps: Partial<AppDeps> = {}) {
   return app;
 }
 
-// ponytail: cron handler body arrives with the reveal task
-const scheduled: ExportedHandlerScheduledHandler<AppEnv["Bindings"]> = async () => {};
+const scheduled: ExportedHandlerScheduledHandler<AppEnv["Bindings"]> = (event, env, ctx) => {
+  ctx.waitUntil(runCron(env, new Date(event.scheduledTime)));
+};
 
 export default { fetch: makeApp().fetch, scheduled };
