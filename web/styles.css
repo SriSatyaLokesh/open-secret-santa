@@ -28,6 +28,24 @@
   --shadow-card: 0 1px 2px oklch(20% 0.014 255 / 0.06), 0 12px 28px -14px oklch(20% 0.014 255 / 0.22);
 }
 
+/* shadcn/ui names mapped onto Hum (light only). Name clash: Hum already owns
+   --color-muted (grey text) and --color-accent (pear), and those keep their Hum
+   meaning, so text-muted / bg-accent render as before. shadcn's surface
+   "muted"/"accent" are NOT registered as colours; the components in
+   components/ui use bg-paper-3 instead. Their foregrounds are registered under
+   shadcn's names (text-muted-foreground = Hum muted, accent-foreground = ink). */
+@theme inline {
+  --color-background: var(--background); --color-foreground: var(--foreground);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover); --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary); --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary); --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted-foreground: var(--muted-foreground); --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-border: var(--border); --color-input: var(--input); --color-ring: var(--ring);
+  --radius-md: var(--radius-input); --radius-lg: var(--radius); --radius-xl: var(--radius-card);
+}
+
 :root {
   color-scheme: light;
   --space-3xs: 2px; --space-2xs: 4px; --space-xs: 8px; --space-sm: 12px; --space-md: 16px; --space-lg: 24px; --space-xl: 40px; --space-2xl: 64px; --space-3xl: 96px;
@@ -36,6 +54,17 @@
   --grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='g'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .1 0 0 0 0 .1 0 0 0 0 .15 0 0 0 .07 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23g)'/%3E%3C/svg%3E");
   --fibre: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='300' height='300'%3E%3Cfilter id='f'%3E%3CfeTurbulence type='turbulence' baseFrequency='.012 .2' numOctaves='2' seed='4'/%3E%3CfeColorMatrix values='0 0 0 0 .5 0 0 0 0 .45 0 0 0 0 .3 0 0 0 .05 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23f)'/%3E%3C/svg%3E");
   --app-max: 560px;
+  /* shadcn variables, as Hum tokens */
+  --radius: var(--radius-stock);
+  --background: var(--color-paper); --foreground: var(--color-ink);
+  --card: var(--color-card); --card-foreground: var(--color-ink);
+  --popover: var(--color-card); --popover-foreground: var(--color-ink);
+  --primary: var(--color-accent); --primary-foreground: var(--color-accent-ink);
+  --secondary: var(--color-card); --secondary-foreground: var(--color-ink);
+  --muted: var(--color-paper-3); --muted-foreground: var(--color-muted);
+  --accent: var(--color-paper-3); --accent-foreground: var(--color-ink);
+  --destructive: var(--color-error);
+  --border: var(--color-rule); --input: var(--color-muted); --ring: var(--color-focus);
 }
 @media (min-width: 900px) { :root { --app-max: 1120px; } }
 

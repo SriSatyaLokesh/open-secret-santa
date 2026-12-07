@@ -3,33 +3,34 @@ import { cva, type VariantProps } from "class-variance-authority"
 import { cn } from "@/lib/utils"
 import { Slot } from "radix-ui"
 
+// Hum card stock: a paper face sitting on an offset bottom edge (--edge) that
+// lifts on hover and presses flat on click. Focus ring comes from the global
+// :focus-visible rule in styles.css (3px --color-focus), so no outline-none here.
+const stock =
+  "[--edge:5px] bg-[image:var(--grain),var(--fibre)] text-ink transition-[translate,box-shadow] duration-(--dur-micro) ease-snap hover:[--edge:7px] hover:-translate-y-0.5 active:[--edge:1px] active:translate-y-1 focus-visible:transition-none disabled:translate-none disabled:[--edge:5px] aria-disabled:translate-none aria-disabled:[--edge:5px]"
+
 const buttonVariants = cva(
-  "inline-flex shrink-0 items-center justify-center gap-2 rounded-md text-sm font-medium whitespace-nowrap transition-all outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:pointer-events-none disabled:opacity-50 aria-invalid:border-destructive aria-invalid:ring-destructive/20 dark:aria-invalid:ring-destructive/40 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
+  "inline-flex shrink-0 items-center justify-center gap-2 rounded-stock text-center text-base leading-none font-semibold no-underline cursor-pointer disabled:cursor-not-allowed disabled:opacity-45 aria-disabled:cursor-not-allowed aria-disabled:opacity-45 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
   {
     variants: {
       variant: {
-        default: "bg-primary text-primary-foreground hover:bg-primary/90",
-        destructive:
-          "bg-destructive text-white hover:bg-destructive/90 focus-visible:ring-destructive/20 dark:bg-destructive/60 dark:focus-visible:ring-destructive/40",
-        outline:
-          "border bg-background shadow-xs hover:bg-accent hover:text-accent-foreground dark:border-input dark:bg-input/30 dark:hover:bg-input/50",
-        secondary:
-          "bg-secondary text-secondary-foreground hover:bg-secondary/80",
-        ghost:
-          "hover:bg-accent hover:text-accent-foreground dark:hover:bg-accent/50",
-        link: "text-primary underline-offset-4 hover:underline",
+        // .btn--primary: pear, deep edge, spring
+        default: `${stock} bg-primary text-primary-foreground ease-spring shadow-[0_var(--edge)_0_0_var(--color-accent-deep),2px_calc(var(--edge)+4px)_10px_-3px_color-mix(in_oklab,var(--color-ink)_32%,transparent)]`,
+        // .btn: card stock
+        secondary: `${stock} bg-card shadow-[inset_0_0_0_1px_var(--color-rule),0_var(--edge)_0_0_var(--color-edge)]`,
+        outline: `${stock} bg-card shadow-[inset_0_0_0_1px_var(--color-rule),0_var(--edge)_0_0_var(--color-edge)]`,
+        // .quiet: underlined text action
+        ghost: "",
+        link: "",
       },
       size: {
-        default: "h-9 px-4 py-2 has-[>svg]:px-3",
-        xs: "h-6 gap-1 rounded-md px-2 text-xs has-[>svg]:px-1.5 [&_svg:not([class*='size-'])]:size-3",
-        sm: "h-8 gap-1.5 rounded-md px-3 has-[>svg]:px-2.5",
-        lg: "h-10 rounded-md px-6 has-[>svg]:px-4",
-        icon: "size-9",
-        "icon-xs": "size-6 rounded-md [&_svg:not([class*='size-'])]:size-3",
-        "icon-sm": "size-8",
-        "icon-lg": "size-10",
+        default: "min-h-[54px] px-6",
+        sm: "min-h-11 px-4 text-[0.9375rem]",
       },
     },
+    compoundVariants: [
+      { variant: ["ghost", "link"], class: "min-h-11 min-w-11 px-2 text-base bg-transparent text-accent-2 underline" },
+    ],
     defaultVariants: {
       variant: "default",
       size: "default",
