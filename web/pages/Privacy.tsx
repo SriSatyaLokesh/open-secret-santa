@@ -43,7 +43,7 @@ export function Privacy() {
 
         <section className="grid gap-2">
           <h2>Cookies</h2>
-          <p>One cookie keeps you signed in for 30 days. There are no tracking or advertising cookies.</p>
+          <p>We use a short-lived sign-in cookie (10 minutes) and a 30-day session cookie. There are no tracking or advertising cookies.</p>
         </section>
       </article>
     </main>
