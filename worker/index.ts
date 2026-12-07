@@ -2,6 +2,7 @@ import { Hono } from "hono";
 import { account } from "./account";
 import { auth, requireTerms, requireUser } from "./auth";
 import { cryptoRng, type AppDeps, type AppEnv } from "./env";
+import { groups } from "./groups";
 import { fail } from "./http";
 
 export function makeApp(deps: Partial<AppDeps> = {}) {
@@ -16,6 +17,7 @@ export function makeApp(deps: Partial<AppDeps> = {}) {
   app.use("/api/*", requireUser);
   app.route("/", account);
   app.use("/api/*", requireTerms);
+  app.route("/", groups);
   app.notFound((c) => fail(c, 404, "not_found", "Not found"));
   return app;
 }
