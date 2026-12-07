@@ -1,0 +1,339 @@
+import { useEffect, useState, type FormEvent, type ReactNode } from "react";
+import { api, ApiError, inr, type Me } from "../api";
+import { GiftTag } from "../components/GiftTag";
+import type { TabProps } from "./Group";
+
+type Item = { id: string; title: string; link: string | null; price: number | null; notes: string };
+type Card = { about: string; allergies: string; pleaseNo: string; address: string };
+type MyData = { projects: string[]; card: Card; wishlist: Item[]; neverPair: string[]; sitOut: boolean; gameOptOut: boolean; leaderboardOptIn: boolean };
+type Named = { id: string; name: string };
+type MyGift = { state: "not_sent" | "sent" | "received" | "confirmed"; hintOnSend: string | null; receivedAt: string | null; overdue: boolean; canRequestBackup: boolean };
+type Loaded = { me: Me; mine: MyData; projects: Named[]; members: Named[]; gift: MyGift | null };
+
+const LOCK_WHY = "The draw has run, so this is fixed. Changing it now could break the pairs.";
+const SEES = { santa: "Your Santa sees this", group: "Everyone in the group sees this", me: "Only you see this", addr: "Only your Santa sees this" };
+type Who = keyof typeof SEES;
+
+const Lock = () => <p className="lock" role="note">{LOCK_WHY}</p>;
+const toggleIn = (arr: string[], v: string) => (arr.includes(v) ? arr.filter((x) => x !== v) : [...arr, v]);
+
+export function MyCard({ group, reload }: TabProps) {
+  const gid = group.id;
+  const locked = group.drawState !== "open";
+  const [data, setData] = useState<Loaded | null>(null);
+  const [failed, setFailed] = useState(false);
+  const load = () => {
+    setFailed(false);
+    Promise.all([
+      api<Me>("GET", "/api/me"),
+      api<MyData>("GET", `/api/groups/${gid}/me`),
+      api<Named[]>("GET", `/api/groups/${gid}/projects`),
+      api<Named[]>("GET", `/api/groups/${gid}/members`),
+      // Only people in the draw have a gift to receive; 404 means "sat out".
+      locked ? api<MyGift>("GET", `/api/groups/${gid}/my-gift`).catch((e) => (e instanceof ApiError && e.status === 404 ? null : Promise.reject(e))) : null,
+    ]).then(([me, mine, projects, members, gift]) => setData({ me, mine, projects, members, gift }), () => setFailed(true));
+  };
+  useEffect(load, [gid, locked]);
+
+  if (failed)
+    return (
+      <section className="card errbox d:max-w-[62ch]" role="alert">
+        <h1 className="text-xl max-w-none">We couldn't load your card</h1>
+        <p className="muted">Your connection may have dropped. Nothing was lost.</p>
+        <button className="btn btn--primary" type="button" onClick={load}>Try again</button>
+      </section>
+    );
+  if (!data)
+    return (
+      <div className="grid gap-4" aria-busy="true" aria-label="Loading your card">
+        <div className="skel h-8 w-1/2" />
+        {[0, 1, 2].map((i) => <div key={i} className="skel h-16 rounded-card" />)}
+      </div>
+    );
+  return <CardForm {...data} group={group} locked={locked} reloadGift={load} reloadGroup={reload} />;
+}
+
+function CardForm({ me, mine, projects: allProjects, members, gift, group, locked, reloadGift, reloadGroup }:
+  Loaded & Pick<TabProps, "group"> & { locked: boolean; reloadGift: () => void; reloadGroup: () => void }) {
+  const gid = group.id;
+  const [card, setCard] = useState(mine.card);
+  const [projects, setProjects] = useState(mine.projects);
+  const [projectList, setProjectList] = useState(allProjects);
+  const [never, setNever] = useState(mine.neverPair);
+  const [flags, setFlags] = useState({ sitOut: mine.sitOut, gameOptOut: mine.gameOptOut, leaderboardOptIn: mine.leaderboardOptIn });
+  const [wish, setWish] = useState(mine.wishlist);
+  const [open, setOpen] = useState("projects");
+  const [status, setStatus] = useState<"" | "dirty" | "saving" | "saved" | "error">("");
+  const [saveError, setSaveError] = useState("");
+
+  const dirty = <T,>(set: (v: T) => void) => (v: T) => { set(v); setStatus("dirty"); };
+  const field = (k: keyof Card) => ({
+    id: k, value: card[k], maxLength: 1000,
+    onChange: (e: { currentTarget: { value: string } }) => dirty(setCard)({ ...card, [k]: e.currentTarget.value }),
+  });
+
+  const save = async () => {
+    setStatus("saving");
+    try {
+      await api("PUT", `/api/groups/${gid}/me`, {
+        card, gameOptOut: flags.gameOptOut, leaderboardOptIn: flags.leaderboardOptIn,
+        // Locked after the draw; sending them would be refused.
+        ...(!locked && { projects, neverPair: never, sitOut: flags.sitOut }),
+      });
+      setStatus("saved");
+    } catch (e) {
+      if (e instanceof ApiError && e.code === "group_locked") {
+        setSaveError("The draw has run, so projects, never-pair and sitting out are now locked. Your other changes are still here, so save again to keep them.");
+        reloadGroup();
+      } else setSaveError(e instanceof ApiError && e.code === "invalid_input" ? `Check your card: ${e.message}.` : "We couldn't reach the server. Nothing you typed is lost.");
+      setStatus("error");
+    }
+  };
+
+  const parts: [string, string, Who, ReactNode, boolean][] = [
+    ["projects", "Projects", "group", <Projects key="p" gid={gid} locked={locked} list={projectList} setList={setProjectList} picked={projects} setPicked={dirty(setProjects)} />, projects.length > 0],
+    ["wish", "Wishlist", "santa", <Wishlist key="w" gid={gid} wish={wish} setWish={setWish} budget={`${inr(group.budgetMin)} to ${inr(group.budgetMax)}`} />, wish.length > 0],
+    ["about", "About me, allergies, please no", "santa", (
+      <div key="a" className="grid gap-4">
+        <div className="field"><label htmlFor="about">About me</label><textarea {...field("about")} placeholder="Sizes, favourite things, what makes you smile" /></div>
+        <div className="field"><label htmlFor="allergies">Allergies</label><input {...field("allergies")} placeholder="Anything your Santa must avoid" /></div>
+        <div className="field"><label htmlFor="pleaseNo">Please no</label><input {...field("pleaseNo")} placeholder="Things you would rather not get" aria-describedby="pn-help" />
+          <span id="pn-help" className="help">Shown to your Santa in red before they buy.</span></div>
+      </div>
+    ), !!(card.about || card.allergies || card.pleaseNo)],
+    ["address", "Address", "addr", (
+      <div key="ad" className="field"><label htmlFor="address">Where should a gift be sent?</label>
+        <textarea {...field("address")} placeholder="Optional, add it only if gifts will be posted" aria-describedby="ad-help" />
+        <span id="ad-help" className="help">Only your Santa sees this. It is deleted 30 days after the reveal.</span></div>
+    ), !!card.address],
+    ["never", "Never pair with", "me", (
+      <div key="n" className="grid gap-3">
+        <div className="flex flex-wrap gap-2" role="group" aria-label="Never pair with">
+          {members.filter((m) => m.id !== me.id).map((m) => (
+            <label key={m.id} className="chip"><input type="checkbox" checked={never.includes(m.id)} disabled={locked} onChange={() => dirty(setNever)(toggleIn(never, m.id))} /><span>{m.name}</span></label>
+          ))}
+        </div>
+        {locked ? <Lock /> : <p className="small">The draw will never match you with anyone you pick, in either direction. They are never told.</p>}
+      </div>
+    ), never.length > 0],
+  ];
+  const done = parts.filter((p) => p[4]).length;
+  const flag = (k: keyof typeof flags) => ({ checked: flags[k], onChange: (e: { currentTarget: { checked: boolean } }) => dirty(setFlags)({ ...flags, [k]: e.currentTarget.checked }) });
+  const choices = (
+    <div>
+      <label className="sw"><span className="sw__t">Sit this one out<small>{locked ? LOCK_WHY : "You stay in the group but are left out of the draw."}</small></span>
+        <input type="checkbox" role="switch" {...flag("sitOut")} disabled={locked} /></label>
+      {group.gameOn && (
+        <label className="sw"><span className="sw__t">Skip the guessing game<small>No hints or guesses for you. You still get a gift.</small></span>
+          <input type="checkbox" role="switch" {...flag("gameOptOut")} /></label>
+      )}
+      <label className="sw"><span className="sw__t">Show me on the leaderboard<small>After the reveal, with your name. Leave off to stay off the board.</small></span>
+        <input type="checkbox" role="switch" {...flag("leaderboardOptIn")} /></label>
+    </div>
+  );
+  const all: [string, string, Who, ReactNode, boolean | null][] = [...parts, ["choices", "My choices", "me", choices, null]];
+  const short: Record<Who, string> = { santa: "Your Santa", group: "Group", me: "Only you", addr: "Your Santa" };
+  const goTo = (k: string) => { setOpen(k); document.getElementById(`sec-${k}`)?.scrollIntoView({ block: "start" }); };
+
+  return (
+    <div className="cgrid">
+      <nav className="card rail" aria-label="Card checklist">
+        <h2 className="text-md">{done} of {parts.length} filled in</h2>
+        <ul>
+          {all.map(([k, t, who, , ok]) => (
+            <li key={k}><button type="button" onClick={() => goTo(k)} aria-current={open === k ? "true" : undefined}>
+              <Tick on={!!ok} /><span>{t}<small>{short[who]}</small></span>
+            </button></li>
+          ))}
+        </ul>
+      </nav>
+      <div className="head grid gap-2">
+        <h1>My card</h1>
+        <p className="muted">{done} of {parts.length} parts filled in. All are optional.</p>
+        <div className="meter" role="progressbar" aria-valuemin={0} aria-valuemax={parts.length} aria-valuenow={done} aria-label="Card progress">
+          <i style={{ width: `${(done / parts.length) * 100}%` }} />
+        </div>
+      </div>
+      <div className="tagcol"><Preview card={card} wish={wish} /></div>
+      <div className="mainc grid gap-4">
+        {status === "error" && (
+          <div className="alert" role="alert"><p><strong>Your card did not save.</strong> {saveError}</p>
+            <button type="button" className="btn btn--small" onClick={save}>Try saving again</button></div>
+        )}
+        {gift && <Received gid={gid} gift={gift} reload={reloadGift} />}
+        <div className="grid gap-3">
+          {all.map(([k, t, who, body, ok]) => (
+            <details key={k} id={`sec-${k}`} className="acc" open={open === k}
+              onToggle={(e) => { const o = e.currentTarget.open; setOpen((cur) => (o ? k : cur === k ? "" : cur)); }}>
+              <summary>{ok !== null && <Tick on={ok} />}<h2>{t}</h2><small>{short[who]}</small></summary>
+              <div className="acc__body"><p className={`priv ${who === "me" ? "priv--me" : ""}`}>{SEES[who]}</p>{body}</div>
+            </details>
+          ))}
+        </div>
+        <div className="savebar">
+          <span aria-live="polite">{status === "saved" ? "Saved just now" : status === "saving" ? "Saving…" : "Changes save when you press the button"}</span>
+          <button type="button" className="btn btn--primary btn--small" onClick={save} disabled={status === "saving"}>Save my card</button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+const Tick = ({ on }: { on: boolean }) => (
+  <span className={`tick ${on ? "tick--on" : ""}`} aria-hidden="true">{on && "✓"}</span>
+);
+
+/** The still tag my Santa reads. Never the address. */
+function Preview({ card, wish }: { card: Card; wish: Item[] }) {
+  const none = (t: string) => <span className="muted">{t}</span>;
+  return (
+    <GiftTag variant="still" className="santa" aria-label="Preview of what your Santa sees">
+      <h2>What my Santa sees</h2>
+      <dl>
+        <div><dt>Wishlist</dt><dd>{wish.length ? <ul>{wish.map((w) => <li key={w.id}>{w.title}{w.price ? `, ${inr(w.price)}` : ""}</li>)}</ul> : none("Nothing yet")}</dd></div>
+        <div><dt>About me</dt><dd>{card.about || none("Nothing yet")}</dd></div>
+        <div><dt>Allergies</dt><dd>{card.allergies || none("None given")}</dd></div>
+        <div><dt>Please no</dt><dd className="text-error">{card.pleaseNo || none("Nothing")}</dd></div>
+      </dl>
+      <p className="small">Updates as you type. Your name is never on it.</p>
+    </GiftTag>
+  );
+}
+
+function Projects({ gid, locked, list, setList, picked, setPicked }:
+  { gid: string; locked: boolean; list: Named[]; setList: (l: Named[]) => void; picked: string[]; setPicked: (p: string[]) => void }) {
+  const [error, setError] = useState("");
+  const add = async (e: FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    const f = e.currentTarget;
+    const name = String(new FormData(f).get("name")).trim();
+    if (!name) return;
+    try {
+      const p = await api<Named>("POST", `/api/groups/${gid}/projects`, { name });
+      if (!list.some((x) => x.id === p.id)) setList([...list, p]);
+      if (!picked.includes(p.id)) setPicked([...picked, p.id]);
+      f.reset();
+      setError("");
+    } catch {
+      setError("We couldn't add that project. Try again.");
+    }
+  };
+  return (
+    <div className="grid gap-3">
+      {list.length ? (
+        <div className="flex flex-wrap gap-2" role="group" aria-label="My projects">
+          {list.map((p) => (
+            <label key={p.id} className="chip"><input type="checkbox" checked={picked.includes(p.id)} disabled={locked} onChange={() => setPicked(toggleIn(picked, p.id))} /><span>{p.name}</span></label>
+          ))}
+        </div>
+      ) : <p className="muted">No projects yet. Add the one you work on.</p>}
+      {locked ? <Lock /> : (
+        <form className="grid gap-2" onSubmit={add}>
+          <div className="flex gap-3 items-end">
+            <div className="field flex-1"><label htmlFor="np">Not listed? Add a project</label><input id="np" name="name" maxLength={60} placeholder="Project name" /></div>
+            <button className="btn btn--small" type="submit">+ Add project</button>
+          </div>
+          <p className="small">New projects are added to the list for everyone.</p>
+          {error && <p className="err-text" role="alert">{error}</p>}
+        </form>
+      )}
+    </div>
+  );
+}
+
+function Wishlist({ gid, wish, setWish, budget }: { gid: string; wish: Item[]; setWish: (w: Item[]) => void; budget: string }) {
+  const [error, setError] = useState("");
+  const add = async (e: FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    const f = e.currentTarget;
+    const d = new FormData(f);
+    const title = String(d.get("title")).trim(), link = String(d.get("link")).trim(), price = String(d.get("price")).trim();
+    if (!title) return setError("Give the gift idea a name.");
+    if (link && !link.startsWith("https://")) return setError("Links need to start with https://");
+    try {
+      const item = await api<Item>("POST", `/api/groups/${gid}/wishlist`, { title, ...(link && { link }), ...(price && { price: Number(price) }) });
+      setWish([...wish, item]);
+      f.reset();
+      setError("");
+    } catch (err) {
+      setError(err instanceof ApiError && err.code === "invalid_input" ? `Check the idea: ${err.message}.` : "We couldn't add that. Try again.");
+    }
+  };
+  const remove = (id: string) =>
+    api("DELETE", `/api/groups/${gid}/wishlist/${id}`).then(() => setWish(wish.filter((w) => w.id !== id)), () => setError("We couldn't remove that. Try again."));
+  return (
+    <div className="grid gap-3">
+      {wish.length ? (
+        <ul className="wish">
+          {wish.map((w) => (
+            <li key={w.id}>
+              <div className="wish__t">{w.title}{w.link && <small><a href={w.link} target="_blank" rel="noopener noreferrer">Link</a></small>}</div>
+              <span className="tabular-nums whitespace-nowrap">{w.price != null ? inr(w.price) : ""}</span>
+              <button type="button" className="x" onClick={() => remove(w.id)} aria-label={`Remove ${w.title}`}>✕</button>
+            </li>
+          ))}
+        </ul>
+      ) : <p className="muted">Nothing here yet. Even one idea helps your Santa a lot.</p>}
+      <form className="grid gap-3 grid-cols-[1fr_120px]" onSubmit={add} noValidate>
+        <div className="field col-span-2"><label htmlFor="nwt">Gift idea</label><input id="nwt" name="title" maxLength={120} placeholder="Anything you would like, plain words are fine" /></div>
+        <div className="field"><label htmlFor="nwl">Link, if you have one</label><input id="nwl" name="link" type="url" maxLength={1000} placeholder="https://…" /></div>
+        <div className="field"><label htmlFor="nwp">Price in ₹</label><input id="nwp" name="price" type="number" inputMode="numeric" min={0} step={1} placeholder="Rough" /></div>
+        {error && <p className="err-text col-span-2" role="alert">{error}</p>}
+        <button className="btn btn--small col-span-2" type="submit">Add to my list</button>
+      </form>
+      <p className="small">Group budget is {budget}. Ideas are added straight away.</p>
+    </div>
+  );
+}
+
+function Received({ gid, gift, reload }: { gid: string; gift: MyGift; reload: () => void }) {
+  const [asking, setAsking] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const post = async (path: string, body?: unknown) => {
+    setBusy(true);
+    try { await api("POST", `/api/groups/${gid}/${path}`, body); reload(); }
+    catch (e) { setError(e instanceof ApiError && e.code === "invalid_input" ? "Notes are up to 280 characters, with no links." : "That didn't go through. Try again."); setBusy(false); }
+  };
+  if (gift.receivedAt)
+    return (
+      <section className="card grid gap-2 bg-[color-mix(in_oklab,var(--color-mint)_30%,var(--color-card))]" aria-labelledby="got-h">
+        <h2 id="got-h">You got your gift</h2>
+        <p>Your Santa can see that it arrived. Who they are stays a secret until the reveal.</p>
+      </section>
+    );
+  const confirm = (e: FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    const note = String(new FormData(e.currentTarget).get("note")).trim();
+    post("received", note ? { note } : {});
+  };
+  const backupAsked = gift.overdue && !gift.canRequestBackup;
+  return (
+    <section className="card grid gap-4" aria-labelledby="arr-h">
+      <div className="grid gap-1">
+        <h2 id="arr-h">Did your gift arrive?</h2>
+        <p className="muted">{gift.state === "sent" ? "Your Santa says it's on its way." : "You can tap this even if your Santa hasn't marked it as sent."}</p>
+      </div>
+      {gift.hintOnSend && <p className="hintnote">A hint from your Santa: {gift.hintOnSend}</p>}
+      {asking ? (
+        <form className="grid gap-3" onSubmit={confirm}>
+          <div className="field"><label htmlFor="note">A thank-you for your Santa (optional)</label>
+            <textarea id="note" name="note" maxLength={280} aria-describedby="note-help" />
+            <span id="note-help" className="help">Your Santa sees this. Text only, no links.</span></div>
+          <div className="flex flex-wrap gap-3">
+            <button className="btn" type="submit" disabled={busy}>Confirm, I got it</button>
+            <button className="btn btn--small" type="button" onClick={() => setAsking(false)}>Not yet</button>
+          </div>
+        </form>
+      ) : <button className="btn justify-self-start" type="button" onClick={() => setAsking(true)}>I got it</button>}
+      {gift.canRequestBackup && (
+        <div className="grid gap-2 border-t border-rule pt-4">
+          <p className="muted">The swap is close and nothing has arrived. The organizer can arrange a backup gift without learning who your Santa is.</p>
+          <button className="btn btn--small justify-self-start" type="button" disabled={busy} onClick={() => post("backup-request")}>Request a backup gift</button>
+        </div>
+      )}
+      {backupAsked && <p className="small">You asked for a backup gift. The organizer can see it.</p>}
+      {error && <p className="err-text" role="alert">{error}</p>}
+    </section>
+  );
+}
