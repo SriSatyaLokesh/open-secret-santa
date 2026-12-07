@@ -5,7 +5,7 @@ import { Countdown } from "../components/Countdown";
 import { GiftTag } from "../components/GiftTag";
 import { Topbar } from "../components/Topbar";
 
-type Preview = { name: string; budgetMin: number; budgetMax: number; exchangeDate: string; memberCount: number };
+type Preview = { name: string; budgetMin: number; budgetMax: number; exchangeDate: string; memberCount: number; drawState: string };
 type Project = { id: string; name: string };
 // Steps live in history state, so the browser's Back button walks back through them.
 type Step = { step: 0 | 1 | 2 | 3; id?: string; name?: string; sitOut?: boolean };
@@ -131,7 +131,17 @@ function InviteStep({ code, onJoined }: { code: string; onJoined: (id: string, n
         <div><dt>Exchange date</dt><dd>{fmtDate(g.exchangeDate)}</dd><dd className="small font-medium">(<Countdown date={g.exchangeDate} />)</dd></div>
         <div className="col-span-2"><dt>Already in</dt><dd>{g.memberCount === 1 ? "1 person" : `${g.memberCount} people`}</dd></div>
       </dl>
-      <button className="btn btn--primary" type="button" onClick={join} disabled={busy}>{busy ? "Joining…" : `Join ${g.name}`}</button>
+      {g.drawState === "open" ? (
+        <button className="btn btn--primary" type="button" onClick={join} disabled={busy}>{busy ? "Joining…" : `Join ${g.name}`}</button>
+      ) : (
+        <>
+          <div className="err-note" role="alert">
+            <strong>{ERRORS.group_locked()[0]}</strong>
+            <span className="muted">{ERRORS.group_locked()[1]}</span>
+          </div>
+          <Link className="btn btn--primary" to="/groups">Back to my groups</Link>
+        </>
+      )}
     </GiftTag>
   );
 }
@@ -155,7 +165,7 @@ function ProjectsStep({ id, heading, onDone }: StepProps & { onDone: () => void 
 
   const add = async () => {
     const name = draft.trim();
-    if (!name) return;
+    if (!name || projects === null) return;
     try {
       const p = await api<Project>("POST", `/api/groups/${id}/projects`, { name });
       setProjects((ps) => (ps!.some((x) => x.id === p.id) ? ps! : [...ps!, p]));
@@ -207,7 +217,7 @@ function ProjectsStep({ id, heading, onDone }: StepProps & { onDone: () => void 
             <input id="np" value={draft} maxLength={60} autoComplete="off" placeholder="Project name"
               onChange={(e) => setDraft(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); add(); } }} />
           </div>
-          <button className="btn btn--small" type="button" onClick={add}>Add</button>
+          <button className="btn btn--small" type="button" onClick={add} disabled={projects === null}>Add</button>
         </div>
         <p className="small">New projects join the list for everyone in the group.</p>
         {error && (

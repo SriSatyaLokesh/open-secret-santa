@@ -1,4 +1,4 @@
-import { Hono } from "hono";
+import { Hono, type Context } from "hono";
 import { deleteCookie, getCookie, setCookie } from "hono/cookie";
 import { createMiddleware } from "hono/factory";
 import type { AppEnv } from "./env";
@@ -13,6 +13,9 @@ const fromB64url = (s: string) => Uint8Array.from(atob(s.replace(/-/g, "+").repl
 const safeNext = (n?: string) => (n && /^\/(?![\/\\])[^\x00-\x20\x7f\\]*$/.test(n) ? n : "/groups");
 
 const SESSION_MS = 30 * 864e5;
+/** Failed sign-in: back to the landing page's error state, keeping a next only if it was valid. */
+const signinFailed = (c: Context, next?: string) =>
+  c.redirect(`/?error=signin${next && safeNext(next) === next ? `&next=${encodeURIComponent(next)}` : ""}`);
 const cookieBase = { httpOnly: true, secure: true, sameSite: "Lax" } as const;
 
 export const requireUser = createMiddleware<AppEnv>(async (c, next) => {
@@ -53,7 +56,7 @@ auth.get("/auth/google/start", async (c) => {
 auth.get("/auth/google/callback", async (c) => {
   const [, state, verifier, next] = /^([^.]*)\.([^.]*)\.(.*)$/s.exec(getCookie(c, "ss_oauth") ?? "") ?? [];
   deleteCookie(c, "ss_oauth", { path: "/auth" });
-  if (!state || !verifier || state !== c.req.query("state")) return fail(c, 400, "invalid_state", "Sign-in expired, try again");
+  if (!state || !verifier || state !== c.req.query("state")) return signinFailed(c, next);
 
   const res = await c.var.deps.googleFetch("https://oauth2.googleapis.com/token", {
     method: "POST",
@@ -72,11 +75,11 @@ auth.get("/auth/google/callback", async (c) => {
     // Not signature-checked: it comes straight from Google's token endpoint over TLS.
     claims = JSON.parse(new TextDecoder().decode(fromB64url(((await res.json()) as any).id_token.split(".")[1])));
   } catch {
-    return fail(c, 401, "invalid_token", "Google sign-in failed");
+    return signinFailed(c, next);
   }
   if (claims.aud !== c.env.GOOGLE_CLIENT_ID || !["https://accounts.google.com", "accounts.google.com"].includes(claims.iss)
     || claims.email_verified !== true || !claims.sub || !claims.email)
-    return fail(c, 401, "invalid_token", "Google sign-in failed");
+    return signinFailed(c, next);
 
   const now = c.var.deps.now();
   const user = await c.env.DB.prepare(

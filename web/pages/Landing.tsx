@@ -10,14 +10,15 @@ const TERMS = [
   "My address is deleted 30 days after the reveal, and everything else about the group 60 days after.",
   "No ads, no affiliate links. Ever.",
 ];
-// Same-origin path only, like the server's check.
-const safe = (n: string | null) => (n && /^\/(?![/\\])/.test(n) ? n : "/groups");
+// Same-origin path only, like the server's check; never back to this page, or the skeleton would never resolve.
+const safe = (n: string | null) => (n && /^\/(?![/\\?]|$)/.test(n) ? n : "/groups");
 
 type View = "loading" | "signin" | "terms" | "error";
 
 export function Landing() {
   const [params] = useSearchParams();
   const next = safe(params.get("next"));
+  const signinFailed = params.get("error") === "signin";
   const navigate = useNavigate();
   const [view, setView] = useState<View>("loading");
   const [busy, setBusy] = useState(false);
@@ -46,8 +47,8 @@ export function Landing() {
     }
   };
 
-  // Come back to this page after Google, so the terms show without a detour.
-  const signInHref = `/auth/google/start?next=${encodeURIComponent(`/?next=${encodeURIComponent(next)}`)}`;
+  // A first sign-in lands on `next`, whose API call sends it back here for the terms.
+  const signInHref = `/auth/google/start?next=${encodeURIComponent(next)}`;
   const invited = next.startsWith("/join/");
 
   return (
@@ -87,13 +88,19 @@ export function Landing() {
                 <p className="lede">{TAGLINE}</p>
                 {invited && <p className="pill pill--mint">You have an invite. Sign in to see it.</p>}
                 {view === "error" && (
-                  <div className="errbox bg-card rounded-stock p-4" role="alert">
+                  <div className="err-note" role="alert">
                     <strong>We couldn't check whether you're signed in.</strong>
                     <span className="muted">Your connection may have dropped. Nothing was lost.</span>
                     <button className="btn btn--small" type="button" onClick={load}>Try again</button>
                   </div>
                 )}
-                <a className="btn btn--primary w-full" href={signInHref}>Sign in with Google</a>
+                {view === "signin" && signinFailed && (
+                  <div className="err-note" role="alert">
+                    <strong>Google sign-in didn't finish.</strong>
+                    <span className="muted">Nothing was saved. Try once more.</span>
+                  </div>
+                )}
+                <a className="btn btn--primary w-full" href={signInHref}>{signinFailed ? "Try Google again" : "Sign in with Google"}</a>
               </div>
             )}
           </GiftTag>

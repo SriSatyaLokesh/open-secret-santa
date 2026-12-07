@@ -45,7 +45,7 @@ describe("groups", () => {
     const { id, code } = await make();
     const u = await createUser("J");
     const p = await api(u, "GET", `/api/join/${code}`);
-    expect(p.body).toEqual({ name: "Team", budgetMin: 500, budgetMax: 1000, exchangeDate: "2026-12-24", memberCount: 1 });
+    expect(p.body).toEqual({ name: "Team", budgetMin: 500, budgetMax: 1000, exchangeDate: "2026-12-24", memberCount: 1, drawState: "open" });
     expect((await api(u, "POST", `/api/join/${code}`)).body).toEqual({ id });
     expect((await api(u, "POST", `/api/join/${code}`)).body).toEqual({ id });
     expect((await api(u, "GET", `/api/groups/${id}`)).body).toMatchObject({ role: "member", memberCount: 2 });
@@ -60,6 +60,7 @@ describe("groups", () => {
 
     await env.DB.prepare("UPDATE groups SET draw_state = 'drawn' WHERE id = ?").bind(g.id).run();
     const late = await join(g.code);
+    expect((await api(late.u, "GET", `/api/join/${g.code}`)).body.drawState).toBe("drawn");
     expect(late.r.status).toBe(409);
     expect(late.r.body.error.code).toBe("group_locked");
     const row = await env.DB.prepare("SELECT 1 x FROM group_members WHERE user_id = ?").bind(late.u.id).first();
