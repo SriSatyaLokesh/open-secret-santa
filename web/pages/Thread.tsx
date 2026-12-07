@@ -1,6 +1,13 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { api, ApiError, type Me } from "../api";
 import { GiftTag, tagClass } from "../components/GiftTag";
+import { Alert } from "@/components/ui/alert";
+import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
+import { Label } from "@/components/ui/label";
+import { Skeleton } from "@/components/ui/skeleton";
+import { Textarea } from "@/components/ui/textarea";
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 
 type As = "santa" | "giftee";
 type Kind = "hint" | "question" | "answer" | "guess";
@@ -61,10 +68,10 @@ export default function Thread({ groupId }: { groupId: string }) {
   }, [url, as]);
 
   const sides = (
-    <div className="sides d:max-w-[420px]" role="group" aria-label="Which thread">
-      <button type="button" aria-pressed={as === "giftee"} onClick={() => setAs("giftee")}>My Santa</button>
-      <button type="button" aria-pressed={as === "santa"} onClick={() => setAs("santa")}>My giftee</button>
-    </div>
+    <ToggleGroup type="single" variant="sides" className="d:max-w-[420px]" aria-label="Which thread" value={as} onValueChange={(v) => v && setAs(v as As)}>
+      <ToggleGroupItem value="giftee">My Santa</ToggleGroupItem>
+      <ToggleGroupItem value="santa">My giftee</ToggleGroupItem>
+    </ToggleGroup>
   );
   const head = (
     <div className="grid gap-1">
@@ -81,31 +88,35 @@ export default function Thread({ groupId }: { groupId: string }) {
       fail.code === "not_ready" ? ["Names haven't been drawn yet", "Hint & Guess opens once the organizer draws names.", false]
       : fail.status === 404 ? ["There's no thread here for you", "You don't have a match on this side of the draw.", false]
       : ["We couldn't load this thread", "Nothing you sent is lost. Check your connection and try again.", true];
-    return wrap(
-      <section className={`card grid gap-4 justify-items-start ${retry ? "errbox" : ""}`} role={retry ? "alert" : undefined}>
+    const kids = (
+      <>
         <h2 className="text-xl">{title}</h2>
         <p className="muted">{text}</p>
-        {retry && <button className="btn btn--primary" type="button" onClick={() => { setFail(null); load(); }}>Try again</button>}
-      </section>,
+        {retry && <Button type="button" onClick={() => { setFail(null); load(); }}>Try again</Button>}
+      </>
+    );
+    return wrap(
+      retry ? <Alert variant="error" role="alert">{kids}</Alert>
+        : <Card asChild className="grid gap-4 justify-items-start"><section>{kids}</section></Card>,
     );
   }
 
   if (!data || !people)
     return wrap(
       <div className="grid gap-4" aria-busy="true" aria-label="Loading thread">
-        <div className="skel h-20" />
-        <div className="skel h-16 w-[70%] rounded-card" />
-        <div className="skel h-16 w-[55%] rounded-card justify-self-end" />
-        <div className="skel h-32 rounded-card" />
+        <Skeleton className="h-20" />
+        <Skeleton className="h-16 w-[70%] rounded-card" />
+        <Skeleton className="h-16 w-[55%] rounded-card justify-self-end" />
+        <Skeleton className="h-32 rounded-card" />
       </div>,
     );
 
   if (!data.gameOn)
     return wrap(
-      <section className="card grid gap-2">
+      <Card asChild className="grid gap-2"><section>
         <h2 className="text-xl">Hint & Guess isn't running for this pair</h2>
         <p className="muted">Your gift exchange works the same.</p>
-      </section>,
+      </section></Card>,
     );
 
   return wrap(<Board as={as} url={url} data={data} people={people} draft={draft} setDraft={setDraft} reload={() => load()} />);
@@ -131,7 +142,7 @@ function Board({ as, url, data, people, draft, setDraft, reload }: {
           <Segs left={data.left.mine} total={10} />
           {data.left.guesses !== null && !found && guessCap > 0 && <Segs left={data.left.guesses} total={guessCap} />}
         </section>
-        {data.closed && <p className="notice" role="status">This thread is closed.</p>}
+        {data.closed && <Alert variant="notice" role="status">This thread is closed.</Alert>}
       </aside>
 
       <div className="grid gap-4 min-w-0 d:col-start-1 d:row-start-1">
@@ -140,7 +151,7 @@ function Board({ as, url, data, people, draft, setDraft, reload }: {
             {data.messages.map((m) => <Bubble key={m.id} m={m} as={as} nameOf={nameOf} />)}
           </ol>
         ) : open ? (
-          <section className="card grid gap-4 justify-items-start">
+          <Card asChild className="grid gap-4 justify-items-start"><section>
             <h2 className="text-xl">{as === "giftee" ? "Ask your Santa the first question" : "Send your first hint"}</h2>
             <p className="muted">{as === "giftee" ? "Nobody has written yet. A good first question is small and friendly." : "Nothing sent yet. A first hint can be tiny, you have 10 messages."}</p>
             {data.left.mine > 0 && (
@@ -150,7 +161,7 @@ function Board({ as, url, data, people, draft, setDraft, reload }: {
                 ))}
               </div>
             )}
-          </section>
+          </section></Card>
         ) : null}
 
         {open && (data.left.mine > 0 ? (
@@ -160,7 +171,7 @@ function Board({ as, url, data, people, draft, setDraft, reload }: {
               : found ? `You found your Santa: ${nameOf(found.guess!.memberId)}.`
               : data.left.guesses === 0 ? "No guesses left. Nothing is revealed, and questions still work." : null} />
         ) : (
-          <p className="notice">You have used all 10 messages, so this thread is read only for you. {as === "giftee" ? "Your Santa can still reply." : "Your giftee can still write to you."}</p>
+          <Alert variant="notice">You have used all 10 messages, so this thread is read only for you. {as === "giftee" ? "Your Santa can still reply." : "Your giftee can still write to you."}</Alert>
         ))}
       </div>
     </div>
@@ -201,13 +212,13 @@ function Report({ id }: { id: string }) {
     api("POST", `/api/messages/${id}/report`).then(() => setS("done"), () => setS("failed"));
   };
   if (s === "done") return <p className="small" role="status">Reported. The organizer sees the text, never who wrote it.</p>;
-  if (s === "idle") return <button className="quiet text-sm" type="button" onClick={() => setS("asking")}>Report</button>;
+  if (s === "idle") return <Button variant="ghost" className="text-sm" type="button" onClick={() => setS("asking")}>Report</Button>;
   return (
     <div className="grid gap-2 p-3 rounded-stock bg-paper-2 text-sm">
       <span>{s === "failed" ? "We couldn't send that report. Try again?" : "Report this message? The organizer will see the text, not who wrote it."}</span>
       <div className="flex gap-2 flex-wrap">
-        <button className="btn btn--small" type="button" disabled={s === "busy"} onClick={send}>Send report</button>
-        <button className="btn btn--small" type="button" onClick={() => setS("idle")}>Cancel</button>
+        <Button variant="secondary" size="sm" type="button" disabled={s === "busy"} onClick={send}>Send report</Button>
+        <Button variant="secondary" size="sm" type="button" onClick={() => setS("idle")}>Cancel</Button>
       </div>
     </div>
   );
@@ -244,39 +255,34 @@ function Composer({ as, url, draft, setDraft, reload, others, guessBlock }: {
   };
 
   return (
-    <section className="card grid gap-3" aria-label="Write a message">
-      <div className="flex gap-2 flex-wrap" role="group" aria-label="Message type">
-        {KINDS[as].map((x) => (
-          <button key={x} className="opt" type="button" aria-pressed={k === x} onClick={() => { setKind(x); setErr(""); }}>{KIND[x]}</button>
-        ))}
-      </div>
+    <Card asChild className="grid gap-3"><section aria-label="Write a message">
+      <ToggleGroup type="single" variant="opt" aria-label="Message type" value={k} onValueChange={(v) => { if (v) { setKind(v as Kind); setErr(""); } }}>
+        {KINDS[as].map((x) => <ToggleGroupItem key={x} value={x}>{KIND[x]}</ToggleGroupItem>)}
+      </ToggleGroup>
 
       {k === "guess" ? (
         <>
-          {guessBlock ? <p className="notice">{guessBlock}</p> : <p className="small">Pick from everyone in the group. You get an answer right away, and only you see it.</p>}
-          <div className="flex flex-wrap gap-2" role="group" aria-label="Pick who you think your Santa is">
-            {others.map((m) => (
-              <button key={m.id} className="opt" type="button" aria-pressed={pick === m.id} disabled={!!guessBlock || busy}
-                onClick={() => setPick(pick === m.id ? null : m.id)}>{m.name}</button>
-            ))}
-          </div>
-          <button className="btn btn--primary justify-self-start" type="button" disabled={!pick || !!guessBlock || busy}
-            onClick={() => post({ guessMemberId: pick })}>{pickName ? `Guess ${pickName}` : "Pick a name to guess"}</button>
+          {guessBlock ? <Alert variant="notice">{guessBlock}</Alert> : <p className="small">Pick from everyone in the group. You get an answer right away, and only you see it.</p>}
+          <ToggleGroup type="single" variant="opt" aria-label="Pick who you think your Santa is" value={pick ?? ""} onValueChange={(v) => setPick(v || null)} disabled={!!guessBlock || busy}>
+            {others.map((m) => <ToggleGroupItem key={m.id} value={m.id}>{m.name}</ToggleGroupItem>)}
+          </ToggleGroup>
+          <Button className="justify-self-start" type="button" disabled={!pick || !!guessBlock || busy}
+            onClick={() => post({ guessMemberId: pick })}>{pickName ? `Guess ${pickName}` : "Pick a name to guess"}</Button>
         </>
       ) : (
         <form className="grid gap-3" onSubmit={(e) => { e.preventDefault(); if (draft.trim() && !linkBad) post({ body: draft.trim() }); }}>
-          <div className="field">
-            <label htmlFor="draft">Your {KIND[k].toLowerCase()}</label>
-            <textarea id="draft" rows={3} maxLength={280} placeholder={PLACEHOLDER[k]} value={draft}
+          <div className="grid gap-1 min-w-0">
+            <Label htmlFor="draft">Your {KIND[k].toLowerCase()}</Label>
+            <Textarea id="draft" rows={3} maxLength={280} placeholder={PLACEHOLDER[k]} value={draft}
               aria-invalid={linkBad} aria-describedby="draft-help" onChange={(e) => { setDraft(e.target.value); setErr(""); }} />
-            <p id="draft-help" className={linkBad ? "err-text" : "help"}>
+            <p id="draft-help" className={linkBad ? "err-text" : "text-sm text-muted"}>
               {linkBad ? "Links are not allowed. Text only." : `${280 - draft.length} characters left. Text only, no links.`}
             </p>
           </div>
-          <button className="btn btn--primary justify-self-start" type="submit" disabled={busy || !draft.trim() || linkBad}>Send {KIND[k].toLowerCase()}</button>
+          <Button className="justify-self-start" type="submit" disabled={busy || !draft.trim() || linkBad}>Send {KIND[k].toLowerCase()}</Button>
         </form>
       )}
       <p className="err-text empty:hidden" role="alert">{err}</p>
-    </section>
+    </section></Card>
   );
 }

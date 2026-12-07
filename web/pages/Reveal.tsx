@@ -3,6 +3,13 @@ import { Link, useParams } from "react-router-dom";
 import { api, ApiError } from "../api";
 import { GiftTag } from "../components/GiftTag";
 import { Topbar } from "../components/Topbar";
+import { Alert } from "@/components/ui/alert";
+import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Label } from "@/components/ui/label";
+import { Skeleton } from "@/components/ui/skeleton";
+import { Textarea } from "@/components/ui/textarea";
 
 type Group = { name: string; revealAt: string; timezone: string };
 type Santa = { id: string; name: string } | null;
@@ -55,25 +62,25 @@ export default function Reveal() {
 
   const top = (
     <Topbar>
-      <Link className="quiet inline-flex items-center" to={`/g/${id}`}>{data ? `Back to ${data.group.name}` : "Back to the group"}</Link>
+      <Button variant="ghost" asChild><Link className="inline-flex items-center" to={`/g/${id}`}>{data ? `Back to ${data.group.name}` : "Back to the group"}</Link></Button>
     </Topbar>
   );
   const shell = (body: ReactNode) => <main className="app">{top}<div className="grid gap-6 w-full max-w-[720px] mx-auto">{body}</div></main>;
 
   if (failed)
     return shell(
-      <section className="card errbox" role="alert">
+      <Alert variant="error" role="alert">
         <h1>We couldn't load your reveal</h1>
         <p className="lede">Your connection may have dropped. Your Santa is safe, and nothing was lost.</p>
-        <button className="btn btn--primary" type="button" onClick={load}>Try again</button>
-      </section>,
+        <Button type="button" onClick={load}>Try again</Button>
+      </Alert>,
     );
 
   if (!data)
     return shell(
       <div className="grid gap-6" aria-busy="true" aria-label="Loading your reveal">
-        <div className="skel h-[190px] rounded-card" />
-        <div className="skel h-28 rounded-card" />
+        <Skeleton className="h-[190px] rounded-card" />
+        <Skeleton className="h-28 rounded-card" />
       </div>,
     );
 
@@ -81,10 +88,10 @@ export default function Reveal() {
 
   if (santa === "none")
     return shell(
-      <section className="card grid gap-3">
+      <Card asChild className="grid gap-3"><section>
         <h1>There's no envelope for you here</h1>
         <p className="lede">Envelopes go to everyone in the draw once names are drawn.</p>
-      </section>,
+      </section></Card>,
     );
 
   if (santa === "sealed") {
@@ -99,10 +106,10 @@ export default function Reveal() {
 
   if (santa === null)
     return shell(
-      <section className="card grid gap-3">
+      <Card asChild className="grid gap-3"><section>
         <h1>There's no name to reveal this year</h1>
         <p className="lede">Your Santa is no longer in the group.</p>
-      </section>,
+      </section></Card>,
     );
 
   if (!opened)
@@ -110,7 +117,7 @@ export default function Reveal() {
       <div className="env">
         <h1>Your Santa has something to tell you</h1>
         <p>Open it when you're ready. Nobody else can see this.</p>
-        <button className="btn btn--primary" type="button" onClick={() => setOpened(true)}>Open it</button>
+        <Button type="button" onClick={() => setOpened(true)}>Open it</Button>
       </div>,
     );
 
@@ -140,7 +147,7 @@ function ThankYou({ url, santa, gift }: { url: string; santa: string; gift: Gift
   const [err, setErr] = useState("");
   if (!gift) return null;
   if (state === "thanked" || gift.thanked)
-    return <section className="card"><p className="text-mint-deep" role="status">Thank-you sent to {santa}.</p></section>;
+    return <Card asChild><section><p className="text-mint-deep" role="status">Thank-you sent to {santa}.</p></section></Card>;
   const received = !!gift.receivedAt || justReceived;
   const submit = (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
@@ -151,18 +158,18 @@ function ThankYou({ url, santa, gift }: { url: string; santa: string; gift: Gift
     api("POST", `${url}/received`, note ? { note } : {}).then(() => { if (note) return setState("thanked"); setJustReceived(true); setState("idle"); },(x: ApiError) => { setErr(x.message); setState("idle"); });
   };
   return (
-    <section className="card">
+    <Card asChild><section>
       <form className="grid gap-3" onSubmit={submit} noValidate>
         <h2>{received ? `Say thanks to ${santa}` : "Got your gift?"}</h2>
         {justReceived && <p className="small" role="status">Marked as received.</p>}
-        <div className="field">
-          <label htmlFor="ty">{received ? `Your thank-you to ${santa}` : `A thank-you to ${santa} (optional)`}</label>
-          <textarea id="ty" name="note" rows={3} maxLength={280} placeholder="The shuttlecocks were perfect..." aria-describedby="ty-err" onInput={() => setErr("")} />
+        <div className="grid gap-1 min-w-0">
+          <Label htmlFor="ty">{received ? `Your thank-you to ${santa}` : `A thank-you to ${santa} (optional)`}</Label>
+          <Textarea id="ty" name="note" rows={3} maxLength={280} placeholder="The shuttlecocks were perfect..." aria-describedby="ty-err" onInput={() => setErr("")} />
         </div>
         <p id="ty-err" className="err-text empty:hidden" role="alert">{err}</p>
-        <button className="btn btn--primary justify-self-start" type="submit" disabled={state === "busy"}>{received ? "Send thank-you" : "Mark received"}</button>
+        <Button className="justify-self-start" type="submit" disabled={state === "busy"}>{received ? "Send thank-you" : "Mark received"}</Button>
       </form>
-    </section>
+    </section></Card>
   );
 }
 
@@ -175,7 +182,7 @@ function Leaderboard({ url, board, optIn, reload }: { url: string; board: Detect
     api("PUT", `${url}/me`, { leaderboardOptIn: v }).then(reload, () => { setOn(!v); setErr("We couldn't save that. Try again."); });
   };
   return (
-    <section className="card grid gap-3" aria-labelledby="lb">
+    <Card asChild className="grid gap-3"><section aria-labelledby="lb">
       <h2 id="lb">Fastest detectives</h2>
       {!board ? <p className="small">The leaderboard opens at the reveal.</p> : (
         <>
@@ -194,11 +201,11 @@ function Leaderboard({ url, board, optIn, reload }: { url: string; board: Detect
           ) : <p className="muted">Nobody on the board yet.</p>}
         </>
       )}
-      <label className="check">
-        <input type="checkbox" checked={on} onChange={(e) => toggle(e.target.checked)} />
+      <Label className="flex gap-3 items-start min-h-11 cursor-pointer text-base text-ink">
+        <Checkbox checked={on} onCheckedChange={(c) => toggle(c === true)} />
         <span>Show my name on the leaderboard<span className="small block">Off by default. Only people who opt in appear.</span></span>
-      </label>
+      </Label>
       <p className="err-text empty:hidden" role="alert">{err}</p>
-    </section>
+    </section></Card>
   );
 }
