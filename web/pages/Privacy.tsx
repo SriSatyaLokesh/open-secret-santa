@@ -1,4 +1,5 @@
 import { Topbar } from "../components/Topbar";
+import { Card } from "@/components/ui/card";
 
 const SEES: [string, string][] = [
   ["Who drew whom", "Nobody until the reveal. Your Santa knows you are their giftee. After the reveal you see your own Santa, never the full list. The organizer never sees pairs."],
@@ -14,7 +15,7 @@ export function Privacy() {
   return (
     <main className="app">
       <Topbar home="/" />
-      <article className="card grid gap-6 measure d:p-10">
+      <Card asChild className="grid gap-6 measure d:p-10"><article>
         <h1>Privacy notice</h1>
         <p className="lede">Secret Santa is for adults, 18 and over. It has no ads and no affiliate links, and we never sell or share your data.</p>
 
@@ -45,7 +46,7 @@ export function Privacy() {
           <h2>Cookies</h2>
           <p>We use a short-lived sign-in cookie (10 minutes) and a 30-day session cookie. There are no tracking or advertising cookies.</p>
         </section>
-      </article>
+      </article></Card>
     </main>
   );
 }
