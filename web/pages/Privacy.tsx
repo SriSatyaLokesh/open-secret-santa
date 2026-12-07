@@ -1,0 +1,50 @@
+import { Topbar } from "../components/Topbar";
+
+const SEES: [string, string][] = [
+  ["Who drew whom", "Nobody until the reveal. Your Santa knows you are their giftee. After the reveal you see your own Santa, never the full list. The organizer never sees pairs."],
+  ["Your wishlist, about me and allergies", "You and your Santa."],
+  ["Your address", "You and your Santa only."],
+  ["Who is buying something on your wishlist", "Only the Santa buying it. Never you."],
+  ["Sitting out, and people you'd rather not draw", "Only you."],
+  ["Projects you've worked on", "Everyone in the group, because names are drawn with them."],
+  ["Hints and messages", "Only the two people in the pair."],
+];
+
+export function Privacy() {
+  return (
+    <main className="app">
+      <Topbar home="/" />
+      <article className="card grid gap-6 measure d:p-10">
+        <h1>Privacy notice</h1>
+        <p className="lede">Secret Santa is for adults, 18 and over. It has no ads and no affiliate links, and we never sell or share your data.</p>
+
+        <section className="grid gap-2">
+          <h2>What we store</h2>
+          <p>Your name and email from Google sign-in, the groups you join, and what you write on your card: projects, wishlist, about me, allergies, "please no" and your delivery address.</p>
+        </section>
+
+        <section className="grid gap-3">
+          <h2>Who sees what</h2>
+          <dl className="grid gap-3 m-0">
+            {SEES.map(([what, who]) => (
+              <div key={what} className="grid gap-1">
+                <dt className="font-semibold">{what}</dt>
+                <dd className="m-0 muted">{who}</dd>
+              </div>
+            ))}
+          </dl>
+        </section>
+
+        <section className="grid gap-2">
+          <h2>When it's deleted</h2>
+          <p>Addresses are deleted 30 days after a group's reveal. Everything else about the group is deleted 60 days after the reveal.</p>
+        </section>
+
+        <section className="grid gap-2">
+          <h2>Cookies</h2>
+          <p>One cookie keeps you signed in for 30 days. There are no tracking or advertising cookies.</p>
+        </section>
+      </article>
+    </main>
+  );
+}
