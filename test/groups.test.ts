@@ -32,7 +32,7 @@ describe("groups", () => {
       { name: "" }, { name: "x".repeat(61) }, { budgetMin: 0 }, { budgetMin: 2000 }, { budgetMax: 10.5 },
       { exchangeDate: "2026-02-31" }, { exchangeDate: "2026-12-01" }, { exchangeDate: "2025-01-01" },
       { exchangeDate: "24-12-2026" }, { timezone: "Mars/Olympus" }, { timezone: ["UTC"] },
-      { exchangeDate: "2026-13-01" }, { exchangeDate: "2026-12-32" }, { exchangeDate: "2026-00-10" },
+      { exchangeDate: undefined }, { exchangeDate: "2026-13-01" }, { exchangeDate: "2026-12-32" }, { exchangeDate: "2026-00-10" },
     ];
     const admin = await createUser("V");
     for (const b of bad) {

@@ -33,7 +33,7 @@ function parseGroup(b: any, cur: Partial<GroupFields>, now: Date) {
   let today: string;
   try { today = new Intl.DateTimeFormat("en-CA", { timeZone: g.timezone }).format(now); } catch { return "unknown timezone"; }
   const d = g.exchangeDate;
-  if (d !== cur.exchangeDate) {
+  if (!cur.exchangeDate || d !== cur.exchangeDate) {
     const t = `${d}T00:00:00Z`;
     const real = typeof d === "string" && /^\d{4}-\d{2}-\d{2}$/.test(d) && !isNaN(Date.parse(t)) && new Date(t).toISOString().startsWith(d);
     if (!real || d <= today) return "exchangeDate must be a real future date (YYYY-MM-DD)";
