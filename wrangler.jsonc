@@ -1,0 +1,9 @@
+{
+  "name": "secret-santa",
+  "main": "worker/index.ts",
+  "compatibility_date": "2026-11-15",
+  "assets": { "directory": "./dist", "not_found_handling": "single-page-application", "run_worker_first": ["/api/*", "/auth/*"] },
+  "d1_databases": [{ "binding": "DB", "database_name": "secret-santa", "database_id": "REPLACE_AFTER_d1_create", "migrations_dir": "migrations" }],
+  "triggers": { "crons": ["0 * * * *"] },
+  "vars": { "APP_URL": "http://localhost:8787" }
+}

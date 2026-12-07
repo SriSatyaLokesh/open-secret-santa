@@ -1,0 +1,4 @@
+import type { Context } from "hono";
+
+export const fail = (c: Context, status: number, code: string, message: string): Response =>
+  c.json({ error: { code, message } }, status as any);
