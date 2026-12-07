@@ -1,0 +1,233 @@
+import { Hono, type Context } from "hono";
+import type { AppEnv } from "./env";
+import { fail } from "./http";
+import { revealAtUtc } from "./time";
+
+export type G = { Bindings: AppEnv["Bindings"]; Variables: AppEnv["Variables"] & { role: string } };
+export const groups = new Hono<G>();
+
+const ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
+const CAP = 100;
+const bad = (c: Context, message: string) => fail(c, 400, "invalid_input", message);
+const body = (c: Context): Promise<any> => c.req.json().catch(() => ({})).then((b) => (b && typeof b === "object" ? b : {}));
+const int = (v: unknown, min: number) => Number.isInteger(v) && (v as number) >= min;
+/** Trimmed string within [min, max] chars, else null. */
+const str = (v: unknown, max: number, min = 0) => {
+  if (typeof v !== "string") return null;
+  const t = v.trim();
+  return t.length >= min && t.length <= max ? t : null;
+};
+
+type GroupFields = { name: string; budgetMin: number; budgetMax: number; houseRules: string; exchangeDate: string; timezone: string; gameOn: boolean };
+
+/** Merge `b` over `cur` and validate; returns the fields plus revealAt, or an error message. */
+function parseGroup(b: any, cur: Partial<GroupFields>, now: Date) {
+  const g = { ...cur, ...b } as any;
+  const name = str(g.name, 60, 1);
+  if (name === null) return "name must be 1-60 characters";
+  if (!int(g.budgetMin, 1) || !int(g.budgetMax, 1) || g.budgetMin > g.budgetMax) return "budget must be whole rupees with 0 < budgetMin <= budgetMax";
+  const houseRules = str(g.houseRules, 1000);
+  if (houseRules === null) return "houseRules must be at most 1000 characters";
+  if (typeof g.gameOn !== "boolean") return "gameOn must be true or false";
+  if (typeof g.timezone !== "string") return "timezone must be a string";
+  let today: string;
+  try { today = new Intl.DateTimeFormat("en-CA", { timeZone: g.timezone }).format(now); } catch { return "unknown timezone"; }
+  const d = g.exchangeDate;
+  if (!cur.exchangeDate || d !== cur.exchangeDate) {
+    const t = `${d}T00:00:00Z`;
+    const real = typeof d === "string" && /^\d{4}-\d{2}-\d{2}$/.test(d) && !isNaN(Date.parse(t)) && new Date(t).toISOString().startsWith(d);
+    if (!real || d <= today) return "exchangeDate must be a real future date (YYYY-MM-DD)";
+  }
+  return { name, budgetMin: g.budgetMin, budgetMax: g.budgetMax, houseRules, exchangeDate: d, timezone: g.timezone, gameOn: g.gameOn, revealAt: revealAtUtc(d, g.timezone) };
+}
+
+groups.post("/api/groups", async (c) => {
+  const now = c.var.deps.now();
+  const g = parseGroup(await body(c), { houseRules: "", timezone: "Asia/Kolkata", gameOn: true }, now);
+  if (typeof g === "string") return bad(c, g);
+  const id = crypto.randomUUID();
+  for (let attempt = 0; attempt < 5; attempt++) {
+    const code = Array.from({ length: 6 }, () => ALPHABET[Math.floor(c.var.deps.rng() * ALPHABET.length)]).join("");
+    try {
+      await c.env.DB.batch([
+        c.env.DB.prepare("INSERT INTO groups (id, name, code, budget_min, budget_max, house_rules, exchange_date, timezone, reveal_at, game_on, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
+          .bind(id, g.name, code, g.budgetMin, g.budgetMax, g.houseRules, g.exchangeDate, g.timezone, g.revealAt, +g.gameOn, now.toISOString()),
+        c.env.DB.prepare("INSERT INTO group_members (group_id, user_id, role, joined_at) VALUES (?, ?, 'admin', ?)").bind(id, c.var.user.id, now.toISOString()),
+      ]);
+      return c.json({ id, code });
+    } catch (e) {
+      if (!String(e).includes("UNIQUE")) throw e;
+    }
+  }
+  return fail(c, 500, "code_exhausted", "Could not allocate a join code, try again");
+});
+
+groups.get("/api/groups", async (c) => {
+  const { results } = await c.env.DB.prepare(
+    "SELECT g.id, g.name, m.role, g.draw_state drawState, g.exchange_date exchangeDate FROM group_members m JOIN groups g ON g.id = m.group_id WHERE m.user_id = ? ORDER BY g.created_at",
+  ).bind(c.var.user.id).all();
+  return c.json(results);
+});
+
+// -- joining ---------------------------------------------------------------
+
+// Per signed-in user, so guessing codes is slow; preview and join share the budget.
+groups.use("/api/join/:code", async (c, next) =>
+  (await c.env.JOIN_RL.limit({ key: c.var.user.id })).success ? next() : fail(c, 429, "rate_limited", "Too many tries. Wait a minute and try again."));
+
+const byCode = (c: Context<G>) =>
+  c.env.DB.prepare("SELECT id, name, budget_min budgetMin, budget_max budgetMax, exchange_date exchangeDate, draw_state drawState, (SELECT count(*) FROM group_members WHERE group_id = groups.id) memberCount FROM groups WHERE code = ?")
+    .bind(c.req.param("code")!.toUpperCase()).first<any>();
+
+groups.get("/api/join/:code", async (c) => {
+  const g = await byCode(c);
+  if (!g) return fail(c, 404, "not_found", "No group with that code");
+  const member = !!(await c.env.DB.prepare("SELECT 1 x FROM group_members WHERE group_id = ? AND user_id = ?").bind(g.id, c.var.user.id).first());
+  // The group id is only for members, so they can be sent back to their group.
+  return c.json({ name: g.name, budgetMin: g.budgetMin, budgetMax: g.budgetMax, exchangeDate: g.exchangeDate, memberCount: g.memberCount, drawState: g.drawState, member, ...(member && { id: g.id }) });
+});
+
+groups.post("/api/join/:code", async (c) => {
+  const g = await byCode(c);
+  if (!g) return fail(c, 404, "not_found", "No group with that code");
+  const uid = c.var.user.id;
+  if (await c.env.DB.prepare("SELECT 1 x FROM group_members WHERE group_id = ? AND user_id = ?").bind(g.id, uid).first()) return c.json({ id: g.id });
+  // One statement, so two racing joins cannot both squeeze past the cap.
+  const r = await c.env.DB.prepare(
+    "INSERT OR IGNORE INTO group_members (group_id, user_id, role, joined_at) SELECT id, ?, 'member', ? FROM groups WHERE id = ? AND draw_state = 'open' AND (SELECT count(*) FROM group_members WHERE group_id = ?) < ?",
+  ).bind(uid, c.var.deps.now().toISOString(), g.id, g.id, CAP).run();
+  if (r.meta.changes) return c.json({ id: g.id });
+  // A racing join by this same user may have won; that still counts as joined.
+  if (await c.env.DB.prepare("SELECT 1 x FROM group_members WHERE group_id = ? AND user_id = ?").bind(g.id, uid).first()) return c.json({ id: g.id });
+  return g.drawState !== "open" ? fail(c, 409, "group_locked", "The draw has happened; this group is closed") : fail(c, 409, "group_full", "This group is full");
+});
+
+// -- everything below needs membership of :id (non-members get 404); index.ts registers mustBeMember --
+
+export const mustBeMember = async (c: Context<G>, next: () => Promise<void>) => {
+  const m = await c.env.DB.prepare("SELECT role FROM group_members WHERE group_id = ? AND user_id = ?").bind(c.req.param("id"), c.var.user.id).first<{ role: string }>();
+  if (!m) return fail(c, 404, "not_found", "Not found");
+  c.set("role", m.role);
+  await next();
+};
+
+const draw = (c: Context<G>) => c.env.DB.prepare("SELECT draw_state s FROM groups WHERE id = ?").bind(c.req.param("id")).first<{ s: string }>().then((r) => r!.s);
+
+groups.get("/api/groups/:id", async (c) => {
+  const g = await c.env.DB.prepare(
+    "SELECT id, name, code, budget_min budgetMin, budget_max budgetMax, house_rules houseRules, exchange_date exchangeDate, timezone, reveal_at revealAt, game_on gameOn, draw_state drawState, participants_at_draw p, (SELECT count(*) FROM group_members WHERE group_id = groups.id) memberCount FROM groups WHERE id = ?",
+  ).bind(c.req.param("id")).first<any>();
+  const { p, gameOn, ...rest } = g;
+  return c.json({ ...rest, gameOn: !!gameOn, role: c.var.role, certificate: p == null ? null : { participants: p } });
+});
+
+groups.patch("/api/groups/:id", async (c) => {
+  if (c.var.role !== "admin") return fail(c, 403, "forbidden", "Only an admin can change the group");
+  const cur = await c.env.DB.prepare("SELECT name, budget_min budgetMin, budget_max budgetMax, house_rules houseRules, exchange_date exchangeDate, timezone, game_on gameOn FROM groups WHERE id = ?")
+    .bind(c.req.param("id")).first<any>();
+  const g = parseGroup(await body(c), { ...cur, gameOn: !!cur.gameOn }, c.var.deps.now());
+  if (typeof g === "string") return bad(c, g);
+  await c.env.DB.prepare("UPDATE groups SET name = ?, budget_min = ?, budget_max = ?, house_rules = ?, exchange_date = ?, timezone = ?, reveal_at = ?, game_on = ? WHERE id = ?")
+    .bind(g.name, g.budgetMin, g.budgetMax, g.houseRules, g.exchangeDate, g.timezone, g.revealAt, +g.gameOn, c.req.param("id")).run();
+  return c.json({ ok: true });
+});
+
+// Names only: the never-pair and guess pickers need nothing more.
+groups.get("/api/groups/:id/members", async (c) => {
+  const { results } = await c.env.DB.prepare("SELECT u.id, u.name FROM group_members m JOIN users u ON u.id = m.user_id WHERE m.group_id = ? ORDER BY u.name").bind(c.req.param("id")).all();
+  return c.json(results);
+});
+
+groups.get("/api/groups/:id/projects", async (c) => {
+  const { results } = await c.env.DB.prepare("SELECT id, name FROM projects WHERE group_id = ? ORDER BY lower(name)").bind(c.req.param("id")).all();
+  return c.json(results);
+});
+
+groups.post("/api/groups/:id/projects", async (c) => {
+  const name = str((await body(c)).name, 60, 1);
+  if (name === null) return bad(c, "name must be 1-60 characters");
+  const gid = c.req.param("id");
+  await c.env.DB.prepare("INSERT OR IGNORE INTO projects (id, group_id, name) VALUES (?, ?, ?)").bind(crypto.randomUUID(), gid, name).run();
+  return c.json(await c.env.DB.prepare("SELECT id, name FROM projects WHERE group_id = ? AND lower(name) = lower(?)").bind(gid, name).first());
+});
+
+// -- my card, projects, wishlist and preferences ---------------------------
+
+groups.get("/api/groups/:id/me", async (c) => {
+  const [gid, uid] = [c.req.param("id"), c.var.user.id];
+  const q = (sql: string) => c.env.DB.prepare(sql).bind(gid, uid);
+  const [m, p, card, w, n] = await c.env.DB.batch<any>([
+    q("SELECT sat_out, game_opt_out, leaderboard_opt_in FROM group_members WHERE group_id = ? AND user_id = ?"),
+    q("SELECT project_id FROM member_projects WHERE group_id = ? AND user_id = ?"),
+    q("SELECT about, allergies, please_no, address FROM member_cards WHERE group_id = ? AND user_id = ?"),
+    q("SELECT id, title, link, price, notes FROM wishlist_items WHERE group_id = ? AND user_id = ? ORDER BY created_at, id"),
+    q("SELECT other_id FROM never_pair WHERE group_id = ? AND user_id = ?"),
+  ]);
+  const k = card.results[0];
+  return c.json({
+    projects: p.results.map((r: any) => r.project_id),
+    card: { about: k?.about ?? "", allergies: k?.allergies ?? "", pleaseNo: k?.please_no ?? "", address: k?.address ?? "" },
+    wishlist: w.results,
+    neverPair: n.results.map((r: any) => r.other_id),
+    sitOut: !!m.results[0].sat_out, gameOptOut: !!m.results[0].game_opt_out, leaderboardOptIn: !!m.results[0].leaderboard_opt_in,
+  });
+});
+
+groups.put("/api/groups/:id/me", async (c) => {
+  const [gid, uid, DB] = [c.req.param("id"), c.var.user.id, c.env.DB];
+  const b = await body(c);
+  if (("projects" in b || "neverPair" in b || "sitOut" in b) && (await draw(c)) !== "open")
+    return fail(c, 409, "group_locked", "The draw has happened; this can no longer change");
+  for (const k of ["sitOut", "gameOptOut", "leaderboardOptIn"]) if (k in b && typeof b[k] !== "boolean") return bad(c, `${k} must be true or false`);
+  const ids = async (key: string, sql: string, self = false) => {
+    if (!(key in b)) return null;
+    const have = new Set((await DB.prepare(sql).bind(gid).all<{ id: string }>()).results.map((r) => r.id));
+    const want = b[key];
+    return Array.isArray(want) && want.every((x) => typeof x === "string" && have.has(x) && !(self && x === uid)) ? [...new Set<string>(want)] : false;
+  };
+  const projects = await ids("projects", "SELECT id FROM projects WHERE group_id = ?");
+  const never = await ids("neverPair", "SELECT user_id id FROM group_members WHERE group_id = ?", true);
+  if (projects === false) return bad(c, "projects must be ids of projects in this group");
+  if (never === false) return bad(c, "neverPair must be ids of other members of this group");
+  const card: Record<string, string | null> = { about: null, allergies: null, please_no: null, address: null };
+  if ("card" in b) {
+    const given = b.card && typeof b.card === "object" ? b.card : {};
+    for (const [col, key] of [["about", "about"], ["allergies", "allergies"], ["please_no", "pleaseNo"], ["address", "address"]]) {
+      if (!(key in given)) continue;
+      const v = str(given[key], 1000);
+      if (v === null) return bad(c, `${key} must be text of at most 1000 characters`);
+      card[col] = v;
+    }
+  }
+  const s = (sql: string, ...a: unknown[]) => DB.prepare(sql).bind(...a);
+  await DB.batch([
+    s("UPDATE group_members SET sat_out = COALESCE(?, sat_out), game_opt_out = COALESCE(?, game_opt_out), leaderboard_opt_in = COALESCE(?, leaderboard_opt_in) WHERE group_id = ? AND user_id = ?",
+      ...["sitOut", "gameOptOut", "leaderboardOptIn"].map((k) => (k in b ? +b[k] : null)), gid, uid),
+    s("INSERT OR IGNORE INTO member_cards (group_id, user_id) VALUES (?, ?)", gid, uid),
+    s("UPDATE member_cards SET about = COALESCE(?, about), allergies = COALESCE(?, allergies), please_no = COALESCE(?, please_no), address = COALESCE(?, address) WHERE group_id = ? AND user_id = ?",
+      card.about, card.allergies, card.please_no, card.address, gid, uid),
+    ...(projects ? [s("DELETE FROM member_projects WHERE group_id = ? AND user_id = ?", gid, uid), ...projects.map((p) => s("INSERT INTO member_projects (group_id, user_id, project_id) VALUES (?, ?, ?)", gid, uid, p))] : []),
+    ...(never ? [s("DELETE FROM never_pair WHERE group_id = ? AND user_id = ?", gid, uid), ...never.map((o) => s("INSERT INTO never_pair (group_id, user_id, other_id) VALUES (?, ?, ?)", gid, uid, o))] : []),
+  ]);
+  return c.json({ ok: true });
+});
+
+groups.post("/api/groups/:id/wishlist", async (c) => {
+  const b = await body(c);
+  const title = str(b.title, 120, 1);
+  const notes = b.notes === undefined ? "" : str(b.notes, 1000);
+  const price = b.price ?? null;
+  if (title === null) return bad(c, "title must be 1-120 characters");
+  if (notes === null) return bad(c, "notes must be at most 1000 characters");
+  if (price !== null && !int(price, 0)) return bad(c, "price must be a whole number of rupees, 0 or more");
+  const link = typeof b.link === "string" && b.link.trim().startsWith("https://") && b.link.trim().length <= 1000 ? b.link.trim() : null;
+  const item = { id: crypto.randomUUID(), title, link, price, notes };
+  await c.env.DB.prepare("INSERT INTO wishlist_items (id, group_id, user_id, title, link, price, notes, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)")
+    .bind(item.id, c.req.param("id"), c.var.user.id, title, link, price, notes, c.var.deps.now().toISOString()).run();
+  return c.json(item);
+});
+
+groups.delete("/api/groups/:id/wishlist/:itemId", async (c) => {
+  const r = await c.env.DB.prepare("DELETE FROM wishlist_items WHERE id = ? AND group_id = ? AND user_id = ?").bind(c.req.param("itemId"), c.req.param("id"), c.var.user.id).run();
+  return r.meta.changes ? c.json({ ok: true }) : fail(c, 404, "not_found", "Not found");
+});

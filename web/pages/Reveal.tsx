@@ -1,0 +1,204 @@
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { Link, useParams } from "react-router-dom";
+import { api, ApiError } from "../api";
+import { GiftTag } from "../components/GiftTag";
+import { Topbar } from "../components/Topbar";
+
+type Group = { name: string; revealAt: string; timezone: string };
+type Santa = { id: string; name: string } | null;
+type Detective = { name: string; guesses: number };
+type Gift = { receivedAt: string | null; thanked: boolean };
+/** sealed: not revealed yet. none: no envelope for this person (no match, or not drawn). */
+type Data = { group: Group; santa: Santa | "sealed" | "none"; board: Detective[] | null; gift: Gift | null; optIn: boolean };
+
+const or409 = <T,>(p: Promise<T>, v: T) => p.catch((e: ApiError) => { if (e.status === 409 || e.status === 404) return v; throw e; });
+
+function toGo(revealAt: string) {
+  const ms = Math.max(0, Date.parse(revealAt) - Date.now());
+  const d = Math.floor(ms / 864e5), h = Math.floor((ms % 864e5) / 36e5);
+  return ms ? `${d} ${d === 1 ? "day" : "days"}, ${h} ${h === 1 ? "hour" : "hours"} to go` : "Any moment now";
+}
+
+export default function Reveal() {
+  const { id = "" } = useParams();
+  const url = `/api/groups/${id}`;
+  const [data, setData] = useState<Data | null>(null);
+  const [failed, setFailed] = useState(false);
+  const [opened, setOpened] = useState(false);
+  const [, tick] = useState(0);
+  const nameRef = useRef<HTMLHeadingElement>(null);
+
+  const load = () => {
+    setFailed(false);
+    Promise.all([
+      api<Group>("GET", url),
+      api<{ santa: Santa }>("GET", `${url}/my-santa`).then((r) => r.santa, (e: ApiError) => {
+        if (e.code === "not_revealed") return "sealed" as const;
+        if (e.status === 404) return "none" as const;
+        throw e;
+      }),
+      or409(api<{ detectives: Detective[] }>("GET", `${url}/leaderboard`).then((r) => r.detectives), null),
+      or409(api<Gift>("GET", `${url}/my-gift`), null),
+      api<{ leaderboardOptIn: boolean }>("GET", `${url}/me`),
+    ]).then(([group, santa, board, gift, me]) => setData({ group, santa, board, gift, optIn: me.leaderboardOptIn }), () => setFailed(true));
+  };
+  useEffect(load, [url]);
+  // Each minute: redraw the countdown, and once revealAt has passed, ask again so the envelope can open.
+  useEffect(() => {
+    const t = setInterval(() => {
+      tick((n) => n + 1);
+      if (data?.santa === "sealed" && Date.now() >= Date.parse(data.group.revealAt)) load();
+    }, 60_000);
+    return () => clearInterval(t);
+  }, [data]);
+  useEffect(() => { if (opened) nameRef.current?.focus(); }, [opened]);
+
+  const top = (
+    <Topbar>
+      <Link className="quiet inline-flex items-center" to={`/g/${id}`}>{data ? `Back to ${data.group.name}` : "Back to the group"}</Link>
+    </Topbar>
+  );
+  const shell = (body: ReactNode) => <main className="app">{top}<div className="grid gap-6 w-full max-w-[720px] mx-auto">{body}</div></main>;
+
+  if (failed)
+    return shell(
+      <section className="card errbox" role="alert">
+        <h1>We couldn't load your reveal</h1>
+        <p className="lede">Your connection may have dropped. Your Santa is safe, and nothing was lost.</p>
+        <button className="btn btn--primary" type="button" onClick={load}>Try again</button>
+      </section>,
+    );
+
+  if (!data)
+    return shell(
+      <div className="grid gap-6" aria-busy="true" aria-label="Loading your reveal">
+        <div className="skel h-[190px] rounded-card" />
+        <div className="skel h-28 rounded-card" />
+      </div>,
+    );
+
+  const { group, santa } = data;
+
+  if (santa === "none")
+    return shell(
+      <section className="card grid gap-3">
+        <h1>There's no envelope for you here</h1>
+        <p className="lede">Envelopes go to everyone in the draw once names are drawn.</p>
+      </section>,
+    );
+
+  if (santa === "sealed") {
+    const when = new Date(group.revealAt).toLocaleString("en-IN", { weekday: "long", day: "numeric", month: "long", hour: "numeric", minute: "2-digit", timeZone: group.timezone, timeZoneName: "short" });
+    return shell(
+      <div className="env">
+        <h1 className="tabular-nums">{toGo(group.revealAt)}</h1>
+        <p>Your Santa's name is sealed until {when}.</p>
+      </div>,
+    );
+  }
+
+  if (santa === null)
+    return shell(
+      <section className="card grid gap-3">
+        <h1>There's no name to reveal this year</h1>
+        <p className="lede">Your Santa is no longer in the group.</p>
+      </section>,
+    );
+
+  if (!opened)
+    return shell(
+      <div className="env">
+        <h1>Your Santa has something to tell you</h1>
+        <p>Open it when you're ready. Nobody else can see this.</p>
+        <button className="btn btn--primary" type="button" onClick={() => setOpened(true)}>Open it</button>
+      </div>,
+    );
+
+  return shell(
+    <>
+      <div>
+        <div className="env env--open" aria-hidden="true"><span className="small text-ink">Opened</span></div>
+        {/* The tag swings out of the envelope; under reduced motion it simply appears (styles.css). */}
+        <GiftTag variant="swing" className="gift-tag--coral relative z-1 -mt-6 text-center justify-items-center gap-2 d:px-16">
+          <p>Your Santa was</p>
+          <h1 ref={nameRef} tabIndex={-1} className="big">{santa.name}</h1>
+        </GiftTag>
+      </div>
+      <div className="grid gap-6 d:grid-cols-2 items-start">
+        <ThankYou url={url} santa={santa.name} gift={data.gift} />
+        <Leaderboard url={url} board={data.board} optIn={data.optIn} reload={load} />
+      </div>
+    </>,
+  );
+}
+
+/** One thank-you per gift, carried by POST /received: it marks the gift received if it isn't yet,
+ *  and after that stores the note only if none was written. */
+function ThankYou({ url, santa, gift }: { url: string; santa: string; gift: Gift | null }) {
+  const [state, setState] = useState<"idle" | "busy" | "thanked">("idle");
+  const [justReceived, setJustReceived] = useState(false);
+  const [err, setErr] = useState("");
+  if (!gift) return null;
+  if (state === "thanked" || gift.thanked)
+    return <section className="card"><p className="text-mint-deep" role="status">Thank-you sent to {santa}.</p></section>;
+  const received = !!gift.receivedAt || justReceived;
+  const submit = (e: FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    const note = String(new FormData(e.currentTarget).get("note")).trim();
+    if (/https?:\/\/|www\./i.test(note)) return setErr("Links are not allowed. Text only.");
+    if (received && !note) return setErr("Write a few words first.");
+    setState("busy");
+    api("POST", `${url}/received`, note ? { note } : {}).then(() => { if (note) return setState("thanked"); setJustReceived(true); setState("idle"); },(x: ApiError) => { setErr(x.message); setState("idle"); });
+  };
+  return (
+    <section className="card">
+      <form className="grid gap-3" onSubmit={submit} noValidate>
+        <h2>{received ? `Say thanks to ${santa}` : "Got your gift?"}</h2>
+        {justReceived && <p className="small" role="status">Marked as received.</p>}
+        <div className="field">
+          <label htmlFor="ty">{received ? `Your thank-you to ${santa}` : `A thank-you to ${santa} (optional)`}</label>
+          <textarea id="ty" name="note" rows={3} maxLength={280} placeholder="The shuttlecocks were perfect..." aria-describedby="ty-err" onInput={() => setErr("")} />
+        </div>
+        <p id="ty-err" className="err-text empty:hidden" role="alert">{err}</p>
+        <button className="btn btn--primary justify-self-start" type="submit" disabled={state === "busy"}>{received ? "Send thank-you" : "Mark received"}</button>
+      </form>
+    </section>
+  );
+}
+
+function Leaderboard({ url, board, optIn, reload }: { url: string; board: Detective[] | null; optIn: boolean; reload: () => void }) {
+  const [on, setOn] = useState(optIn);
+  const [err, setErr] = useState("");
+  const toggle = (v: boolean) => {
+    setOn(v);
+    setErr("");
+    api("PUT", `${url}/me`, { leaderboardOptIn: v }).then(reload, () => { setOn(!v); setErr("We couldn't save that. Try again."); });
+  };
+  return (
+    <section className="card grid gap-3" aria-labelledby="lb">
+      <h2 id="lb">Fastest detectives</h2>
+      {!board ? <p className="small">The leaderboard opens at the reveal.</p> : (
+        <>
+          <p className="small">Fewest guesses to find their Santa.</p>
+          {board.length ? (
+            <ol className="grid list-none m-0 p-0">
+              {board.map((d, i) => (
+                <li key={i} className="flex items-center justify-between gap-3 min-h-[52px] py-2 border-t border-rule first:border-t-0">
+                  <span className="flex items-center gap-3 min-w-0 [overflow-wrap:anywhere]">
+                    <span className="grid place-items-center size-8 flex-none rounded-full bg-paper-3 text-sm tabular-nums">{i + 1}</span>{d.name}
+                  </span>
+                  <span className="small tabular-nums">{d.guesses} {d.guesses === 1 ? "guess" : "guesses"}</span>
+                </li>
+              ))}
+            </ol>
+          ) : <p className="muted">Nobody on the board yet.</p>}
+        </>
+      )}
+      <label className="check">
+        <input type="checkbox" checked={on} onChange={(e) => toggle(e.target.checked)} />
+        <span>Show my name on the leaderboard<span className="small block">Off by default. Only people who opt in appear.</span></span>
+      </label>
+      <p className="err-text empty:hidden" role="alert">{err}</p>
+    </section>
+  );
+}

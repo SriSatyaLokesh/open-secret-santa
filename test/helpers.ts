@@ -4,7 +4,7 @@ import type { AppDeps, User } from "../worker/env";
 
 const hex = (b: ArrayBuffer | Uint8Array) => [...new Uint8Array(b)].map((x) => x.toString(16).padStart(2, "0")).join("");
 
-export async function createUser(name: string): Promise<User & { cookie: string }> {
+export async function createUser(name: string, acceptTerms = true): Promise<User & { cookie: string }> {
   const id = crypto.randomUUID();
   const email = `${name.toLowerCase().replace(/\s+/g, ".")}@example.com`;
   const now = new Date();
@@ -12,11 +12,11 @@ export async function createUser(name: string): Promise<User & { cookie: string 
   const sessionId = hex(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(token)));
   await env.DB.batch([
     env.DB.prepare("INSERT INTO users (id, google_sub, email, name, accepted_terms_at, created_at) VALUES (?, ?, ?, ?, ?, ?)")
-      .bind(id, `sub-${id}`, email, name, now.toISOString(), now.toISOString()),
+      .bind(id, `sub-${id}`, email, name, acceptTerms ? now.toISOString() : null, now.toISOString()),
     env.DB.prepare("INSERT INTO sessions (id, user_id, expires_at) VALUES (?, ?, ?)")
       .bind(sessionId, id, new Date(now.getTime() + 30 * 864e5).toISOString()),
   ]);
-  return { id, email, name, acceptedTermsAt: now.toISOString(), cookie: `ss_session=${token}` };
+  return { id, email, name, acceptedTermsAt: acceptTerms ? now.toISOString() : null, cookie: `ss_session=${token}` };
 }
 
 export async function api(

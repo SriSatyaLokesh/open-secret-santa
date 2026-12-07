@@ -1,17 +1,39 @@
 import { Hono } from "hono";
+import { account } from "./account";
+import { runCron } from "./cron";
+import { auth, requireTerms, requireUser } from "./auth";
 import { cryptoRng, type AppDeps, type AppEnv } from "./env";
+import { drawRoutes } from "./drawRoutes";
+import { gifts } from "./gifts";
+import { groups, mustBeMember } from "./groups";
+import { thread } from "./thread";
+import { fail } from "./http";
 
 export function makeApp(deps: Partial<AppDeps> = {}) {
   const app = new Hono<AppEnv>();
   app.use(async (c, next) => {
-    c.set("deps", { googleFetch: fetch, now: () => new Date(), rng: cryptoRng, ...deps });
+    c.set("deps", { googleFetch: fetch.bind(globalThis), now: () => new Date(), rng: cryptoRng, ...deps });
     await next();
   });
   app.get("/api/health", (c) => c.json({ ok: true }));
+  app.route("/", auth);
+  // Everything under /api needs a session; routes registered below this line also need accepted terms.
+  app.use("/api/*", requireUser);
+  app.route("/", account);
+  app.use("/api/*", requireTerms);
+  app.use("/api/groups/:id", mustBeMember);
+  app.use("/api/groups/:id/*", mustBeMember);
+  app.route("/", groups);
+  app.route("/", drawRoutes);
+  app.route("/", gifts);
+  app.route("/", thread);
+  app.onError((err, c) => (console.error(err), fail(c, 500, "internal", "Something went wrong")));
+  app.notFound((c) => fail(c, 404, "not_found", "Not found"));
   return app;
 }
 
-// ponytail: cron handler body arrives with the reveal task
-const scheduled: ExportedHandlerScheduledHandler<AppEnv["Bindings"]> = async () => {};
+const scheduled: ExportedHandlerScheduledHandler<AppEnv["Bindings"]> = (event, env, ctx) => {
+  ctx.waitUntil(runCron(env, new Date(event.scheduledTime)));
+};
 
 export default { fetch: makeApp().fetch, scheduled };

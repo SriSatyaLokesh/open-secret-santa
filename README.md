@@ -112,7 +112,7 @@ Fork the repo, set secrets, deploy. You need a Cloudflare account and a Google C
    ```bash
    npm run db:migrate:remote && npm run deploy
    ```
-6. In the Cloudflare dashboard, add a rate-limit rule on `/api/join/*`: 10 requests per 10 seconds per IP. Join codes are 6 characters and can otherwise be brute-forced.
+6. Nothing to set up for rate limiting. The Worker limits `/api/join/*` itself through the `JOIN_RL` [rate limiting binding](https://developers.cloudflare.com/workers/runtime-apis/bindings/rate-limit/) in `wrangler.jsonc`: 10 tries per minute per signed-in user, so 6-character join codes can't be brute-forced. No dashboard rule is needed (those need a zone, and `workers.dev` has none). If another Worker on your account already uses rate limiting namespace `1001`, change `namespace_id` to an unused integer.
 
 CPU limit: Workers Free allows 10 ms of CPU per request. The draw benchmarks at about 4.4 ms p95 for 100 members. If your dashboard shows more, switch to Workers Paid.
 

@@ -1,0 +1,250 @@
+import { useEffect, useState, type FormEvent } from "react";
+import { api, ApiError, fmtDate } from "../api";
+import { GiftTag } from "../components/GiftTag";
+import type { TabProps } from "./Group";
+
+type Named = { id: string; name: string };
+// Counts and two name lists. Nothing here pairs a Santa with a giftee, and nothing below derives it.
+type Board = { joined: number; sittingOut: number; opened: number; sent: number; received: number; confirmed: number; overdue: number; notOpened: Named[]; needsBackup: Named[] };
+type Report = { messageId: string; body: string; createdAt: string };
+
+const DRAW_ERR: Record<string, string> = {
+  too_few: "At least 4 people need to be playing. Share the code and check back.",
+  draw_impossible: "No fair draw exists with the current never-pair choices. Ask people to loosen one, or let one person sit out. No names were drawn.",
+  group_locked: "Someone has already opened their match, so the draw can't run again.",
+};
+
+export function Admin({ group, reload }: TabProps) {
+  const gid = group.id;
+  const [board, setBoard] = useState<Board | null>(null);
+  const [reports, setReports] = useState<(Report & { closed?: boolean })[]>([]);
+  const [failed, setFailed] = useState(false);
+  const [confirm, setConfirm] = useState<"" | "draw" | "reveal">("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState({ at: "", msg: "" });
+  const load = () => {
+    setFailed(false);
+    Promise.all([api<Board>("GET", `/api/groups/${gid}/board`), api<Report[]>("GET", `/api/groups/${gid}/admin/reports`)])
+      .then(([b, r]) => { setBoard(b); setReports(r); }, () => setFailed(true));
+  };
+  useEffect(load, [gid, group.drawState]);
+
+  const act = async (path: string, done: () => void) => {
+    setBusy(true);
+    setError({ at: "", msg: "" });
+    try { await api("POST", `/api/groups/${gid}/${path}`); setConfirm(""); done(); }
+    catch (e) {
+      setError({ at: path, msg: (e instanceof ApiError && DRAW_ERR[e.code]) || "That didn't go through. Try again." });
+      if (e instanceof ApiError && e.code === "group_locked") { setConfirm(""); reload(); load(); }
+    }
+    setBusy(false);
+  };
+  const mod = (r: Report, what: "hide" | "close-thread") =>
+    api("POST", `/api/groups/${gid}/admin/messages/${r.messageId}/${what}`).then(
+      () => setReports((rs) => (what === "hide" ? rs.filter((x) => x.messageId !== r.messageId) : rs.map((x) => (x.messageId === r.messageId ? { ...x, closed: true } : x)))),
+      () => setError({ at: "reports", msg: "That didn't go through. Try again." }),
+    );
+
+  if (failed)
+    return (
+      <section className="card errbox d:max-w-[62ch]" role="alert">
+        <h1 className="text-xl max-w-none">We couldn't load the board</h1>
+        <p className="muted">Your connection may have dropped. Nothing was lost.</p>
+        <button className="btn btn--primary" type="button" onClick={load}>Try again</button>
+      </section>
+    );
+  if (!board)
+    return (
+      <div className="grid gap-4" aria-busy="true" aria-label="Loading the board">
+        <div className="skel h-9 w-3/5" /><div className="skel h-[140px] rounded-card" /><div className="skel h-[90px]" /><div className="skel h-[140px]" />
+      </div>
+    );
+
+  const drawn = group.drawState !== "open";
+  // The group prop can lag the server (opening a match locks the draw); the board's count is fresher.
+  const locked = group.drawState === "locked" || (group.drawState === "drawn" && board.opened > 0);
+  const playing = board.joined - board.sittingOut;
+  // Close to the swap the server drops the names but keeps the count; a shortfall means the names are hidden.
+  const waiting = playing - board.opened;
+  const hidden = waiting > board.notOpened.length;
+  const n = group.certificate?.participants ?? playing;
+  const confirmBox = (text: string, yes: string, onYes: () => void, primary: boolean) => (
+    <div className="confirm" role="group" aria-label="Confirm">
+      <p>{text}</p>
+      <div className="flex flex-wrap gap-2">
+        <button className={`btn ${primary ? "btn--primary" : ""}`} type="button" disabled={busy} onClick={onYes} autoFocus>{yes}</button>
+        <button className="btn" type="button" onClick={() => setConfirm("")}>Not yet</button>
+      </div>
+    </div>
+  );
+  const runDraw = () => act("draw", reload);
+  const errNote = (at: string) => error.at === at && <p className="err-text" role="alert">{error.msg}</p>;
+
+  return (
+    <div className="boardv">
+      <div className="grid gap-1 span-all">
+        <h1 className="[overflow-wrap:anywhere]">{group.name}</h1>
+        <p className="muted">{drawn ? `Exchange on ${fmtDate(group.exchangeDate)}` : "Not drawn yet."}</p>
+      </div>
+
+      {!drawn ? (
+        <GiftTag className="span-all max-w-[34rem]" aria-labelledby="dr-h">
+          <h2 id="dr-h" className="text-xl">Run the draw</h2>
+          <dl className="stats stats--3">
+            <div className="stat"><dt>In the group</dt><dd>{board.joined}</dd></div>
+            <div className="stat"><dt>Sitting out</dt><dd>{board.sittingOut}</dd></div>
+            <div className="stat"><dt>Playing</dt><dd>{playing}</dd></div>
+          </dl>
+          {playing < 4 ? <p>You need at least 4 people playing. Share the code <strong className="font-outlier">{group.code}</strong> and check back.</p>
+            : confirm === "draw" ? confirmBox(`Draw names for ${playing} people? You won't see who got whom. You can run it again until someone opens their match.`, "Yes, run the draw", runDraw, true)
+            : <p>You play too, so the draw stays hidden from you as well.</p>}
+          {confirm !== "draw" && <button className="btn btn--primary justify-self-start" type="button" disabled={playing < 4} onClick={() => setConfirm("draw")}>Run draw</button>}
+          {errNote("draw")}
+        </GiftTag>
+      ) : (
+        <GiftTag variant="coral" className="span-all max-w-[34rem]" role="status">
+          <strong className="text-xl font-semibold tabular-nums">{n} people, {n} Santas, verified</strong>
+          <span className="text-ink-2 text-sm">Everyone gives one gift and gets one. You can't see who drew whom, and neither can we.</span>
+        </GiftTag>
+      )}
+
+      <section className="grid gap-3 span-all" aria-labelledby="sb-h">
+        <h2 id="sb-h">Board</h2>
+        <dl className="stats">
+          {([["Joined", board.joined], ["Sitting out", board.sittingOut], ["Opened match", board.opened], ["Sent", board.sent],
+            ["Received", board.received], ["Confirmed", board.confirmed], ["Overdue", board.overdue]] as const).map(([l, v]) => (
+            <div key={l} className={`stat ${l === "Overdue" && v ? "stat--warn" : ""}`}><dt>{l}</dt><dd>{v}</dd></div>
+          ))}
+        </dl>
+        {drawn && (
+          <>
+            <div className="bar" role="img" aria-label={`${board.confirmed} of ${n} gifts confirmed`}><i style={{ width: `${n ? (board.confirmed / n) * 100 : 0}%` }} /></div>
+            <p className="small tabular-nums">{board.confirmed} of {n} gifts confirmed</p>
+          </>
+        )}
+      </section>
+
+      {group.drawState === "drawn" && !locked && (
+        <section className="grid gap-2 span-all">
+          {confirm === "draw" ? confirmBox("Run the draw again? Everyone gets a new match. Nobody has opened theirs yet, so nothing is lost.", "Yes, draw again", runDraw, false) : (
+            <>
+              <p className="small">Nobody has opened their match yet, so you can still run the draw again. Opening your own match locks the draw.</p>
+              <button className="btn btn--small justify-self-start" type="button" onClick={() => setConfirm("draw")}>Run draw again</button>
+            </>
+          )}
+          {errNote("draw")}
+        </section>
+      )}
+      {locked && <p className="small span-all">The draw is locked: {board.opened} {board.opened === 1 ? "person has" : "people have"} opened their match.</p>}
+
+      {drawn && (
+        <section className="grid gap-2 content-start" aria-labelledby="no-h">
+          <h2 id="no-h">Not opened yet</h2>
+          {hidden ? (
+            <>
+              <p className="font-semibold">{waiting} {waiting === 1 ? "person hasn't" : "people haven't"} opened their match.</p>
+              <p className="small">Names are hidden close to the swap so nobody can work out a Santa.</p>
+            </>
+          ) : <p className="small">A nudge never says who they drew.</p>}
+          {hidden ? null : board.notOpened.length ? (
+            <ul className="rows">
+              {board.notOpened.map((m) => (
+                <li key={m.id} className="row"><span className="font-semibold [overflow-wrap:anywhere]">{m.name}</span>
+                  <a className="btn btn--small" target="_blank" rel="noopener noreferrer" aria-label={`Nudge ${m.name} on WhatsApp`}
+                    href={`https://wa.me/?text=${encodeURIComponent(`Hi ${m.name}, your Secret Santa match in ${group.name} is waiting. Open the app when you get a minute and take a look: ${location.origin}/g/${gid}`)}`}>
+                    Nudge on WhatsApp
+                  </a></li>
+              ))}
+            </ul>
+          ) : <p className="muted">Everyone has opened their match.</p>}
+        </section>
+      )}
+
+      {drawn && (
+        <section className="grid gap-2 content-start" aria-labelledby="bk-h">
+          <h2 id="bk-h">Needs a backup gift</h2>
+          <p className="small">These people may not get a gift in time. Only they are named.</p>
+          {board.needsBackup.length ? (
+            <ul className="rows">{board.needsBackup.map((m) => <li key={m.id} className="row"><span className="font-semibold [overflow-wrap:anywhere]">{m.name} needs a backup gift</span></li>)}</ul>
+          ) : <p className="muted">No one needs a backup right now.</p>}
+        </section>
+      )}
+
+      {drawn && (
+        <section className="grid gap-2 content-start" aria-labelledby="rp-h">
+          <h2 id="rp-h">Reported messages</h2>
+          <p className="small">Text only. You never see who wrote it.</p>
+          {reports.length ? (
+            <ul className="rows">
+              {reports.map((r) => (
+                <li key={r.messageId} className="row">
+                  <p className="basis-full [overflow-wrap:anywhere]">“{r.body}”</p>
+                  <span className="small tabular-nums">Reported {new Date(r.createdAt).toLocaleDateString("en-IN", { day: "numeric", month: "short" })}</span>
+                  <span className="flex flex-wrap gap-2">
+                    <button className="btn btn--small" type="button" onClick={() => mod(r, "hide")}>Hide</button>
+                    {r.closed ? <span className="pill">Thread closed</span>
+                      : <button className="btn btn--small" type="button" onClick={() => mod(r, "close-thread")}>Close thread</button>}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          ) : <p className="muted">Nothing reported.</p>}
+          {errNote("reports")}
+        </section>
+      )}
+
+      <Settings group={group} reload={reload} />
+
+      {(group.drawState === "drawn" || group.drawState === "locked") && (
+        <section className="grid gap-2 span-all">
+          <h2>Reveal</h2>
+          {confirm === "reveal"
+            ? confirmBox("Reveal everyone's Santa now? This ends the game early and can't be undone. You'll find out your own Santa too.", "Yes, reveal now", () => act("reveal", reload), false)
+            : (
+              <>
+                <p className="small">Reveal happens on its own at 9:00 am on {fmtDate(group.exchangeDate)}.</p>
+                <button className="btn justify-self-start" type="button" onClick={() => setConfirm("reveal")}>Reveal now</button>
+              </>
+            )}
+          {errNote("reveal")}
+        </section>
+      )}
+      {group.drawState === "revealed" && <p className="small span-all" role="status">Revealed. Everyone can see their Santa now.</p>}
+    </div>
+  );
+}
+
+function Settings({ group, reload }: TabProps) {
+  const [msg, setMsg] = useState<[string, boolean]>(["", false]);
+  const save = async (e: FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    const d = new FormData(e.currentTarget);
+    try {
+      await api("PATCH", `/api/groups/${group.id}`, {
+        name: String(d.get("name")).trim(), budgetMin: Number(d.get("budgetMin")), budgetMax: Number(d.get("budgetMax")),
+        houseRules: String(d.get("houseRules")), exchangeDate: String(d.get("exchangeDate")), gameOn: d.get("gameOn") === "on",
+      });
+      setMsg(["Settings saved.", true]);
+      reload();
+    } catch (err) {
+      setMsg([err instanceof ApiError && err.code === "invalid_input" ? `Check the settings: ${err.message}.` : "We couldn't save. Your changes are still here.", false]);
+    }
+  };
+  return (
+    <details className="fold span-all">
+      <summary>Group settings</summary>
+      <form className="grid gap-4 d:max-w-[640px]" onSubmit={save}>
+        <div className="field"><label htmlFor="s-name">Group name</label><input id="s-name" name="name" required maxLength={60} defaultValue={group.name} /></div>
+        <div className="grid grid-cols-2 gap-3">
+          <div className="field"><label htmlFor="s-min">Budget from (₹)</label><input id="s-min" name="budgetMin" type="number" inputMode="numeric" required min={1} step={1} defaultValue={group.budgetMin} /></div>
+          <div className="field"><label htmlFor="s-max">Budget up to (₹)</label><input id="s-max" name="budgetMax" type="number" inputMode="numeric" required min={1} step={1} defaultValue={group.budgetMax} /></div>
+        </div>
+        <div className="field"><label htmlFor="s-rules">House rules</label><textarea id="s-rules" name="houseRules" maxLength={1000} defaultValue={group.houseRules} /></div>
+        <div className="field"><label htmlFor="s-date">Exchange date</label><input id="s-date" name="exchangeDate" type="date" required defaultValue={group.exchangeDate} /></div>
+        <label className="check"><input type="checkbox" name="gameOn" defaultChecked={group.gameOn} /><span><b>Hint &amp; Guess</b><span className="small">Anonymous hints and guessing between each Santa and giftee.</span></span></label>
+        <p className={msg[1] ? "text-sm text-mint-deep" : "err-text"} role="status">{msg[0]}</p>
+        <button className="btn justify-self-start" type="submit">Save settings</button>
+      </form>
+    </details>
+  );
+}
