@@ -37,6 +37,24 @@
 
 ---
 
+## Phases
+
+Re-dated 2026-12-07: no app code exists yet, so spec §10's Dec 4–6 slot has slipped. Freeze, launch and draw dates don't move. Each phase ends at a gate; don't start the next phase's server work until the gate passes. The web track (Phase 4) may start once Phase 2's gate passes, in parallel with Phase 3.
+
+| Phase | Dates | Tasks | Gate (all must hold) |
+|---|---|---|---|
+| **1. Foundation** | Dec 7 | 0, 1, 2 + owner setup (Task 13 Steps 1–2) | `npm test` and `npm run typecheck` pass; draw bench p95 recorded and the Free-vs-Paid call made; Google OAuth client exists and is published to production; D1 database created |
+| **2. Sign-in, groups, draw** | Dec 8 | 3, 4, 5 | Through the API alone: sign in, accept terms, create a group, join by code, run a draw, each Santa fetches only their own giftee |
+| **3. Exchange and game** | Dec 9–10 | 6, 7, 8, 9 | Full server test suite green, including both concurrency tests (Task 7) and the privacy sweep (Task 9) |
+| **4. Web app** | Dec 9–12 | 10 (from Dec 9), 11, 12 | Manual runs in Tasks 10–12 pass at 375 px and 1280 px; `npm run typecheck && npm run build && npm test` pass |
+| **5. Ship** | Dec 12–15 | 13 (Steps 3–8) | Deployed to `workers.dev`; phone smoke test passes; draw CPU < 10 ms in the dashboard; Dec 13 colleague test done; launch Dec 14; owner's draw Dec 15 |
+
+Owner setup moves to Phase 1 because it's outside the code path and is the only step that can block deploy for reasons the builder can't fix (Google console, Cloudflare account).
+
+**If a phase gate slips by a day,** apply the cut order at the end of this plan before squeezing Phase 5. Phase 5 never shrinks below: deploy, phone smoke test, Dec 13 colleague test.
+
+---
+
 ## File Structure
 
 ```
@@ -86,12 +104,7 @@ web/
   - `cryptoRng(): number` (in `env.ts`) — uniform [0,1) from `crypto.getRandomValues`
   - test helpers: `createUser(name: string): Promise<User & { cookie: string }>`, `api(user | null, method, path, body?, deps?): Promise<{ status: number; body: any }>` calling `makeApp(deps).request(path, init, env)`
 
-- [ ] **Step 1: Commit the existing docs** (repo has no commits yet)
-
-```bash
-git add docs/
-git commit -m "docs: research, design spec and implementation plan"
-```
+- [x] **Step 1: Commit the existing docs** (done in `aa68186`)
 
 - [ ] **Step 2: Create project files**
 
@@ -600,6 +613,8 @@ Join errors are shown in plain words ("This group has already drawn names. Ask t
 
 **Files:**
 - Modify: `wrangler.jsonc` (`database_id`, `APP_URL`), `README.md` (create: what it is, self-host steps)
+
+Steps 1–2 run in Phase 1 (Dec 7), not here.
 
 - [ ] **Step 1 (owner):** `npx wrangler login`. Choose the account's `workers.dev` subdomain. `npx wrangler d1 create secret-santa`, then paste the `database_id` into `wrangler.jsonc`. Set `APP_URL` to `https://secret-santa.<account>.workers.dev`.
 - [ ] **Step 2 (owner):** In Google Cloud Console, create the OAuth client (Web application) with redirect URI `https://secret-santa.<account>.workers.dev/auth/google/callback` and also `http://localhost:8787/auth/google/callback`. Publish the consent screen to **In production**; test mode caps users and expires sign-ins after 7 days. Then `npx wrangler secret put GOOGLE_CLIENT_ID` and `npx wrangler secret put GOOGLE_CLIENT_SECRET`.
