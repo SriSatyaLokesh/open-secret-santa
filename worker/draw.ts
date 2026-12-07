@@ -28,7 +28,7 @@ function shuffle<T>(a: T[], rng: Rng): T[] {
   return a;
 }
 
-export function draw(input: DrawInput, rng: Rng, budget = { attempts: 10, maxSteps: 20_000 }): DrawResult {
+export function draw(input: DrawInput, rng: Rng, budget = { attempts: 3, maxSteps: 20_000 }): DrawResult {
   const { participants } = input;
   const n = participants.length;
   if (n < 4) return { ok: false, reason: "too_few" };
