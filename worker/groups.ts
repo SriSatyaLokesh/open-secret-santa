@@ -29,12 +29,14 @@ function parseGroup(b: any, cur: Partial<GroupFields>, now: Date) {
   const houseRules = str(g.houseRules, 1000);
   if (houseRules === null) return "houseRules must be at most 1000 characters";
   if (typeof g.gameOn !== "boolean") return "gameOn must be true or false";
-  try { new Intl.DateTimeFormat(undefined, { timeZone: g.timezone }); } catch { return "unknown timezone"; }
+  if (typeof g.timezone !== "string") return "timezone must be a string";
+  let today: string;
+  try { today = new Intl.DateTimeFormat("en-CA", { timeZone: g.timezone }).format(now); } catch { return "unknown timezone"; }
   const d = g.exchangeDate;
-  if ("exchangeDate" in b || !cur.exchangeDate) {
-    const real = typeof d === "string" && /^\d{4}-\d{2}-\d{2}$/.test(d) && new Date(`${d}T00:00:00Z`).toISOString().startsWith(d);
-    // ponytail: "today" is the UTC date, so the cutoff is off by up to a day in other zones
-    if (!real || d <= now.toISOString().slice(0, 10)) return "exchangeDate must be a real future date (YYYY-MM-DD)";
+  if (d !== cur.exchangeDate) {
+    const t = `${d}T00:00:00Z`;
+    const real = typeof d === "string" && /^\d{4}-\d{2}-\d{2}$/.test(d) && !isNaN(Date.parse(t)) && new Date(t).toISOString().startsWith(d);
+    if (!real || d <= today) return "exchangeDate must be a real future date (YYYY-MM-DD)";
   }
   return { name, budgetMin: g.budgetMin, budgetMax: g.budgetMax, houseRules, exchangeDate: d, timezone: g.timezone, gameOn: g.gameOn, revealAt: revealAtUtc(d, g.timezone) };
 }
@@ -86,9 +88,11 @@ groups.post("/api/join/:code", async (c) => {
   if (await c.env.DB.prepare("SELECT 1 x FROM group_members WHERE group_id = ? AND user_id = ?").bind(g.id, uid).first()) return c.json({ id: g.id });
   // One statement, so two racing joins cannot both squeeze past the cap.
   const r = await c.env.DB.prepare(
-    "INSERT INTO group_members (group_id, user_id, role, joined_at) SELECT id, ?, 'member', ? FROM groups WHERE id = ? AND draw_state = 'open' AND (SELECT count(*) FROM group_members WHERE group_id = ?) < ?",
+    "INSERT OR IGNORE INTO group_members (group_id, user_id, role, joined_at) SELECT id, ?, 'member', ? FROM groups WHERE id = ? AND draw_state = 'open' AND (SELECT count(*) FROM group_members WHERE group_id = ?) < ?",
   ).bind(uid, c.var.deps.now().toISOString(), g.id, g.id, CAP).run();
   if (r.meta.changes) return c.json({ id: g.id });
+  // A racing join by this same user may have won; that still counts as joined.
+  if (await c.env.DB.prepare("SELECT 1 x FROM group_members WHERE group_id = ? AND user_id = ?").bind(g.id, uid).first()) return c.json({ id: g.id });
   return g.drawState !== "open" ? fail(c, 409, "group_locked", "The draw has happened; this group is closed") : fail(c, 409, "group_full", "This group is full");
 });
 

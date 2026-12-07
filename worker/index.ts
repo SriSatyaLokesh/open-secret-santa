@@ -18,6 +18,7 @@ export function makeApp(deps: Partial<AppDeps> = {}) {
   app.route("/", account);
   app.use("/api/*", requireTerms);
   app.route("/", groups);
+  app.onError((_e, c) => fail(c, 500, "internal", "Something went wrong"));
   app.notFound((c) => fail(c, 404, "not_found", "Not found"));
   return app;
 }

@@ -31,7 +31,8 @@ describe("groups", () => {
     const bad = [
       { name: "" }, { name: "x".repeat(61) }, { budgetMin: 0 }, { budgetMin: 2000 }, { budgetMax: 10.5 },
       { exchangeDate: "2026-02-31" }, { exchangeDate: "2026-12-01" }, { exchangeDate: "2025-01-01" },
-      { exchangeDate: "24-12-2026" }, { timezone: "Mars/Olympus" },
+      { exchangeDate: "24-12-2026" }, { timezone: "Mars/Olympus" }, { timezone: ["UTC"] },
+      { exchangeDate: "2026-13-01" }, { exchangeDate: "2026-12-32" }, { exchangeDate: "2026-00-10" },
     ];
     const admin = await createUser("V");
     for (const b of bad) {
@@ -179,5 +180,27 @@ describe("groups", () => {
     const r = await api(admin, "POST", "/api/groups", body(), { ...deps, rng: () => seq[i++ % seq.length] });
     expect(r.status).toBe(200);
     expect(r.body.code).toBe("SSSSSS");
+  });
+
+  it("future-date cutoff uses the group's local date", async () => {
+    const admin = await createUser("Tz");
+    const late = { now: () => new Date("2026-12-23T20:00:00Z") }; // already Dec 24 in IST
+    expect((await api(admin, "POST", "/api/groups", body(), late)).status).toBe(400);
+    expect((await api(admin, "POST", "/api/groups", body({ timezone: "America/Los_Angeles" }), late)).status).toBe(200);
+  });
+
+  it("patch with an unchanged exchangeDate skips the date check", async () => {
+    const { admin, id } = await make();
+    const after = { now: () => new Date("2026-12-30T00:00:00Z") };
+    expect((await api(admin, "PATCH", `/api/groups/${id}`, { name: "Renamed", exchangeDate: "2026-12-24" }, after)).status).toBe(200);
+  });
+
+  it("concurrent joins by one user both succeed with one row", async () => {
+    const { id, code } = await make();
+    const u = await createUser("Racer");
+    const rs = await Promise.all([api(u, "POST", `/api/join/${code}`), api(u, "POST", `/api/join/${code}`)]);
+    expect(rs.map((r) => [r.status, r.body.id])).toEqual([[200, id], [200, id]]);
+    const n = await env.DB.prepare("SELECT COUNT(*) n FROM group_members WHERE group_id = ? AND user_id = ?").bind(id, u.id).first<{ n: number }>();
+    expect(n!.n).toBe(1);
   });
 });
