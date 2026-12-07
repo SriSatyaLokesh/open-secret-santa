@@ -30,10 +30,12 @@ function randomInput(r: () => number): DrawInput {
 describe("draw", () => {
   it("satisfies all invariants on 200 random inputs", () => {
     const r = mulberry32(42);
+    let oks = 0;
     for (let i = 0; i < 200; i++) {
       const input = randomInput(r);
       const res = draw(input, r);
       if (!res.ok) continue;
+      oks++;
       const { pairs } = res;
       const n = input.participants.length;
       expect(pairs.map((p) => p.santa).sort()).toEqual([...input.participants].sort());
@@ -50,6 +52,21 @@ describe("draw", () => {
         pairs.filter((p) => projectMates(p.santa, input).has(p.giftee)).length,
       );
     }
+    expect(oks).toBeGreaterThanOrEqual(190);
+  });
+
+  it("n=100: u0 may only give to u1 or u2 is still drawable", () => {
+    const participants = ids(100);
+    const neverPair = participants.slice(3).map((u) => ["u0", u] as [string, string]);
+    for (let seed = 0; seed < 10; seed++) {
+      expect(draw({ participants, projects: {}, neverPair }, mulberry32(seed)).ok).toBe(true);
+    }
+  });
+
+  it("n=100: u0 never-pairs with everyone is impossible", () => {
+    const participants = ids(100);
+    const neverPair = participants.slice(1).map((u) => ["u0", u] as [string, string]);
+    expect(draw({ participants, projects: {}, neverPair }, mulberry32(1))).toEqual({ ok: false, reason: "impossible" });
   });
 
   it("too_few under 4", () => {

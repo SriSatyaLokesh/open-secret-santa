@@ -28,19 +28,23 @@ function shuffle<T>(a: T[], rng: Rng): T[] {
   return a;
 }
 
-export function draw(input: DrawInput, rng: Rng, budget = { attempts: 3, maxSteps: 20_000 }): DrawResult {
+export function draw(input: DrawInput, rng: Rng, budget = { attempts: 3, maxSteps: 1_500 }): DrawResult {
   const { participants } = input;
   const n = participants.length;
   if (n < 4) return { ok: false, reason: "too_few" };
 
   const never = new Map(participants.map((u) => [u, new Set<string>()]));
   for (const [a, b] of input.neverPair) { never.get(a)?.add(b); never.get(b)?.add(a); }
+  const allowed = (u: string) => n - 1 - never.get(u)!.size; // never-pair is symmetric: same count as santa and as giftee
+  if (participants.some((u) => allowed(u) === 0)) return { ok: false, reason: "impossible" };
+  const scarceSet = new Set(participants.filter((u) => allowed(u) * 4 < n)); // few possible partners: hand these out first
+  const scarce = (u: string) => scarceSet.has(u);
   const mates = new Map(participants.map((u) => [u, projectMates(u, input)]));
   let best: { map: Map<string, string>; score: number } | null = null;
   let steps = 0;
 
   for (let attempt = 0; attempt < budget.attempts && steps <= budget.maxSteps; attempt++) {
-    const order = shuffle(participants, rng);
+    const order = shuffle(participants, rng).sort((a, b) => allowed(a) - allowed(b)); // most-constrained santa first (stable, so ties stay shuffled)
     const assigned = new Map<string, string>();
     const taken = new Set<string>();
 
@@ -51,8 +55,8 @@ export function draw(input: DrawInput, rng: Rng, budget = { attempts: 3, maxStep
       const ok = participants.filter(
         (g) => !taken.has(g) && g !== santa && !never.get(santa)!.has(g) && assigned.get(g) !== santa,
       );
-      // project-mates first, then others; each group drawn lazily (Fisher-Yates on demand) so rng is only spent on candidates tried
-      const groups = [ok.filter((g) => m.has(g)), ok.filter((g) => !m.has(g))];
+      // scarce giftees first, then project-mates, then others; each group drawn lazily (Fisher-Yates on demand) so rng is only spent on candidates tried
+      const groups = [ok.filter(scarce), ok.filter((g) => !scarce(g) && m.has(g)), ok.filter((g) => !scarce(g) && !m.has(g))];
       for (const grp of groups) while (grp.length) {
         const j = Math.floor(rng() * grp.length);
         const g = grp[j];
