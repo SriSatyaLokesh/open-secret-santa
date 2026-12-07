@@ -1,4 +1,4 @@
-import { defineConfig } from "vitest/config";
+import { configDefaults, defineConfig } from "vitest/config";
 import { cloudflareTest, readD1Migrations } from "@cloudflare/vitest-plugin";
 
 export default defineConfig({
@@ -10,5 +10,5 @@ export default defineConfig({
       },
     }),
   ],
-  test: { setupFiles: ["test/setup.ts"] },
+  test: { setupFiles: ["test/setup.ts"], exclude: [...configDefaults.exclude, ".claude/**"] },
 });
