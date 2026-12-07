@@ -1,0 +1,112 @@
+import { useEffect, useRef, useState } from "react";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
+import { api, ApiError, type Me } from "../api";
+import { GiftTag } from "../components/GiftTag";
+
+export const TAGLINE = "Draw names, drop hints, guess your Santa. No ads, and even the host can't peek.";
+const TERMS = [
+  "I'm 18 or older.",
+  "Secret Santa stores my name, my email and what I write on my card.",
+  "My address is deleted 30 days after the reveal, and everything else about the group 60 days after.",
+  "No ads, no affiliate links. Ever.",
+];
+// Same-origin path only, like the server's check; never back to this page, or the skeleton would never resolve.
+const safe = (n: string | null) => (n && /^\/(?![/\\?]|$)/.test(n) ? n : "/groups");
+
+type View = "loading" | "signin" | "terms" | "error";
+
+export function Landing() {
+  const [params] = useSearchParams();
+  const next = safe(params.get("next"));
+  const signinFailed = params.get("error") === "signin";
+  const navigate = useNavigate();
+  const [view, setView] = useState<View>("loading");
+  const [busy, setBusy] = useState(false);
+  const [termsError, setTermsError] = useState("");
+  const termsHeading = useRef<HTMLHeadingElement>(null);
+
+  const load = () => {
+    setView("loading");
+    api<Me>("GET", "/api/me").then(
+      (me) => (me.acceptedTermsAt ? navigate(next, { replace: true }) : setView("terms")),
+      (e) => setView(e instanceof ApiError && e.status === 401 ? "signin" : "error"),
+    );
+  };
+  useEffect(load, []);
+  useEffect(() => { if (view === "terms") termsHeading.current?.focus(); }, [view]);
+
+  const agree = async () => {
+    setBusy(true);
+    setTermsError("");
+    try {
+      await api("POST", "/api/me/accept-terms");
+      navigate(next, { replace: true });
+    } catch {
+      setTermsError("That didn't save. Check your connection and press I agree again.");
+      setBusy(false);
+    }
+  };
+
+  // A first sign-in lands on `next`, whose API call sends it back here for the terms.
+  const signInHref = `/auth/google/start?next=${encodeURIComponent(next)}`;
+  const invited = next.startsWith("/join/");
+
+  return (
+    <main className="app min-h-dvh content-center d:grid-cols-2 d:items-center d:gap-x-16">
+      <section className="how hidden d:grid gap-4 content-center" aria-labelledby="how-h">
+        <h2 id="how-h" className="text-display-s max-w-[14ch]">How it works</h2>
+        <ol>
+          <li>Join with an invite link.</li>
+          <li>Add your wishlist and hints.</li>
+          <li>Names are drawn. Guess who got you.</li>
+        </ol>
+      </section>
+
+      <div className="grid gap-4 w-full d:max-w-[440px] d:justify-self-center">
+        {view === "loading" ? (
+          <GiftTag variant="still" aria-busy="true" aria-label="Loading">
+            <div className="skel h-12 w-4/5" />
+            <div className="skel w-full" />
+            <div className="skel w-3/5" />
+            <div className="skel min-h-[54px]" />
+          </GiftTag>
+        ) : (
+          <GiftTag aria-label={view === "terms" ? "Terms" : "Welcome"}>
+            {view === "terms" ? (
+              <div className="tag-face" key="back">
+                <h2 ref={termsHeading} tabIndex={-1} className="text-xl">Before you start</h2>
+                <ul className="ticks">{TERMS.map((t) => <li key={t}>{t}</li>)}</ul>
+                <p className="small">The details are in the <Link to="/privacy">privacy notice</Link>.</p>
+                {termsError && <p className="err-text" role="alert">{termsError}</p>}
+                <button className="btn btn--primary w-full" type="button" onClick={agree} disabled={busy}>
+                  {busy ? "Saving…" : "I agree"}
+                </button>
+              </div>
+            ) : (
+              <div className="grid gap-4" key="front">
+                <h1 className="text-display-s max-w-[14ch]">Secret Santa, without the spoilers.</h1>
+                <p className="lede">{TAGLINE}</p>
+                {invited && <p className="pill pill--mint">You have an invite. Sign in to see it.</p>}
+                {view === "error" && (
+                  <div className="err-note" role="alert">
+                    <strong>We couldn't check whether you're signed in.</strong>
+                    <span className="muted">Your connection may have dropped. Nothing was lost.</span>
+                    <button className="btn btn--small" type="button" onClick={load}>Try again</button>
+                  </div>
+                )}
+                {view === "signin" && signinFailed && (
+                  <div className="err-note" role="alert">
+                    <strong>Google sign-in didn't finish.</strong>
+                    <span className="muted">Nothing was saved. Try once more.</span>
+                  </div>
+                )}
+                <a className="btn btn--primary w-full" href={signInHref}>{signinFailed ? "Try Google again" : "Sign in with Google"}</a>
+              </div>
+            )}
+          </GiftTag>
+        )}
+        <p className="small text-center"><Link to="/privacy">Privacy notice</Link></p>
+      </div>
+    </main>
+  );
+}

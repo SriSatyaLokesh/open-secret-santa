@@ -78,7 +78,7 @@ const byCode = (c: Context<G>) =>
 groups.get("/api/join/:code", async (c) => {
   const g = await byCode(c);
   if (!g) return fail(c, 404, "not_found", "No group with that code");
-  return c.json({ name: g.name, budgetMin: g.budgetMin, budgetMax: g.budgetMax, exchangeDate: g.exchangeDate, memberCount: g.memberCount });
+  return c.json({ name: g.name, budgetMin: g.budgetMin, budgetMax: g.budgetMax, exchangeDate: g.exchangeDate, memberCount: g.memberCount, drawState: g.drawState });
 });
 
 groups.post("/api/join/:code", async (c) => {
