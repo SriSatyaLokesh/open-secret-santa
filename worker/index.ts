@@ -12,7 +12,7 @@ import { fail } from "./http";
 export function makeApp(deps: Partial<AppDeps> = {}) {
   const app = new Hono<AppEnv>();
   app.use(async (c, next) => {
-    c.set("deps", { googleFetch: fetch, now: () => new Date(), rng: cryptoRng, ...deps });
+    c.set("deps", { googleFetch: fetch.bind(globalThis), now: () => new Date(), rng: cryptoRng, ...deps });
     await next();
   });
   app.get("/api/health", (c) => c.json({ ok: true }));
