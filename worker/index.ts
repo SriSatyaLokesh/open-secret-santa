@@ -4,6 +4,7 @@ import { auth, requireTerms, requireUser } from "./auth";
 import { cryptoRng, type AppDeps, type AppEnv } from "./env";
 import { drawRoutes } from "./drawRoutes";
 import { groups } from "./groups";
+import { thread } from "./thread";
 import { fail } from "./http";
 
 export function makeApp(deps: Partial<AppDeps> = {}) {
@@ -20,6 +21,7 @@ export function makeApp(deps: Partial<AppDeps> = {}) {
   app.use("/api/*", requireTerms);
   app.route("/", groups);
   app.route("/", drawRoutes);
+  app.route("/", thread);
   app.onError((err, c) => (console.error(err), fail(c, 500, "internal", "Something went wrong")));
   app.notFound((c) => fail(c, 404, "not_found", "Not found"));
   return app;
