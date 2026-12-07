@@ -204,6 +204,6 @@ describe("privacy sweep (spec §8)", () => {
     const r = await collect(d.out, d);
     for (const p of groupPaths) expect([p, r[`/api/groups/${d.gid}${p}`].status]).toEqual([p, 404]);
     expect(r["/api/groups"].body.map((g: any) => g.id)).toEqual([d.g2]);
-    expect(Object.keys(r[`/api/join/${d.code}`].body).sort()).toEqual(["budgetMax", "budgetMin", "exchangeDate", "memberCount", "name"]);
+    expect(Object.keys(r[`/api/join/${d.code}`].body).sort()).toEqual(["budgetMax", "budgetMin", "drawState", "exchangeDate", "memberCount", "name"]);
   });
 });
