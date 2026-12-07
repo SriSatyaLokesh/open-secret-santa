@@ -41,7 +41,7 @@ export function DeleteAccount() {
       <AlertDialogTrigger asChild>
         <Button variant="ghost">Delete my account</Button>
       </AlertDialogTrigger>
-      <AlertDialogContent>
+      <AlertDialogContent onEscapeKeyDown={(e) => busy && e.preventDefault()}>
         <AlertDialogTitle>Delete your account?</AlertDialogTitle>
         <AlertDialogDescription asChild>
           <ul className="grid gap-2 m-0 pl-5">
@@ -53,8 +53,8 @@ export function DeleteAccount() {
         </AlertDialogDescription>
         {error && <p className="err-text" role="alert">{error}</p>}
         <AlertDialogFooter>
-          <AlertDialogCancel>Keep my account</AlertDialogCancel>
-          {/* plain Button, not AlertDialogAction: the dialog must stay open to show an error */}
+          <AlertDialogCancel disabled={busy}>Keep my account</AlertDialogCancel>
+          {/* plain Button, not AlertDialog.Action (which closes): the dialog must stay open to show an error */}
           <Button type="button" onClick={remove} disabled={busy}>{busy ? "Deleting…" : "Delete my account"}</Button>
         </AlertDialogFooter>
       </AlertDialogContent>

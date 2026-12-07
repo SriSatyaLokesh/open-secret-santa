@@ -10,7 +10,7 @@ const stock =
   "[--edge:5px] bg-[image:var(--grain),var(--fibre)] text-ink transition-[translate,box-shadow] duration-(--dur-micro) ease-snap hover:[--edge:7px] hover:-translate-y-0.5 active:[--edge:1px] active:translate-y-1 focus-visible:transition-none disabled:translate-none disabled:[--edge:5px] aria-disabled:translate-none aria-disabled:[--edge:5px]"
 
 const buttonVariants = cva(
-  "inline-flex shrink-0 items-center justify-center gap-2 rounded-stock text-center text-base leading-none font-semibold no-underline cursor-pointer disabled:cursor-not-allowed disabled:opacity-45 aria-disabled:cursor-not-allowed aria-disabled:opacity-45 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
+  "inline-flex shrink-0 items-center justify-center gap-2 rounded-stock text-center text-base leading-none font-semibold no-underline cursor-pointer disabled:cursor-not-allowed disabled:opacity-45 aria-disabled:cursor-not-allowed aria-disabled:opacity-45",
   {
     variants: {
       variant: {
@@ -18,10 +18,8 @@ const buttonVariants = cva(
         default: `${stock} bg-primary text-primary-foreground ease-spring shadow-[0_var(--edge)_0_0_var(--color-accent-deep),2px_calc(var(--edge)+4px)_10px_-3px_color-mix(in_oklab,var(--color-ink)_32%,transparent)]`,
         // .btn: card stock
         secondary: `${stock} bg-card shadow-[inset_0_0_0_1px_var(--color-rule),0_var(--edge)_0_0_var(--color-edge)]`,
-        outline: `${stock} bg-card shadow-[inset_0_0_0_1px_var(--color-rule),0_var(--edge)_0_0_var(--color-edge)]`,
-        // .quiet: underlined text action
+        // .quiet: underlined text action (sizing in compoundVariants so it beats `size`)
         ghost: "",
-        link: "",
       },
       size: {
         default: "min-h-[54px] px-6",
@@ -29,7 +27,7 @@ const buttonVariants = cva(
       },
     },
     compoundVariants: [
-      { variant: ["ghost", "link"], class: "min-h-11 min-w-11 px-2 text-base bg-transparent text-accent-2 underline" },
+      { variant: "ghost", class: "min-h-11 min-w-11 px-2 text-base bg-transparent text-accent-2 underline" },
     ],
     defaultVariants: {
       variant: "default",

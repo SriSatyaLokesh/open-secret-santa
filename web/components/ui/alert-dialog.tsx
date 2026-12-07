@@ -50,21 +50,6 @@ function AlertDialogTitle({
 
 const AlertDialogDescription = AlertDialogPrimitive.Description
 
-// Closes the dialog. For an async confirm that must stay open on error, use a
-// plain <Button> instead (see Topbar DeleteAccount).
-function AlertDialogAction({
-  variant = "default",
-  size = "default",
-  ...props
-}: React.ComponentProps<typeof AlertDialogPrimitive.Action> &
-  Pick<React.ComponentProps<typeof Button>, "variant" | "size">) {
-  return (
-    <Button variant={variant} size={size} asChild>
-      <AlertDialogPrimitive.Action data-slot="alert-dialog-action" {...props} />
-    </Button>
-  )
-}
-
 function AlertDialogCancel({
   variant = "secondary",
   size = "default",
@@ -80,7 +65,6 @@ function AlertDialogCancel({
 
 export {
   AlertDialog,
-  AlertDialogAction,
   AlertDialogCancel,
   AlertDialogContent,
   AlertDialogDescription,

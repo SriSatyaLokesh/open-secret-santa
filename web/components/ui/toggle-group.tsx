@@ -3,8 +3,10 @@ import { cva, type VariantProps } from "class-variance-authority"
 import { cn } from "@/lib/utils"
 import { ToggleGroup as ToggleGroupPrimitive } from "radix-ui"
 
-// Three Hum looks for pressed-state groups. type="multiple" items expose
-// aria-pressed; type="single" items are role="radio" with aria-checked.
+// Three Hum looks for pressed-state groups. type="multiple" items are
+// aria-pressed buttons, each its own Tab stop (rovingFocus off, as the old
+// checkbox chips were); type="single" items are role="radio" + aria-checked
+// with Radix roving focus (one Tab stop, arrow keys move), like a radio group.
 const groupVariants = cva("", {
   variants: {
     variant: {
@@ -43,6 +45,7 @@ function ToggleGroup({
       <ToggleGroupPrimitive.Root
         data-slot="toggle-group"
         data-variant={variant}
+        rovingFocus={props.type !== "multiple"}
         className={cn(groupVariants({ variant }), className)}
         {...props}
       />
