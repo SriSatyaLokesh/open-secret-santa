@@ -32,10 +32,8 @@
 }
 
 /* styles.css mixes --color-ink into shadows; ink is light here, so use black. */
-.btn--primary { @variant dark { box-shadow: 0 var(--edge) 0 0 var(--color-accent-deep), 2px calc(var(--edge) + 4px) 10px -3px oklch(0% 0 0 / 0.5); } }
 .gift-tag, .door { @variant dark { &::before { box-shadow: inset 0 2px 3px oklch(0% 0 0 / 0.55); } } }
 .env { @variant dark { &::before { background: oklch(0% 0 0 / 0.16); } } }
-dialog.sheet { @variant dark { &::backdrop { background: oklch(0% 0 0 / 0.6); } } }
 /* 60% pear over a dark card is mid-tone: neither ink reads on it */
 .kind--hint { @variant dark { background: color-mix(in oklab, var(--color-accent) 28%, var(--color-card)); } }
 /* switch thumb is --color-ink (light) and would vanish on pear */

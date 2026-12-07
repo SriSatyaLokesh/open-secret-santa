@@ -1,6 +1,8 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { createBrowserRouter, Link, Outlet, RouterProvider, ScrollRestoration } from "react-router-dom";
+import { Alert } from "@/components/ui/alert";
+import { Button } from "@/components/ui/button";
 import { Topbar } from "./components/Topbar";
 import { Group } from "./pages/Group";
 import { Groups } from "./pages/Groups";
@@ -15,10 +17,10 @@ function Notice({ title }: { title: string }) {
   return (
     <main className="app">
       <Topbar />
-      <section className="card errbox">
+      <Alert variant="error">
         <h1>{title}</h1>
-        <Link className="btn btn--primary" to="/groups">Back to my groups</Link>
-      </section>
+        <Button asChild><Link to="/groups">Back to my groups</Link></Button>
+      </Alert>
     </main>
   );
 }
