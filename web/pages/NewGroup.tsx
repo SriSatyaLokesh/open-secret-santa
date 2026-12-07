@@ -3,6 +3,13 @@ import { Link } from "react-router-dom";
 import { api, ApiError } from "../api";
 import { GiftTag } from "../components/GiftTag";
 import { Topbar } from "../components/Topbar";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
 
 const ymd = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 const tomorrow = () => { const d = new Date(); d.setDate(d.getDate() + 1); return ymd(d); };
@@ -20,7 +27,7 @@ function Invite({ name, code }: { name: string; code: string }) {
     );
   return (
     <GiftTag aria-labelledby="inv-h">
-      <span className="pill pill--coral">Group created</span>
+      <Badge variant="coral">Group created</Badge>
       <h2 id="inv-h" ref={heading} tabIndex={-1} className="text-xl max-w-none">Invite people to {name}</h2>
       <p className="muted">Anyone with this link or code can join until names are drawn.</p>
       <div className="code" role="img" aria-label={`Code ${code.split("").join(" ")}`}>
@@ -28,13 +35,13 @@ function Invite({ name, code }: { name: string; code: string }) {
       </div>
       <p className="text-sm [overflow-wrap:anywhere]"><a href={link}>{link}</a></p>
       <div className="flex flex-wrap gap-3">
-        <a className="btn btn--primary flex-[1_1_200px]" href={`https://wa.me/?text=${encodeURIComponent(message)}`} target="_blank" rel="noopener">
-          Share on WhatsApp
-        </a>
-        <button className="btn flex-[1_1_200px]" type="button" onClick={copy}>Copy invite link</button>
+        <Button asChild className="flex-[1_1_200px]">
+          <a href={`https://wa.me/?text=${encodeURIComponent(message)}`} target="_blank" rel="noopener">Share on WhatsApp</a>
+        </Button>
+        <Button variant="secondary" className="flex-[1_1_200px]" type="button" onClick={copy}>Copy invite link</Button>
       </div>
       <p className="text-sm text-mint-deep min-h-[1.4em]" role="status">{copied}</p>
-      <Link className="btn btn--small justify-self-start" to="/groups">Done, back to my groups</Link>
+      <Button variant="secondary" size="sm" className="justify-self-start" asChild><Link to="/groups">Done, back to my groups</Link></Button>
     </GiftTag>
   );
 }
@@ -88,41 +95,41 @@ export function NewGroup() {
       <div className="grid gap-4 w-full d:max-w-[640px]">
         {created ? <Invite {...created} /> : (
           <>
-            <Link className="quiet justify-self-start inline-flex items-center" to="/groups">Back</Link>
-            <form className="card grid gap-4" onSubmit={submit} aria-labelledby="new-h">
+            <Button variant="ghost" className="justify-self-start" asChild><Link to="/groups">Back</Link></Button>
+            <Card asChild className="grid gap-4"><form onSubmit={submit} aria-labelledby="new-h">
               <h1 id="new-h">Create a group</h1>
-              <div className="field">
-                <label htmlFor="name">Group name</label>
-                <input id="name" name="name" required maxLength={60} autoComplete="off" placeholder="Payments Pod" />
+              <div className="grid gap-1 min-w-0">
+                <Label htmlFor="name">Group name</Label>
+                <Input id="name" name="name" required maxLength={60} autoComplete="off" placeholder="Payments Pod" />
               </div>
               <div className="grid grid-cols-2 gap-3">
-                <div className="field">
-                  <label htmlFor="budgetMin">Budget from (₹)</label>
-                  <input id="budgetMin" name="budgetMin" type="number" inputMode="numeric" required min={1} step={1} defaultValue={500} />
+                <div className="grid gap-1 min-w-0">
+                  <Label htmlFor="budgetMin">Budget from (₹)</Label>
+                  <Input id="budgetMin" name="budgetMin" type="number" inputMode="numeric" required min={1} step={1} defaultValue={500} />
                 </div>
-                <div className="field">
-                  <label htmlFor="budgetMax">Budget up to (₹)</label>
-                  <input id="budgetMax" name="budgetMax" type="number" inputMode="numeric" required min={1} step={1} defaultValue={1000}
+                <div className="grid gap-1 min-w-0">
+                  <Label htmlFor="budgetMax">Budget up to (₹)</Label>
+                  <Input id="budgetMax" name="budgetMax" type="number" inputMode="numeric" required min={1} step={1} defaultValue={1000}
                     aria-invalid={!!budgetError} aria-describedby={budgetError ? "budget-err" : undefined} />
                 </div>
                 {budgetError && <p id="budget-err" className="err-text col-span-2" role="alert">{budgetError}</p>}
               </div>
-              <div className="field">
-                <label htmlFor="houseRules">House rules</label>
-                <textarea id="houseRules" name="houseRules" maxLength={1000} placeholder="No mugs, no candles. Something you would want yourself." />
+              <div className="grid gap-1 min-w-0">
+                <Label htmlFor="houseRules">House rules</Label>
+                <Textarea id="houseRules" name="houseRules" maxLength={1000} placeholder="No mugs, no candles. Something you would want yourself." />
               </div>
-              <div className="field">
-                <label htmlFor="exchangeDate">Exchange date</label>
-                <input id="exchangeDate" name="exchangeDate" type="date" required min={tomorrow()} aria-describedby="date-help" />
-                <span id="date-help" className="help">The day everyone hands over their gift. Names are revealed at 9 am that day.</span>
+              <div className="grid gap-1 min-w-0">
+                <Label htmlFor="exchangeDate">Exchange date</Label>
+                <Input id="exchangeDate" name="exchangeDate" type="date" required min={tomorrow()} aria-describedby="date-help" />
+                <span id="date-help" className="text-sm text-muted">The day everyone hands over their gift. Names are revealed at 9 am that day.</span>
               </div>
-              <label className="check">
-                <input type="checkbox" name="gameOn" defaultChecked />
-                <span><b>Hint &amp; Guess</b><span className="small">Giftees can send anonymous hints, and you can guess who your Santa is.</span></span>
-              </label>
+              <Label className="flex gap-3 items-start min-h-11 cursor-pointer text-base text-ink">
+                <Checkbox name="gameOn" defaultChecked />
+                <span><b className="block font-semibold">Hint &amp; Guess</b><span className="small">Giftees can send anonymous hints, and you can guess who your Santa is.</span></span>
+              </Label>
               {error && <p className="err-text" role="alert">{error}</p>}
-              <button className="btn btn--primary" type="submit" disabled={busy}>{busy ? "Creating…" : "Create group"}</button>
-            </form>
+              <Button type="submit" disabled={busy}>{busy ? "Creating…" : "Create group"}</Button>
+            </form></Card>
           </>
         )}
       </div>

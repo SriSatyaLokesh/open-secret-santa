@@ -4,6 +4,12 @@ import { api, fmtDate, type Me } from "../api";
 import { Countdown } from "../components/Countdown";
 import { tagClass } from "../components/GiftTag";
 import { DeleteAccount, signOut, Topbar } from "../components/Topbar";
+import { Alert } from "@/components/ui/alert";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Skeleton } from "@/components/ui/skeleton";
 
 type Group = { id: string; name: string; role: string; drawState: "open" | "drawn" | "locked" | "revealed"; exchangeDate: string };
 type Data = { me: Me; groups: Group[] };
@@ -24,13 +30,13 @@ function CodeDoor() {
       <h2 id="code-h" className="text-xl max-w-none">Have a code?</h2>
       <form className="grid gap-2" onSubmit={submit} noValidate>
         <div className="flex gap-3 items-end">
-          <div className="field flex-1">
-            <label htmlFor="code">6-character code</label>
-            <input id="code" name="code" maxLength={6} autoComplete="off" autoCapitalize="characters" spellCheck={false}
+          <div className="grid gap-1 min-w-0 flex-1">
+            <Label htmlFor="code">6-character code</Label>
+            <Input id="code" name="code" maxLength={6} autoComplete="off" autoCapitalize="characters" spellCheck={false}
               className="uppercase font-outlier" aria-invalid={!!error} aria-describedby={error ? "code-err" : undefined}
               onInput={() => setError("")} />
           </div>
-          <button className="btn" type="submit">Join</button>
+          <Button variant="secondary" type="submit">Join</Button>
         </div>
         <p id="code-err" className="err-text min-h-[1.4em]" role="alert">{error}</p>
       </form>
@@ -44,7 +50,7 @@ function Doors({ wide }: { wide: boolean }) {
       <section className="card door" aria-labelledby="start-h">
         <h2 id="start-h" className="text-xl max-w-none">Start a group</h2>
         <p className="muted">Set a budget and a date, then invite people.</p>
-        <Link className="btn btn--primary" to="/groups/new">Create a group</Link>
+        <Button asChild><Link to="/groups/new">Create a group</Link></Button>
       </section>
       <CodeDoor />
     </div>
@@ -57,8 +63,8 @@ function GroupTag({ g }: { g: Group }) {
       <Link className={`${tagClass("still")} grow gap-2 pb-4 h-full`} to={`/g/${g.id}`}>
         <h3 className="text-lg [overflow-wrap:anywhere]">{g.name}</h3>
         <div className="flex flex-wrap gap-2">
-          <span className="pill">{g.role === "admin" ? "You run it" : "Member"}</span>
-          <span className={`pill ${g.drawState === "open" ? "" : "pill--mint"}`}>{DRAW[g.drawState]}</span>
+          <Badge>{g.role === "admin" ? "You run it" : "Member"}</Badge>
+          <Badge variant={g.drawState === "open" ? "default" : "mint"}>{DRAW[g.drawState]}</Badge>
         </div>
         <p className="muted">Gifts swapped on {fmtDate(g.exchangeDate)}, <Countdown date={g.exchangeDate} /></p>
       </Link>
@@ -84,7 +90,7 @@ export function Groups() {
       {data && (
         <div className="flex flex-wrap items-center justify-end gap-2 small">
           <span className="hidden min-[520px]:inline">Signed in as {data.me.name}</span>
-          <button className="quiet" type="button" onClick={signOut}>Sign out</button>
+          <Button variant="ghost" type="button" onClick={signOut}>Sign out</Button>
           <DeleteAccount />
         </div>
       )}
@@ -95,11 +101,11 @@ export function Groups() {
     return (
       <main className="app">
         {top}
-        <section className="card errbox d:max-w-[62ch]" role="alert">
+        <Alert variant="error" role="alert" className="d:max-w-[62ch]">
           <h1 className="text-xl max-w-none">We couldn't load your groups</h1>
           <p className="muted">Your connection may have dropped. Nothing was lost.</p>
-          <button className="btn btn--primary" type="button" onClick={load}>Try again</button>
-        </section>
+          <Button type="button" onClick={load}>Try again</Button>
+        </Alert>
       </main>
     );
 
@@ -107,18 +113,18 @@ export function Groups() {
     return (
       <main className="app" aria-busy="true" aria-label="Loading your groups">
         {top}
-        <div className="skel h-8 w-3/5" />
+        <Skeleton className="h-8 w-3/5" />
         <div className="grid gap-10 d:grid-cols-[360px_minmax(0,1fr)]">
           <div className="grid gap-4 min-[520px]:grid-cols-2 d:grid-cols-1 self-start">
-            <div className="skel h-[180px] rounded-card" />
-            <div className="skel h-[180px] rounded-card" />
+            <Skeleton className="h-[180px] rounded-card" />
+            <Skeleton className="h-[180px] rounded-card" />
           </div>
           <ul className="grid gap-10 d:grid-cols-2 d:gap-x-6 list-none m-0 p-0 pt-3">
             {[0, 1].map((i) => (
               <li key={i} className={`${tagClass("still")} gap-2 pb-4`}>
-                <div className="skel h-6 w-[55%]" />
-                <div className="skel w-4/5" />
-                <div className="skel w-2/5" />
+                <Skeleton className="h-6 w-[55%]" />
+                <Skeleton className="w-4/5" />
+                <Skeleton className="w-2/5" />
               </li>
             ))}
           </ul>

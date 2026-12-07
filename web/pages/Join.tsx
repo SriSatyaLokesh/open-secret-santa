@@ -4,6 +4,15 @@ import { api, ApiError, fmtDate, inr } from "../api";
 import { Countdown } from "../components/Countdown";
 import { GiftTag } from "../components/GiftTag";
 import { Topbar } from "../components/Topbar";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Skeleton } from "@/components/ui/skeleton";
+import { Textarea } from "@/components/ui/textarea";
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 
 type Preview = { name: string; budgetMin: number; budgetMax: number; exchangeDate: string; memberCount: number; drawState: string; member: boolean; id?: string };
 type Project = { id: string; name: string };
@@ -31,7 +40,7 @@ function Shell({ step, children }: { step: number; children: ReactNode }) {
     <main className="app">
       {step === 1 || step === 2 ? (
         <div className="topbar justify-start w-full max-w-[560px] mx-auto">
-          <button className="quiet" type="button" onClick={() => navigate(-1)}>Back</button>
+          <Button variant="ghost" type="button" onClick={() => navigate(-1)}>Back</Button>
           <ol className="steps flex-1" aria-hidden="true">
             {STEPS.map((s, i) => <li key={s} data-s={i < step ? "done" : i === step ? "now" : ""} />)}
           </ol>
@@ -44,11 +53,11 @@ function Shell({ step, children }: { step: number; children: ReactNode }) {
 
 function Problem({ title, body, action }: { title: string; body: string; action: ReactNode }) {
   return (
-    <section className="card errbox mt-6" role="alert">
+    <Alert variant="error" role="alert" className="mt-6">
       <h1>{title}</h1>
       <p className="lede">{body}</p>
       {action}
-    </section>
+    </Alert>
   );
 }
 
@@ -68,12 +77,12 @@ export function Join() {
     return (
       <Shell step={3}>
         <GiftTag variant="coral" className="mt-10 d:p-10">
-          <span className="pill pill--mint">{s.sitOut ? "You are sitting out" : "You are in"}</span>
+          <Badge variant="mint">{s.sitOut ? "You are sitting out" : "You are in"}</Badge>
           <h1 ref={heading} tabIndex={-1} className="text-3xl [overflow-wrap:anywhere]">{s.sitOut ? "Maybe next year." : `Welcome to ${s.name}.`}</h1>
           <p className="lede">{s.sitOut
             ? "Nobody can see that you are sitting out. You can change your mind before the draw."
             : "You can edit your card and wishlist any time before names are drawn."}</p>
-          <Link className="btn btn--primary" to={`/g/${s.id}`}>Go to the group</Link>
+          <Button asChild><Link to={`/g/${s.id}`}>Go to the group</Link></Button>
         </GiftTag>
       </Shell>
     );
@@ -109,21 +118,21 @@ function InviteStep({ code, onJoined }: { code: string; onJoined: (id: string, n
     const known = ERRORS[error];
     if (known) {
       const [title, body] = known(g?.name);
-      return <Problem title={title} body={body} action={<Link className="btn btn--primary" to="/groups">{error === "not_found" ? "Enter a different code" : "Back to my groups"}</Link>} />;
+      return <Problem title={title} body={body} action={<Button asChild><Link to="/groups">{error === "not_found" ? "Enter a different code" : "Back to my groups"}</Link></Button>} />;
     }
     const [title, body] = error === "rate_limited"
       ? ["Too many tries. Wait a minute.", "You've tried a lot of invites in a short time. Wait a minute, then try again."]
       : ["We couldn't open this invite.", "Your connection may have dropped. Nothing was lost."];
     return <Problem title={title} body={body}
-      action={<button className="btn btn--primary" type="button" onClick={g ? join : load}>Try again</button>} />;
+      action={<Button type="button" onClick={g ? join : load}>Try again</Button>} />;
   }
 
   if (!g)
     return (
       <div className="grid gap-4 mt-6" aria-busy="true" aria-label="Loading invite">
-        <div className="skel min-h-10 w-[70%]" />
-        <div className="skel min-h-[220px] rounded-card" />
-        <div className="skel min-h-[54px]" />
+        <Skeleton className="min-h-10 w-[70%]" />
+        <Skeleton className="min-h-[220px] rounded-card" />
+        <Skeleton className="min-h-[54px]" />
       </div>
     );
 
@@ -139,14 +148,14 @@ function InviteStep({ code, onJoined }: { code: string; onJoined: (id: string, n
         <div className="col-span-2"><dt>Already in</dt><dd>{g.memberCount === 1 ? "1 person" : `${g.memberCount} people`}</dd></div>
       </dl>
       {g.drawState === "open" ? (
-        <button className="btn btn--primary" type="button" onClick={join} disabled={busy}>{busy ? "Joining…" : `Join ${g.name}`}</button>
+        <Button type="button" onClick={join} disabled={busy}>{busy ? "Joining…" : `Join ${g.name}`}</Button>
       ) : (
         <>
-          <div className="err-note" role="alert">
-            <strong>{ERRORS.group_locked()[0]}</strong>
-            <span className="muted">{ERRORS.group_locked()[1]}</span>
-          </div>
-          <Link className="btn btn--primary" to="/groups">Back to my groups</Link>
+          <Alert role="alert">
+            <AlertTitle>{ERRORS.group_locked()[0]}</AlertTitle>
+            <AlertDescription>{ERRORS.group_locked()[1]}</AlertDescription>
+          </Alert>
+          <Button asChild><Link to="/groups">Back to my groups</Link></Button>
         </>
       )}
     </GiftTag>
@@ -203,36 +212,32 @@ function ProjectsStep({ id, heading, onDone }: StepProps & { onDone: () => void 
         <p className="lede">Your Santa will most likely be someone you've worked with.</p>
         {projects === null && !error ? (
           <div className="flex flex-wrap gap-2" aria-busy="true" aria-label="Loading projects">
-            {[40, 28, 34].map((w) => <div key={w} className="skel h-11" style={{ width: `${w}%` }} />)}
+            {[40, 28, 34].map((w) => <Skeleton key={w} className="h-11" style={{ width: `${w}%` }} />)}
           </div>
         ) : projects && (
-          <fieldset className="flex flex-wrap gap-2 m-0 p-0 border-0 min-w-0">
+          <fieldset className="grid gap-2 m-0 p-0 border-0 min-w-0">
             <legend className="small mb-2">Projects you've worked on</legend>
             {projects.length === 0 && <p className="small">No projects yet. Add the first one below.</p>}
-            {projects.map((p) => (
-              <label key={p.id} className="chip">
-                <input type="checkbox" checked={picked.includes(p.id)}
-                  onChange={(e) => setPicked((ids) => (e.target.checked ? [...ids, p.id] : ids.filter((x) => x !== p.id)))} />
-                <span>{p.name}</span>
-              </label>
-            ))}
+            <ToggleGroup type="multiple" variant="chip" value={picked} onValueChange={setPicked}>
+              {projects.map((p) => <ToggleGroupItem key={p.id} value={p.id}>{p.name}</ToggleGroupItem>)}
+            </ToggleGroup>
           </fieldset>
         )}
         <div className="flex gap-2 items-end">
-          <div className="field flex-1">
-            <label htmlFor="np">Not listed? Add a project</label>
-            <input id="np" value={draft} maxLength={60} autoComplete="off" placeholder="Project name"
+          <div className="grid gap-1 min-w-0 flex-1">
+            <Label htmlFor="np">Not listed? Add a project</Label>
+            <Input id="np" value={draft} maxLength={60} autoComplete="off" placeholder="Project name"
               onChange={(e) => setDraft(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); add(); } }} />
           </div>
-          <button className="btn btn--small" type="button" onClick={add} disabled={projects === null}>Add</button>
+          <Button variant="secondary" size="sm" type="button" onClick={add} disabled={projects === null}>Add</Button>
         </div>
         <p className="small">New projects join the list for everyone in the group.</p>
         {error && (
-          <p className="err-text" role="alert">{error} {projects === null && <button className="quiet" type="button" onClick={load}>Try again</button>}</p>
+          <p className="err-text" role="alert">{error} {projects === null && <Button variant="ghost" type="button" onClick={load}>Try again</Button>}</p>
         )}
         <div className="flex flex-wrap gap-3 items-center">
-          <button className="btn btn--primary flex-[1_1_200px]" type="submit" disabled={busy || projects === null}>{busy ? "Saving…" : "Continue"}</button>
-          <button className="quiet" type="button" onClick={onDone}>Skip for now</button>
+          <Button className="flex-[1_1_200px]" type="submit" disabled={busy || projects === null}>{busy ? "Saving…" : "Continue"}</Button>
+          <Button variant="ghost" type="button" onClick={onDone}>Skip for now</Button>
         </div>
       </form>
     </GiftTag>
@@ -268,27 +273,27 @@ function WishStep({ id, heading, onDone }: StepProps & { onDone: (sitOut: boolea
         <h1 ref={heading} tabIndex={-1} className="text-3xl">Any wish to start?</h1>
         <p className="lede">One idea is enough, or a line about you. Your Santa only sees it after names are drawn.</p>
         <div className="grid grid-cols-[1fr_120px] gap-3">
-          <div className="field">
-            <label htmlFor="wt">What would you like?</label>
-            <input id="wt" name="title" maxLength={120} autoComplete="off" placeholder="A paperback" />
+          <div className="grid gap-1 min-w-0">
+            <Label htmlFor="wt">What would you like?</Label>
+            <Input id="wt" name="title" maxLength={120} autoComplete="off" placeholder="A paperback" />
           </div>
-          <div className="field">
-            <label htmlFor="wp">Rough price (₹)</label>
-            <input id="wp" name="price" type="number" inputMode="numeric" min={0} step={1} />
+          <div className="grid gap-1 min-w-0">
+            <Label htmlFor="wp">Rough price (₹)</Label>
+            <Input id="wp" name="price" type="number" inputMode="numeric" min={0} step={1} />
           </div>
         </div>
-        <div className="field">
-          <label htmlFor="about">Or tell your Santa about you</label>
-          <textarea id="about" name="about" maxLength={1000} placeholder="Plays badminton on Sundays. Loves anything with elephants." />
+        <div className="grid gap-1 min-w-0">
+          <Label htmlFor="about">Or tell your Santa about you</Label>
+          <Textarea id="about" name="about" maxLength={1000} placeholder="Plays badminton on Sundays. Loves anything with elephants." />
         </div>
-        <label className="check">
-          <input type="checkbox" name="sitOut" />
-          <span><b>Sit this one out</b><span className="small">Private. Nobody in the group sees who is sitting out.</span></span>
-        </label>
+        <Label className="flex gap-3 items-start min-h-11 cursor-pointer text-base text-ink">
+          <Checkbox name="sitOut" />
+          <span><b className="block font-semibold">Sit this one out</b><span className="small">Private. Nobody in the group sees who is sitting out.</span></span>
+        </Label>
         {error && <p className="err-text" role="alert">{error}</p>}
         <div className="flex flex-wrap gap-3 items-center">
-          <button className="btn btn--primary flex-[1_1_200px]" type="submit" disabled={busy}>{busy ? "Saving…" : "Finish setup"}</button>
-          <button className="quiet" type="button" onClick={() => onDone(false)}>Skip for now</button>
+          <Button className="flex-[1_1_200px]" type="submit" disabled={busy}>{busy ? "Saving…" : "Finish setup"}</Button>
+          <Button variant="ghost" type="button" onClick={() => onDone(false)}>Skip for now</Button>
         </div>
       </form>
     </GiftTag>
