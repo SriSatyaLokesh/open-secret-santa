@@ -69,6 +69,12 @@ describe("draw", () => {
     expect(draw({ participants, projects: {}, neverPair }, mulberry32(1))).toEqual({ ok: false, reason: "impossible" });
   });
 
+  it("never-pairs naming non-participants or self are ignored", () => {
+    const neverPair: Array<[string, string]> = [["a", "x"], ["a", "y"], ["a", "z"], ["a", "a"], ["y", "b"]];
+    const res = draw({ participants: ["a", "b", "c", "d"], projects: {}, neverPair }, mulberry32(1));
+    expect(res.ok).toBe(true);
+  });
+
   it("too_few under 4", () => {
     expect(draw({ participants: ["a", "b", "c"], projects: {}, neverPair: [] }, mulberry32(1))).toEqual({
       ok: false,

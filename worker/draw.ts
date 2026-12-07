@@ -34,7 +34,7 @@ export function draw(input: DrawInput, rng: Rng, budget = { attempts: 3, maxStep
   if (n < 4) return { ok: false, reason: "too_few" };
 
   const never = new Map(participants.map((u) => [u, new Set<string>()]));
-  for (const [a, b] of input.neverPair) { never.get(a)?.add(b); never.get(b)?.add(a); }
+  for (const [a, b] of input.neverPair) if (a !== b && never.has(a) && never.has(b)) { never.get(a)!.add(b); never.get(b)!.add(a); }
   const allowed = (u: string) => n - 1 - never.get(u)!.size; // never-pair is symmetric: same count as santa and as giftee
   if (participants.some((u) => allowed(u) === 0)) return { ok: false, reason: "impossible" };
   const scarceSet = new Set(participants.filter((u) => allowed(u) * 4 < n)); // few possible partners: hand these out first
