@@ -2,6 +2,7 @@
    knows (color, font, text, radius, shadow, ease, breakpoint) live in @theme so
    utilities like bg-paper, text-muted, rounded-card, d:grid-cols-2 work. */
 @import "tailwindcss";
+@import "./dark.css";
 
 @font-face { font-family: "Chillax"; src: url("/fonts/chillax-500.woff2") format("woff2"); font-weight: 500; font-display: swap; }
 @font-face { font-family: "Chillax"; src: url("/fonts/chillax-600.woff2") format("woff2"); font-weight: 600; font-display: swap; }
