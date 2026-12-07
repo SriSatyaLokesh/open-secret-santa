@@ -1,0 +1,73 @@
+import { Hono } from "hono";
+import { draw } from "./draw";
+import { fail } from "./http";
+import { mustBeMember, type G } from "./groups";
+
+export const drawRoutes = new Hono<G>();
+drawRoutes.use("/api/groups/:id/*", mustBeMember);
+
+// Re-runs may not touch anything once a Santa has seen their match (or the group is locked/revealed).
+const OPEN = "NOT EXISTS (SELECT 1 FROM group_members WHERE group_id = ?1 AND opened_match_at IS NOT NULL) AND EXISTS (SELECT 1 FROM groups WHERE id = ?1 AND draw_state IN ('open','drawn'))";
+
+drawRoutes.post("/api/groups/:id/draw", async (c) => {
+  if (c.var.role !== "admin") return fail(c, 403, "forbidden", "Only an admin can run the draw");
+  const [gid, DB] = [c.req.param("id"), c.env.DB];
+  const all = <T>(sql: string) => DB.prepare(sql).bind(gid).all<T>().then((r) => r.results);
+  const participants = (await all<{ u: string }>("SELECT user_id u FROM group_members WHERE group_id = ? AND sat_out = 0")).map((r) => r.u);
+  const projects: Record<string, string[]> = {};
+  for (const r of await all<{ p: string; u: string }>("SELECT mp.project_id p, mp.user_id u FROM member_projects mp JOIN group_members m ON m.group_id = mp.group_id AND m.user_id = mp.user_id WHERE mp.group_id = ? AND m.sat_out = 0"))
+    (projects[r.p] ??= []).push(r.u);
+  const neverPair = (await all<{ a: string; b: string }>("SELECT user_id a, other_id b FROM never_pair WHERE group_id = ?")).map((r): [string, string] => [r.a, r.b]);
+  const res = draw({ participants, projects, neverPair }, c.var.deps.rng);
+  if (!res.ok) return res.reason === "too_few" ? fail(c, 422, "too_few", "At least 4 people are needed to draw") : fail(c, 422, "draw_impossible", "No valid draw exists with these never-pair choices");
+  const locked = () => fail(c, 409, "group_locked", "The draw is locked; matches have been opened");
+  const out = await DB.batch([
+    DB.prepare(`DELETE FROM assignments WHERE group_id = ?1 AND ${OPEN}`).bind(gid),
+    ...res.pairs.map((p) => DB.prepare(`INSERT INTO assignments (id, group_id, santa_id, giftee_id) SELECT ?2, ?1, ?3, ?4 WHERE ${OPEN}`).bind(gid, crypto.randomUUID(), p.santa, p.giftee)),
+    DB.prepare(`UPDATE groups SET draw_state = 'drawn', participants_at_draw = ?2 WHERE id = ?1 AND ${OPEN}`).bind(gid, participants.length),
+  ]);
+  return out[out.length - 1].meta.changes ? c.json({ participants: participants.length }) : locked();
+});
+
+drawRoutes.get("/api/groups/:id/giftee", async (c) => {
+  const [gid, uid, DB] = [c.req.param("id"), c.var.user.id, c.env.DB];
+  const g = (await DB.prepare("SELECT draw_state s, reveal_at r FROM groups WHERE id = ?").bind(gid).first<{ s: string; r: string }>())!;
+  if (g.s === "open") return fail(c, 409, "not_ready", "The draw has not happened yet");
+  const a = await DB.prepare(
+    "SELECT a.giftee_id id, u.name, a.sent_at, a.hint_on_send, a.received_at, a.received_note, k.about, k.allergies, k.please_no, k.address FROM assignments a JOIN users u ON u.id = a.giftee_id LEFT JOIN member_cards k ON k.group_id = a.group_id AND k.user_id = a.giftee_id WHERE a.group_id = ? AND a.santa_id = ?",
+  ).bind(gid, uid).first<any>();
+  if (!a) return fail(c, 404, "not_found", "You are not in the draw");
+  const [, , items] = await DB.batch<any>([
+    DB.prepare("UPDATE group_members SET opened_match_at = COALESCE(opened_match_at, ?3) WHERE group_id = ?1 AND user_id = ?2").bind(gid, uid, c.var.deps.now().toISOString()),
+    DB.prepare("UPDATE groups SET draw_state = 'locked' WHERE id = ? AND draw_state = 'drawn'").bind(gid),
+    DB.prepare("SELECT w.id, w.title, w.link, w.price, w.notes, c.item_id IS NOT NULL buyingByMe FROM wishlist_items w LEFT JOIN claims c ON c.item_id = w.id AND c.santa_id = ?3 WHERE w.group_id = ?1 AND w.user_id = ?2 ORDER BY w.created_at, w.id").bind(gid, a.id, uid),
+  ]);
+  const state = a.received_at ? (a.sent_at ? "confirmed" : "received") : a.sent_at ? "sent" : "not_sent";
+  return c.json({
+    giftee: {
+      id: a.id, name: a.name,
+      card: { about: a.about ?? "", allergies: a.allergies ?? "", pleaseNo: a.please_no ?? "", address: a.address ?? null },
+      wishlist: items.results.map((w: any) => ({ ...w, buyingByMe: !!w.buyingByMe })),
+    },
+    gift: {
+      state, sentAt: a.sent_at, hintOnSend: a.hint_on_send, receivedAt: a.received_at, receivedNote: a.received_note,
+      overdue: !a.received_at && c.var.deps.now().getTime() >= Date.parse(g.r) - 48 * 36e5,
+    },
+  });
+});
+
+const myGiftee = (c: any, itemId: string) =>
+  c.env.DB.prepare("SELECT 1 x FROM assignments a JOIN wishlist_items w ON w.user_id = a.giftee_id AND w.group_id = a.group_id WHERE a.group_id = ? AND a.santa_id = ? AND w.id = ?")
+    .bind(c.req.param("id"), c.var.user.id, itemId).first();
+
+drawRoutes.post("/api/groups/:id/claims", async (c) => {
+  const itemId = ((await c.req.json().catch(() => ({}))) as any)?.itemId;
+  if (typeof itemId !== "string" || !(await myGiftee(c, itemId))) return fail(c, 404, "not_found", "Not found");
+  const r = await c.env.DB.prepare("INSERT OR IGNORE INTO claims (item_id, santa_id, created_at) VALUES (?, ?, ?)").bind(itemId, c.var.user.id, c.var.deps.now().toISOString()).run();
+  return c.json({ ok: true }, r.meta.changes ? 201 : 200);
+});
+
+drawRoutes.delete("/api/groups/:id/claims/:itemId", async (c) => {
+  await c.env.DB.prepare("DELETE FROM claims WHERE item_id = ? AND santa_id = ?").bind(c.req.param("itemId"), c.var.user.id).run();
+  return c.body(null, 204);
+});

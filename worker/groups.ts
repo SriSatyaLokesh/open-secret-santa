@@ -3,7 +3,7 @@ import type { AppEnv } from "./env";
 import { fail } from "./http";
 import { revealAtUtc } from "./time";
 
-type G = { Bindings: AppEnv["Bindings"]; Variables: AppEnv["Variables"] & { role: string } };
+export type G = { Bindings: AppEnv["Bindings"]; Variables: AppEnv["Variables"] & { role: string } };
 export const groups = new Hono<G>();
 
 const ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
@@ -98,7 +98,7 @@ groups.post("/api/join/:code", async (c) => {
 
 // -- everything below needs membership of :id (non-members get 404) -----------
 
-const mustBeMember = async (c: Context<G>, next: () => Promise<void>) => {
+export const mustBeMember = async (c: Context<G>, next: () => Promise<void>) => {
   const m = await c.env.DB.prepare("SELECT role FROM group_members WHERE group_id = ? AND user_id = ?").bind(c.req.param("id"), c.var.user.id).first<{ role: string }>();
   if (!m) return fail(c, 404, "not_found", "Not found");
   c.set("role", m.role);
