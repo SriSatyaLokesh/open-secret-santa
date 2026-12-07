@@ -15,7 +15,7 @@ const cookieOf = (res: Response, name: string) =>
 
 /** start → callback; returns the callback response. */
 async function signIn(over: object = {}, next?: string, state?: string, status = 200) {
-  const start = await call("/auth/google/start" + (next ? `?next=${encodeURIComponent(next)}` : ""));
+  const start = await call("/auth/google/start" + (next ? `?next=${next}` : ""));
   const oauth = cookieOf(start, "ss_oauth")!.split(";")[0];
   const st = decodeURIComponent(oauth.slice("ss_oauth=".length)).split(".")[0];
   return call(`/auth/google/callback?code=c&state=${state ?? st}`, { googleFetch: google(over, status) }, { headers: { cookie: oauth } });
@@ -77,8 +77,9 @@ describe("google sign-in", () => {
 
   it("keeps a safe next and drops open redirects", async () => {
     expect((await signIn({ sub: "g-n1" }, "/join/ABC123")).headers.get("location")).toBe("/join/ABC123");
-    for (const bad of ["//evil.com", "/\\evil.com","https://evil.com"])
-      expect((await signIn({ sub: "g-n2" }, bad)).headers.get("location")).toBe("/groups");
+    // Raw query strings: "%09" and "%0A" are decoded by the server before validation.
+    for (const bad of ["//evil.com", "/%5Cevil.com", "https://evil.com", "/%09/evil.com", "/%0A/evil.com", "/%0D/evil.com", "/%7F/evil.com", "/%20/evil.com", "/a%09b"])
+      expect((await signIn({ sub: "g-n2" }, bad)).headers.get("location"), bad).toBe("/groups");
   });
 
   it("logout deletes the session", async () => {

@@ -9,7 +9,8 @@ const randHex = () => hex(crypto.getRandomValues(new Uint8Array(32)));
 const sha256 = async (s: string) => new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(s)));
 const b64url = (b: Uint8Array) => btoa(String.fromCharCode(...b)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
 const fromB64url = (s: string) => Uint8Array.from(atob(s.replace(/-/g, "+").replace(/_/g, "/")), (c) => c.charCodeAt(0));
-const safeNext = (n?: string) => (n && n.startsWith("/") && !n.startsWith("//") && !n.startsWith("/\\") ? n : "/groups");
+// Same-origin path only: no "//" or "/\" prefix, no control chars, space or DEL (browsers strip tabs/newlines, so "/<TAB>/x" would become "//x").
+const safeNext = (n?: string) => (n && /^\/(?![\/\\])[^\x00-\x20\x7f\\]*$/.test(n) ? n : "/groups");
 
 const SESSION_MS = 30 * 864e5;
 const cookieBase = { httpOnly: true, secure: true, sameSite: "Lax" } as const;
