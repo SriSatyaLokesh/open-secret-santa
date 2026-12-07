@@ -75,7 +75,8 @@ gifts.get("/api/groups/:id/board", async (c) => {
   ]);
   const { unreceived, ...counts } = a.results[0];
   const windowOpen = isOverdue(g.reveal_at, null, c.var.deps.now());
-  return c.json({ ...m.results[0], ...counts, overdue: windowOpen ? unreceived : 0, notOpened: notOpened.results, needsBackup: needsBackup.results });
+  // Near the swap, "who hasn't opened" plus the backup list could single out a Santa; only the count (joined - sittingOut - opened) stays.
+  return c.json({ ...m.results[0], ...counts, overdue: windowOpen ? unreceived : 0, notOpened: windowOpen ? [] : notOpened.results, needsBackup: needsBackup.results });
 });
 
 gifts.post("/api/groups/:id/reveal", async (c) => {

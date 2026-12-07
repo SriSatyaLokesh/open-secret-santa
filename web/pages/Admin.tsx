@@ -64,6 +64,9 @@ export function Admin({ group, reload }: TabProps) {
   // The group prop can lag the server (opening a match locks the draw); the board's count is fresher.
   const locked = group.drawState === "locked" || (group.drawState === "drawn" && board.opened > 0);
   const playing = board.joined - board.sittingOut;
+  // Close to the swap the server drops the names but keeps the count; a shortfall means the names are hidden.
+  const waiting = playing - board.opened;
+  const hidden = waiting > board.notOpened.length;
   const n = group.certificate?.participants ?? playing;
   const confirmBox = (text: string, yes: string, onYes: () => void, primary: boolean) => (
     <div className="confirm" role="group" aria-label="Confirm">
@@ -137,8 +140,13 @@ export function Admin({ group, reload }: TabProps) {
       {drawn && (
         <section className="grid gap-2 content-start" aria-labelledby="no-h">
           <h2 id="no-h">Not opened yet</h2>
-          <p className="small">A nudge never says who they drew.</p>
-          {board.notOpened.length ? (
+          {hidden ? (
+            <>
+              <p className="font-semibold">{waiting} {waiting === 1 ? "person hasn't" : "people haven't"} opened their match.</p>
+              <p className="small">Names are hidden close to the swap so nobody can work out a Santa.</p>
+            </>
+          ) : <p className="small">A nudge never says who they drew.</p>}
+          {hidden ? null : board.notOpened.length ? (
             <ul className="rows">
               {board.notOpened.map((m) => (
                 <li key={m.id} className="row"><span className="font-semibold [overflow-wrap:anywhere]">{m.name}</span>

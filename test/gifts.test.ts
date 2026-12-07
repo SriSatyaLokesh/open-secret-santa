@@ -102,6 +102,13 @@ describe("board", () => {
     expect(b.body.notOpened).toHaveLength(5);
     expect(keys(b.body).filter((k) => /santa/i.test(k))).toEqual([]);
   });
+
+  it("notOpened names before the 48h window, none inside it (the count stays)", async () => {
+    const d = await drawn();
+    expect((await api(d.admin, "GET", `/api/groups/${d.id}/board`, undefined, at(49))).body.notOpened).toHaveLength(5);
+    const b = (await api(d.admin, "GET", `/api/groups/${d.id}/board`, undefined, at(47))).body;
+    expect(b).toMatchObject({ joined: 5, sittingOut: 0, opened: 0, notOpened: [] });
+  });
 });
 
 describe("reveal, my-santa, leaderboard", () => {
