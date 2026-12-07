@@ -14,16 +14,7 @@ Repository: https://github.com/SriSatyaLokesh/open-secret-santa
 
 ## Status
 
-In active development, built in phases. See the [implementation plan](docs/superpowers/plans/2026-12-04-secret-santa.md). The public launch target is December 14, 2026.
-
-Working today:
-
-- Project scaffold (Cloudflare Worker, Hono, Vitest, TypeScript)
-- D1 database schema and migration
-- The draw engine, with a CPU benchmark (`scripts/bench-draw.ts`)
-- Helpers for the guess cap, message validation and reveal time
-
-In progress: Google sign-in, groups and joining, the draw API, gift status, the Hint & Guess thread, account deletion, the hourly cron job, and the web app. None of these should be treated as working yet.
+v1 is live at https://secret-santa.srisatyalokesh2-12.workers.dev. Sign-in, groups and joining, the draw, gift status, Hint & Guess, the reveal, account deletion and the scheduled jobs all work. Work is tracked in [GitHub issues](https://github.com/SriSatyaLokesh/open-secret-santa/issues); the build history is in the [implementation plan](docs/superpowers/plans/2026-12-04-secret-santa.md).
 
 ## How it works for users
 
@@ -45,29 +36,25 @@ Every API response is built per viewer. The server never sends a field and relie
 - Wishlist claims are visible only to the Santa who claimed, never the wishlist owner.
 - Thread messages are visible only to the two people in the pair. The admin sees the text of a reported message, never its author.
 - Never-pair lists and sit-out choices are visible only to the member.
-- The admin sees counts and who has not joined, plus a missing-gift flag only if the giftee opted in, naming the giftee only.
+- The admin sees counts, plus a missing-gift flag only if the giftee opted in, naming the giftee only.
 
 ## Tech stack and architecture
 
 - One Cloudflare Worker serves both the API (Hono) and the React single-page app (static assets).
 - Cloudflare D1 (SQLite) for storage.
 - Google OAuth with PKCE, handled inside the Worker.
-- An hourly Cron Trigger for scheduled jobs.
+- A Cron Trigger every 30 minutes for the reveal and data purges.
 - Vite, React, React Router and Tailwind for the web app; Vitest for tests.
 
-Repository layout (`*` means it exists today; the rest is planned):
+Repository layout:
 
 ```
-migrations/0001_init.sql   *  full schema
-worker/
-  index.ts, env.ts, http.ts *  app setup, types, helpers
-  draw.ts, game.ts, time.ts *  pure draw engine and helpers
-  auth.ts, groups.ts, drawRoutes.ts, gifts.ts,
-  thread.ts, account.ts, cron.ts   planned
-test/                      *  Vitest suites for the above
-scripts/bench-draw.ts      *  draw CPU benchmark
-web/prototype/             *  static UI reference (not built)
-web/ (index.html, pages/, components/)   planned
+migrations/0001_init.sql   full schema
+worker/                    API: auth, groups, draw, gifts, thread, account, cron
+test/                      Vitest suites, including a privacy sweep
+scripts/bench-draw.ts      draw CPU benchmark
+web/                       React app (pages/, components/)
+web/prototype/             static UI reference (not built)
 ```
 
 ## Local development
@@ -76,18 +63,19 @@ Requires Node 22 or newer.
 
 ```bash
 npm install
-cp .dev.vars.example .dev.vars   # then fill in your Google OAuth values
+cp .dev.vars.example .dev.vars   # fill in your Google OAuth values; keep APP_URL=http://localhost:8787
 npm run db:migrate:local
-npm run dev:api
+npm run build                    # the Worker serves the built app from dist/
+npm run dev:api                  # http://localhost:8787
 npm test
 npm run typecheck
 ```
 
-The web dev server (`npm run dev:web`) is wired up in `package.json` but the web app does not exist yet. For local sign-in, create a Google OAuth client as described below and use `http://localhost:8787/auth/google/callback` as a redirect URI.
+For hot reload of the web app, run `npm run dev:web` alongside `npm run dev:api`; Vite proxies `/api/` and `/auth/` to the Worker. For local sign-in, add `http://localhost:8787/auth/google/callback` as a redirect URI on your Google OAuth client.
 
 ## Self-hosting
 
-Fork the repo, set secrets, deploy. You need a Cloudflare account and a Google Cloud project. Note that sign-in is still in progress, so a deployed copy is not yet usable end to end.
+Fork the repo, set secrets, deploy. You need a Cloudflare account and a Google Cloud project.
 
 1. Log in to Cloudflare:
    ```bash
@@ -107,11 +95,12 @@ Fork the repo, set secrets, deploy. You need a Cloudflare account and a Google C
    npx wrangler secret put GOOGLE_CLIENT_ID
    npx wrangler secret put GOOGLE_CLIENT_SECRET
    ```
-   Then set `APP_URL` under `vars` in `wrangler.jsonc` to your Worker URL.
+   Then set `APP_URL` under `vars` in `wrangler.jsonc` to your Worker URL. (`.dev.vars` overrides it to localhost for local development.)
 5. Migrate the remote database and deploy:
    ```bash
    npm run db:migrate:remote && npm run deploy
    ```
+   Smoke test: `/api/health` returns `{"ok":true}`, and signing in, creating a group and deleting your account work. To confirm a deletion, `npx wrangler d1 execute secret-santa --remote --command "SELECT count(*) FROM users"`.
 6. Nothing to set up for rate limiting. The Worker limits `/api/join/*` itself through the `JOIN_RL` [rate limiting binding](https://developers.cloudflare.com/workers/runtime-apis/bindings/rate-limit/) in `wrangler.jsonc`: 10 tries per minute per signed-in user, so 6-character join codes can't be brute-forced. No dashboard rule is needed (those need a zone, and `workers.dev` has none). If another Worker on your account already uses rate limiting namespace `1001`, change `namespace_id` to an unused integer.
 
 CPU limit: Workers Free allows 10 ms of CPU per request. The draw benchmarks at about 4.4 ms p95 for 100 members. If your dashboard shows more, switch to Workers Paid.
