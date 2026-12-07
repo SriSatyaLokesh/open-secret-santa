@@ -7,6 +7,7 @@ import { Join } from "./pages/Join";
 import { Landing } from "./pages/Landing";
 import { NewGroup } from "./pages/NewGroup";
 import { Privacy } from "./pages/Privacy";
+import Reveal from "./pages/Reveal";
 import "./styles.css";
 
 function Notice({ title }: { title: string }) {
@@ -32,6 +33,7 @@ const router = createBrowserRouter([
       { path: "/join/:code", element: <Join /> },
       // ponytail: Task 11 replaces this with the group page.
       { path: "/g/:id", element: <Notice title="You're in. The group page is coming soon." /> },
+      { path: "/g/:id/reveal", element: <Reveal /> },
       { path: "*", element: <Notice title="This page isn't here." /> },
     ],
   },
