@@ -1,12 +1,9 @@
 import { Hono, type Context } from "hono";
-import type { G } from "./groups";
+import { bad, body, int, type G } from "./groups";
 import { fail } from "./http";
 
 export const poll = new Hono<G>();
 
-const bad = (c: Context, m: string) => fail(c, 400, "invalid_input", m);
-const body = (c: Context): Promise<any> => c.req.json().catch(() => ({})).then((b) => (b && typeof b === "object" ? b : {}));
-const int = (v: unknown, min: number) => Number.isInteger(v) && (v as number) >= min;
 const admin = (c: Context<G>) => (c.var.role === "admin" ? null : fail(c, 403, "forbidden", "Only an admin can run the poll"));
 const state = (c: Context<G>) => c.env.DB.prepare("SELECT draw_state s, poll_options o FROM groups WHERE id = ?").bind(c.req.param("id")).first<{ s: string; o: string | null }>().then((g) => g!);
 /** 409 when the draw has happened or no poll is open, else null. */
@@ -60,7 +57,7 @@ poll.put("/api/groups/:id/poll/vote", async (c) => {
   if (!int(choice, 0)) return bad(c, "choice must be an option index");
   const r = await c.env.DB.prepare(`INSERT INTO budget_votes (group_id, user_id, choice) SELECT ?1, ?3, ?2 WHERE ${LIVE} ON CONFLICT (group_id, user_id) DO UPDATE SET choice = excluded.choice`)
     .bind(c.req.param("id"), choice, c.var.user.id).run();
-  return r.meta.changes ? c.json({ ok: true }) : bad(c, "choice must be an option index");
+  return r.meta.changes ? c.json({ ok: true }) : open(c, await state(c)) ?? bad(c, "choice must be an option index");
 });
 
 poll.post("/api/groups/:id/poll/apply", async (c) => {
@@ -75,5 +72,5 @@ poll.post("/api/groups/:id/poll/apply", async (c) => {
     c.env.DB.prepare(`UPDATE groups SET budget_min = json_extract(poll_options, '$[' || CAST(?2 AS INT) || '][0]'), budget_max = json_extract(poll_options, '$[' || CAST(?2 AS INT) || '][1]'), poll_options = NULL WHERE id = ?1 AND ${LIVE}`).bind(gid, choice),
     c.env.DB.prepare("DELETE FROM budget_votes WHERE group_id = ?1 AND EXISTS (SELECT 1 FROM groups WHERE id = ?1 AND poll_options IS NULL)").bind(gid),
   ]);
-  return r.meta.changes ? c.json({ ok: true }) : bad(c, "choice must be an option index");
+  return r.meta.changes ? c.json({ ok: true }) : open(c, await state(c)) ?? bad(c, "choice must be an option index");
 });

@@ -1,13 +1,12 @@
 import { Hono, type Context } from "hono";
 import { projectMates } from "./draw";
 import { bodyAllowed, guessCap } from "./game";
-import type { G } from "./groups";
+import { bad, type G } from "./groups";
 import { fail } from "./http";
 
 export const thread = new Hono<G>();
 
 const KINDS: Record<string, string[]> = { santa: ["hint", "answer"], giftee: ["question", "guess"] };
-const bad = (c: Context, m: string) => fail(c, 400, "invalid_input", m);
 const notFound = (c: Context) => fail(c, 404, "not_found", "Not found");
 
 /** The caller's pair in group :id, seen as `as`. Game-on depends only on the group and the GIFTEE's opt-out, never the Santa's. */

@@ -10,9 +10,9 @@ export const groups = new Hono<G>();
 
 const ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
 const CAP = 100;
-const bad = (c: Context, message: string) => fail(c, 400, "invalid_input", message);
-const body = (c: Context): Promise<any> => c.req.json().catch(() => ({})).then((b) => (b && typeof b === "object" ? b : {}));
-const int = (v: unknown, min: number) => Number.isInteger(v) && (v as number) >= min;
+export const bad = (c: Context, message: string) => fail(c, 400, "invalid_input", message);
+export const body = (c: Context): Promise<any> => c.req.json().catch(() => ({})).then((b) => (b && typeof b === "object" ? b : {}));
+export const int = (v: unknown, min: number) => Number.isInteger(v) && (v as number) >= min;
 /** Trimmed string within [min, max] chars, else null. */
 const str = (v: unknown, max: number, min = 0) => {
   if (typeof v !== "string") return null;
