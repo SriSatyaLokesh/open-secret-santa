@@ -1,0 +1,143 @@
+import { env } from "cloudflare:workers";
+import { describe, expect, it } from "vitest";
+import { repairStatements } from "../worker/repair";
+import { api, createUser } from "./helpers";
+
+const deps = { now: () => new Date("2026-12-01T00:00:00Z") };
+const LEFT = { giftee: null, reason: "giftee_left" };
+
+/** A group of n members (first is admin) joined through the API. */
+async function team(n: number) {
+  const admin = await createUser("Admin");
+  const r = await api(admin, "POST", "/api/groups", { name: "T", budgetMin: 1, budgetMax: 2, exchangeDate: "2026-12-24" }, deps);
+  const u = [admin];
+  for (let i = 1; i < n; i++) {
+    const m = await createUser(`M${i}`);
+    await api(m, "POST", `/api/join/${r.body.code}`, undefined, deps);
+    u.push(m);
+  }
+  return { id: r.body.id as string, u };
+}
+
+/** Drawn with a known cycle: u[i] gives to u[i+1]; row ids are `${gid}-${i}` (keyed by Santa index). */
+async function cycle(n: number) {
+  const t = await team(n);
+  await env.DB.batch([
+    ...t.u.map((s, i) => env.DB.prepare("INSERT INTO assignments (id, group_id, santa_id, giftee_id) VALUES (?, ?, ?, ?)").bind(`${t.id}-${i}`, t.id, s.id, t.u[(i + 1) % n].id)),
+    env.DB.prepare("UPDATE groups SET draw_state = 'drawn', participants_at_draw = ? WHERE id = ?").bind(n, t.id),
+  ]);
+  return t;
+}
+
+const sql = (q: string, ...a: unknown[]) => env.DB.prepare(q).bind(...a);
+const one = (q: string, ...a: unknown[]) => sql(q, ...a).first<any>();
+const leave = (u: { cookie: string }, gid: string) => api(u, "DELETE", `/api/groups/${gid}/members/me`, undefined, deps);
+const giftee = (u: { cookie: string }, gid: string) => api(u, "POST", `/api/groups/${gid}/giftee`, undefined, deps);
+const rowFor = (gid: string, gifteeId: string) => one("SELECT * FROM assignments WHERE group_id = ? AND giftee_id = ?", gid, gifteeId);
+const msg = (id: string, aid: string) => sql("INSERT INTO messages (id, assignment_id, sender_role, kind, body, created_at) VALUES (?, ?, 'santa', 'hint', 'hi', 'x')", id, aid).run();
+
+describe("leave a group", () => {
+  it("leave before draw removes membership, card, wishlist, and others' never-pair rows naming the leaver; draw still runs", async () => {
+    const { id, u } = await team(5);
+    const x = u[1];
+    await api(x, "PUT", `/api/groups/${id}/me`, { card: { about: "me" } });
+    await api(x, "POST", `/api/groups/${id}/wishlist`, { title: "Mug" });
+    await api(u[2], "PUT", `/api/groups/${id}/me`, { neverPair: [x.id] });
+    expect(await leave(x, id)).toEqual({ status: 200, body: { ok: true } });
+    for (const t of ["group_members", "member_cards", "wishlist_items"])
+      expect([t, (await one(`SELECT count(*) n FROM ${t} WHERE group_id = ? AND user_id = ?`, id, x.id)).n]).toEqual([t, 0]);
+    expect((await one("SELECT count(*) n FROM never_pair WHERE group_id = ? AND other_id = ?", id, x.id)).n).toBe(0);
+    expect((await api(u[0], "POST", `/api/groups/${id}/draw`, undefined, deps)).body).toEqual({ participants: 4 });
+    expect((await giftee(x, id)).status).toBe(404);
+  });
+
+  it("hand-on: S gets G", async () => {
+    const { id, u } = await cycle(5);
+    const [s, x, g] = [u[1], u[2], u[3]];
+    await msg("m-sx", `${id}-1`);
+    await msg("m-xg", `${id}-2`);
+    const gBefore = await api(g, "GET", `/api/groups/${id}/my-gift`, undefined, deps);
+    expect(await leave(x, id)).toEqual({ status: 200, body: { ok: true } });
+    const r = await giftee(s, id);
+    expect([r.status, r.body.giftee.id, r.body.handedOn]).toEqual([200, g.id, true]);
+    expect((await giftee(g, id)).body.handedOn).toBe(false);
+    expect(await api(g, "GET", `/api/groups/${id}/my-gift`, undefined, deps)).toEqual(gBefore);
+    const row = await rowFor(id, g.id);
+    expect([row.santa_id, row.sent_at, !!row.handed_on_at, [`${id}-1`, `${id}-2`].includes(row.id)]).toEqual([s.id, null, true, false]);
+    expect((await one("SELECT count(*) n FROM messages WHERE id IN ('m-sx', 'm-xg')")).n).toBe(0);
+    expect((await one("SELECT count(*) n FROM assignments WHERE group_id = ? AND (santa_id = ? OR giftee_id = ?)", id, x.id, x.id)).n).toBe(0);
+    expect((await one("SELECT participants_at_draw p FROM groups WHERE id = ?", id)).p).toBe(4);
+  });
+
+  // Each: [name, members, leaver index, setup, expected backup_needed on X->G]
+  const fallbacks: [string, number, number, (id: string, u: { id: string }[]) => Promise<unknown>, number][] = [
+    ["X already sent", 5, 2, (id) => sql("UPDATE assignments SET sent_at = 's' WHERE id = ?", `${id}-2`).run(), 0],
+    ["S already sent to X", 5, 2, (id) => sql("UPDATE assignments SET sent_at = 's' WHERE id = ?", `${id}-1`).run(), 1],
+    ["3-cycle would be mutual", 3, 1, async () => {}, 1],
+    ["S and G never-pair", 5, 2, (id, u) => sql("INSERT INTO never_pair (group_id, user_id, other_id) VALUES (?, ?, ?)", id, u[3].id, u[1].id).run(), 1],
+    ["S row has NULL santa", 5, 2, (id) => sql("UPDATE assignments SET santa_id = NULL WHERE id = ?", `${id}-1`).run(), 1],
+  ];
+  for (const [name, n, xi, setup, backup] of fallbacks)
+    it(`fallback: ${name}`, async () => {
+      const { id, u } = await cycle(n);
+      const [s, x, g] = [u[xi - 1], u[xi], u[(xi + 1) % n]];
+      await setup(id, u);
+      expect((await leave(x, id)).status).toBe(200);
+      const row = await rowFor(id, g.id);
+      expect([row.santa_id, row.backup_needed, row.handed_on_at]).toEqual([null, backup, null]);
+      expect(await giftee(s, id)).toEqual({ status: 200, body: LEFT });
+      expect((await one("SELECT count(*) n FROM assignments WHERE group_id = ? AND giftee_id = ?", id, x.id)).n).toBe(0);
+      expect((await one("SELECT participants_at_draw p FROM groups WHERE id = ?", id)).p).toBe(n - 1);
+    });
+
+  it("a hand-on whose rows changed after the reads rolls back whole", async () => {
+    const { id, u } = await cycle(5);
+    const writes = await repairStatements(env.DB, id, u[2].id, deps.now());
+    await sql("UPDATE assignments SET sent_at = 's' WHERE id = ?", `${id}-1`).run(); // S sends to X in between
+    const before = (await sql("SELECT * FROM assignments WHERE group_id = ? ORDER BY id", id).all()).results;
+    await expect(env.DB.batch(writes)).rejects.toThrow(/NOT NULL/);
+    expect((await sql("SELECT * FROM assignments WHERE group_id = ? ORDER BY id", id).all()).results).toEqual(before);
+  });
+
+  it("two leavers along one chain both hand on", async () => {
+    const { id, u } = await cycle(5);
+    await leave(u[1], id);
+    await leave(u[2], id);
+    const r = await giftee(u[0], id);
+    expect([r.body.giftee.id, r.body.handedOn]).toEqual([u[3].id, true]);
+    expect((await one("SELECT count(*) n FROM assignments WHERE group_id = ?", id)).n).toBe(3);
+    expect((await one("SELECT participants_at_draw p FROM groups WHERE id = ?", id)).p).toBe(3);
+  });
+
+  it("leave after reveal keeps assignments", async () => {
+    const { id, u } = await cycle(5);
+    await sql("UPDATE groups SET draw_state = 'revealed' WHERE id = ?", id).run();
+    expect((await leave(u[2], id)).status).toBe(200);
+    expect((await one("SELECT count(*) n FROM assignments WHERE group_id = ?", id)).n).toBe(5);
+    expect((await api(u[3], "GET", `/api/groups/${id}/my-santa`, undefined, deps)).body).toEqual({ santa: { id: u[2].id, name: u[2].name } });
+  });
+
+  it("last admin gets 409 last_admin", async () => {
+    const { id, u } = await team(3);
+    const r = await leave(u[0], id);
+    expect([r.status, r.body.error]).toEqual([409, { code: "last_admin", message: "Make someone else an admin before you leave." }]);
+    await api(u[0], "POST", `/api/groups/${id}/admins`, { userId: u[1].id }, deps);
+    expect((await leave(u[0], id)).status).toBe(200);
+  });
+
+  it("sole member leaving deletes the group", async () => {
+    const { id, u } = await team(1);
+    expect((await leave(u[0], id)).status).toBe(200);
+    expect(await one("SELECT id FROM groups WHERE id = ?", id)).toBeNull();
+  });
+
+  it("sat-out member gets 404 from /giftee as before", async () => {
+    const { id, u } = await cycle(4);
+    const sitter = await createUser("Sitter");
+    await sql("INSERT INTO group_members (group_id, user_id, role, sat_out, joined_at) VALUES (?, ?, 'member', 1, 'x')", id, sitter.id).run();
+    expect((await giftee(sitter, id)).status).toBe(404);
+    expect((await leave(sitter, id)).status).toBe(200);
+    expect((await one("SELECT participants_at_draw p FROM groups WHERE id = ?", id)).p).toBe(4);
+    expect((await giftee(u[0], id)).body.handedOn).toBe(false);
+  });
+});

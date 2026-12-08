@@ -40,12 +40,17 @@ drawRoutes.post("/api/groups/:id/giftee", async (c) => {
   const [, , asg, items] = await DB.batch<any>([
     DB.prepare(`UPDATE group_members SET opened_match_at = COALESCE(opened_match_at, ?3) WHERE group_id = ?1 AND user_id = ?2 AND ${mine}`).bind(gid, uid, c.var.deps.now().toISOString()),
     DB.prepare(`UPDATE groups SET draw_state = 'locked' WHERE id = ?1 AND draw_state = 'drawn' AND EXISTS (SELECT 1 FROM assignments WHERE group_id = ?1 AND santa_id = ?2)`).bind(gid, uid),
-    DB.prepare("SELECT a.giftee_id id, u.name, a.sent_at, a.hint_on_send, a.received_at, a.received_note, k.about, k.allergies, k.please_no, k.address FROM assignments a JOIN users u ON u.id = a.giftee_id LEFT JOIN member_cards k ON k.group_id = a.group_id AND k.user_id = a.giftee_id WHERE a.group_id = ?1 AND a.santa_id = ?2").bind(gid, uid),
+    DB.prepare("SELECT a.giftee_id id, u.name, a.handed_on_at, a.sent_at, a.hint_on_send, a.received_at, a.received_note, k.about, k.allergies, k.please_no, k.address FROM assignments a JOIN users u ON u.id = a.giftee_id LEFT JOIN member_cards k ON k.group_id = a.group_id AND k.user_id = a.giftee_id WHERE a.group_id = ?1 AND a.santa_id = ?2").bind(gid, uid),
     DB.prepare("SELECT w.id, w.title, w.link, w.price, w.notes, c.item_id IS NOT NULL buyingByMe FROM wishlist_items w LEFT JOIN claims c ON c.item_id = w.id AND c.santa_id = ?2 WHERE w.group_id = ?1 AND w.user_id = (SELECT giftee_id FROM assignments WHERE group_id = ?1 AND santa_id = ?2) ORDER BY w.created_at, w.id").bind(gid, uid),
   ]);
   const a = asg.results[0];
-  if (!a) return fail(c, 404, "not_found", "You are not in the draw");
+  if (!a) {
+    // Drawn and not sitting out, yet no row: whoever they were giving to left the group.
+    const m = await DB.prepare("SELECT sat_out FROM group_members WHERE group_id = ? AND user_id = ?").bind(gid, uid).first<{ sat_out: number }>();
+    return m?.sat_out === 0 ? c.json({ giftee: null, reason: "giftee_left" }) : fail(c, 404, "not_found", "You are not in the draw");
+  }
   return c.json({
+    handedOn: !!a.handed_on_at,
     giftee: {
       id: a.id, name: a.name,
       card: { about: a.about ?? "", allergies: a.allergies ?? "", pleaseNo: a.please_no ?? "", address: a.address ?? null },
