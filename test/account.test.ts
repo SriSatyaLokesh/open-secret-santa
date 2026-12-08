@@ -22,7 +22,7 @@ const draw = async (g: Awaited<ReturnType<typeof group>>) => {
 const role = (g: string, u: string) => env.DB.prepare("SELECT role FROM group_members WHERE group_id = ? AND user_id = ?").bind(g, u).first<any>().then((r) => r?.role);
 
 describe("DELETE /api/me", () => {
-  it("Santa deleting mid-exchange flags the giftee for backup; my-santa is null after reveal; cookie cleared", async () => {
+  it("Santa deleting mid-exchange: cookie cleared, no assignment names them", async () => {
     const g = await group(5);
     const rows = await draw(g);
     const pair = rows.find((r) => r.santa_id !== g.admin.id && r.giftee_id !== g.admin.id)!; // board hides the viewer's own backup flag
@@ -33,8 +33,8 @@ describe("DELETE /api/me", () => {
     expect(await del.json()).toEqual({ ok: true });
     expect(del.headers.get("set-cookie")).toMatch(/ss_session=;/);
     expect((await api(santa, "GET", "/api/me")).status).toBe(401);
-    await api(g.admin, "POST", `/api/groups/${g.id}/reveal`, undefined, deps);
-    expect((await api(giftee, "GET", `/api/groups/${g.id}/my-santa`, undefined, deps)).body).toEqual({ santa: null });
+    expect((await env.DB.prepare("SELECT COUNT(*) n FROM assignments WHERE santa_id = ? OR giftee_id = ?").bind(santa.id, santa.id).first<any>()).n).toBe(0);
+    void giftee;
   });
 
   // Owner decision 2026-12-08: the flag is set at deletion but only surfaces at the normal overdue time, so the admin can't tie it to the deletion.
@@ -53,9 +53,29 @@ describe("DELETE /api/me", () => {
     expect((await boardAt(g, "2026-12-19T00:00:00Z")).body.needsBackup).toEqual([]);
   });
 
-  it("deleted Santa: board shows the giftee once the overdue window opens", async () => {
-    const { g, giftee } = await deleteOne();
-    expect((await boardAt(g, "2026-12-23T00:00:00Z")).body.needsBackup).toEqual([{ id: giftee.id, name: giftee.name }]);
+  const cycle = async (n: number) => {
+    const g = await group(n);
+    await env.DB.batch([
+      ...g.members.map((s, i) => env.DB.prepare("INSERT INTO assignments (id, group_id, santa_id, giftee_id) VALUES (?, ?, ?, ?)").bind(`${g.id}-${i}`, g.id, s.id, g.members[(i + 1) % n].id)),
+      env.DB.prepare("UPDATE groups SET draw_state = 'drawn', participants_at_draw = ? WHERE id = ?").bind(n, g.id),
+    ]);
+    return g;
+  };
+  const giftee = (u: { cookie: string }, gid: string) => api(u, "POST", `/api/groups/${gid}/giftee`, undefined, deps);
+
+  it("deleting an account hands the giftee on", async () => {
+    const g = await cycle(5);
+    const [s, x, gg] = [g.members[1], g.members[2], g.members[3]];
+    expect((await api(x, "DELETE", "/api/me", undefined, deps)).status).toBe(200);
+    const r = await giftee(s, g.id);
+    expect(r.body.handedOn).toBe(true);
+    expect(r.body.giftee.id).toBe(gg.id);
+  });
+
+  it("deleting falls back to backup when S already sends to G's Santa target", async () => {
+    const g = await cycle(3); // A->B->C->A; B leaves: A->C would pair with C->A
+    expect((await api(g.members[1], "DELETE", "/api/me", undefined, deps)).status).toBe(200);
+    expect((await giftee(g.members[0], g.id)).body).toMatchObject({ giftee: null, reason: "giftee_left" });
   });
 
   it("a Santa whose gift was already received, or in a revealed group, is not flagged", async () => {
