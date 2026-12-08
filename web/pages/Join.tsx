@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode, type RefObject } from "react";
 import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
-import { api, ApiError, fmtDate, inr, loadTrouble } from "../api";
+import { api, ApiError, capMessage, fmtDate, inr, loadTrouble } from "../api";
 import { Countdown } from "../components/Countdown";
 import { GiftTag } from "../components/GiftTag";
 import { Topbar } from "../components/Topbar";
@@ -189,8 +189,8 @@ function ProjectsStep({ id, heading, onDone }: StepProps & { onDone: () => void 
       setPicked((ids) => (ids.includes(p.id) ? ids : [...ids, p.id]));
       setDraft("");
       setError("");
-    } catch {
-      setError("That project didn't save. Try adding it again.");
+    } catch (e) {
+      setError(capMessage(e) ?? "That project didn't save. Try adding it again.");
     }
   };
   const submit = async (e: FormEvent) => {
@@ -263,7 +263,7 @@ function WishStep({ id, heading, onDone }: StepProps & { onDone: (sitOut: boolea
     } catch (e) {
       setError(e instanceof ApiError && e.code === "invalid_input"
         ? "Check the price: whole rupees only, like 500."
-        : "That didn't save. Try again, or skip for now.");
+        : capMessage(e) ?? "That didn't save. Try again, or skip for now.");
       setBusy(false);
     }
   };

@@ -47,7 +47,7 @@ groups.post("/api/groups", async (c) => {
   const g = parseGroup(await body(c), { houseRules: "", timezone: "Asia/Kolkata", gameOn: true }, now);
   if (typeof g === "string") return bad(c, g);
   const owned = await c.env.DB.prepare("SELECT count(*) n FROM group_members WHERE user_id = ? AND role = 'admin'").bind(c.var.user.id).first<{ n: number }>();
-  if (owned!.n >= 20) return fail(c, 409, "limit_reached", "You can run at most 20 groups");
+  if (owned!.n >= 20) return fail(c, 409, "limit_reached", "You can be the organiser of up to 20 groups.");
   const id = crypto.randomUUID();
   for (let attempt = 0; attempt < 5; attempt++) {
     const code = Array.from({ length: 6 }, () => ALPHABET[Math.floor(c.var.deps.rng() * ALPHABET.length)]).join("");
@@ -153,9 +153,10 @@ groups.post("/api/groups/:id/projects", async (c) => {
   if (name === null) return bad(c, "name must be 1-60 characters");
   const gid = c.req.param("id");
   // One statement so racing adds cannot pass the cap; an existing name is ignored and returned below.
-  await c.env.DB.prepare("INSERT OR IGNORE INTO projects (id, group_id, name) SELECT ?, ?, ? WHERE (SELECT count(*) FROM projects WHERE group_id = ?) < 50").bind(crypto.randomUUID(), gid, name, gid).run();
+  // Also at most 10 new names per member, so one person cannot fill the group's 50.
+  await c.env.DB.prepare("INSERT OR IGNORE INTO projects (id, group_id, name, added_by) SELECT ?1, ?2, ?3, ?4 WHERE (SELECT count(*) FROM projects WHERE group_id = ?2) < 50 AND (SELECT count(*) FROM projects WHERE group_id = ?2 AND added_by = ?4) < 10").bind(crypto.randomUUID(), gid, name, c.var.user.id).run();
   const p = await c.env.DB.prepare("SELECT id, name FROM projects WHERE group_id = ? AND lower(name) = lower(?)").bind(gid, name).first();
-  return p ? c.json(p) : fail(c, 409, "limit_reached", "A group can have at most 50 projects");
+  return p ? c.json(p) : fail(c, 409, "limit_reached", "This group already has 50 projects, or you have added your 10.");
 });
 
 // -- my card, projects, wishlist and preferences ---------------------------
@@ -232,7 +233,7 @@ groups.post("/api/groups/:id/wishlist", async (c) => {
   const [gid, uid] = [c.req.param("id"), c.var.user.id];
   const r = await c.env.DB.prepare("INSERT INTO wishlist_items (id, group_id, user_id, title, link, price, notes, created_at) SELECT ?, ?, ?, ?, ?, ?, ?, ? WHERE (SELECT count(*) FROM wishlist_items WHERE group_id = ? AND user_id = ?) < 50")
     .bind(item.id, gid, uid, title, link, price, notes, c.var.deps.now().toISOString(), gid, uid).run();
-  return r.meta.changes ? c.json(item) : fail(c, 409, "limit_reached", "You can have at most 50 wishlist items in a group");
+  return r.meta.changes ? c.json(item) : fail(c, 409, "limit_reached", "You can have up to 50 wishlist ideas in a group.");
 });
 
 groups.delete("/api/groups/:id/wishlist/:itemId", async (c) => {

@@ -5,6 +5,7 @@ const deps = { now: () => new Date("2026-12-01T00:00:00Z") };
 const grp = (over: object = {}) => ({ name: "Team", budgetMin: 500, budgetMax: 1000, exchangeDate: "2026-12-24", ...over });
 const limit = { status: 409, body: { error: { code: "limit_reached", message: expect.any(String) } } };
 
+// Note: these tests do ~50 writes per user against the 60/min WRITE_RL; adding writes may trip 429.
 describe("write limits", () => {
   it("61st write in a minute is 429 rate_limited, GETs still 200", async () => {
     const u = await createUser("Burst");
@@ -24,10 +25,24 @@ describe("write limits", () => {
   it("a group holds at most 50 projects; re-adding an existing name still returns it", async () => {
     const u = await createUser("Proj");
     const id = (await api(u, "POST", "/api/groups", grp(), deps)).body.id;
-    for (let i = 0; i < 50; i++) expect((await api(u, "POST", `/api/groups/${id}/projects`, { name: `P${i}` })).status).toBe(200);
-    expect(await api(u, "POST", `/api/groups/${id}/projects`, { name: "P51" })).toEqual(limit);
-    const again = await api(u, "POST", `/api/groups/${id}/projects`, { name: "p0" });
+    const code = (await api(u, "GET", `/api/groups/${id}`)).body.code;
+    const members = [u];
+    for (let m = 1; m < 6; m++) { const x = await createUser(`Proj${m}`); await api(x, "POST", `/api/join/${code}`); members.push(x); }
+    for (let i = 0; i < 50; i++) expect((await api(members[i % 5], "POST", `/api/groups/${id}/projects`, { name: `P${i}` })).status).toBe(200);
+    expect(await api(members[5], "POST", `/api/groups/${id}/projects`, { name: "P51" })).toEqual(limit);
+    const again = await api(members[5], "POST", `/api/groups/${id}/projects`, { name: "p0" });
     expect(again).toEqual({ status: 200, body: { id: expect.any(String), name: "P0" } });
+  });
+
+  it("a member adds at most 10 new projects per group; others are unaffected", async () => {
+    const a = await createUser("PA"), b = await createUser("PB");
+    const id = (await api(a, "POST", "/api/groups", grp(), deps)).body.id;
+    const code = (await api(a, "GET", `/api/groups/${id}`)).body.code;
+    await api(b, "POST", `/api/join/${code}`);
+    for (let i = 0; i < 10; i++) expect((await api(a, "POST", `/api/groups/${id}/projects`, { name: `A${i}` })).status).toBe(200);
+    expect((await api(a, "POST", `/api/groups/${id}/projects`, { name: "A10" })).body.error.code).toBe("limit_reached");
+    expect((await api(a, "POST", `/api/groups/${id}/projects`, { name: "a0" })).status).toBe(200);
+    expect((await api(b, "POST", `/api/groups/${id}/projects`, { name: "B0" })).status).toBe(200);
   });
 
   it("a member holds at most 50 wishlist items per group", async () => {
