@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { api, ApiError, loadTrouble, type Me } from "../api";
+import { api, ApiError, hasLink, loadTrouble, type Me } from "../api";
 import { GiftTag, tagClass } from "../components/GiftTag";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -17,7 +17,6 @@ type Member = { id: string; name: string };
 
 const KIND: Record<Kind, string> = { hint: "Hint", question: "Question", answer: "Answer", guess: "Guess" };
 const KINDS: Record<As, Kind[]> = { santa: ["hint", "answer"], giftee: ["question", "guess"] };
-const LINK = /https?:\/\/|www\./i; // same rule as the server's bodyAllowed
 const PLACEHOLDER: Record<Kind, string> = {
   hint: "A clue that points at you without giving you away",
   answer: "Answer your giftee's question",
@@ -237,7 +236,7 @@ function Composer({ as, url, draft, setDraft, reload, others, guessBlock }: {
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
   const k = KINDS[as].includes(kind) ? kind : KINDS[as][0];
-  const linkBad = LINK.test(draft);
+  const linkBad = hasLink(draft);
   const pickName = others.find((m) => m.id === pick)?.name;
 
   const post = (body: object) => {

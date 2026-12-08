@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Link } from "react-router-dom";
-import { api, ApiError } from "../api";
+import { api, ApiError, capMessage } from "../api";
 import { GiftTag } from "../components/GiftTag";
 import { Topbar } from "../components/Topbar";
 import { Badge } from "@/components/ui/badge";
@@ -84,6 +84,7 @@ export function NewGroup() {
         : m.startsWith("budget") ? "Budgets are whole rupees, and the highest needs to be at least the lowest."
         : m.startsWith("name") ? "Give your group a name of up to 60 characters."
         : m ? `Check the form: ${m}.`
+        : capMessage(err) ? capMessage(err)!
         : "We couldn't create the group. Your details are still here, so try again.");
       setBusy(false);
     }

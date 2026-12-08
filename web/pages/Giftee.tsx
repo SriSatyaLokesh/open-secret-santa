@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent, type KeyboardEvent } from "react";
-import { api, ApiError, loadTrouble, fmtDate, inr } from "../api";
+import { api, ApiError, hasLink, loadTrouble, fmtDate, inr } from "../api";
 import { daysUntil } from "../components/Countdown";
 import { GiftTag } from "../components/GiftTag";
 import type { TabProps } from "./Group";
@@ -22,7 +22,6 @@ type Data = {
 const TABS = [["read", "Read first"], ["wish", "Wishlist"], ["ship", "Send it"]] as const;
 type Tab = (typeof TABS)[number][0];
 const STEPS: [GiftState, string][] = [["not_sent", "Not sent"], ["sent", "Sent"], ["received", "Received"], ["confirmed", "Confirmed"]];
-const LINK = /https?:\/\/|www\./i; // same rule the server applies
 
 export function Giftee({ group }: TabProps) {
   const [data, setData] = useState<Data | null>(null);
@@ -181,7 +180,7 @@ function SentSheet({ open, setOpen, gid, code, name, onSent }: { open: boolean; 
   const [hint, setHint] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const bad = LINK.test(hint);
+  const bad = hasLink(hint);
   const submit = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     setBusy(true);

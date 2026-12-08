@@ -1,8 +1,14 @@
+// Same rule as the server's bodyAllowed: links are not allowed in free text.
+export const hasLink = (s: string) => /https?:\/\/|www\./i.test(s) || /\b[A-Za-z0-9-]+\.(com|in|net|org|io|co|me|ly|gl|app|dev|xyz|shop)\b/.test(s);
+
 export class ApiError extends Error {
   constructor(public status: number, public code: string, message: string) {
     super(message);
   }
 }
+
+// Cap and rate-limit errors carry a message that tells the user what to do; show it instead of a generic retry.
+export const capMessage = (e: unknown) => (e instanceof ApiError && (e.code === "limit_reached" || e.code === "rate_limited") ? e.message : null);
 
 export type Me = { id: string; email: string; name: string; acceptedTermsAt: string | null };
 

@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from "react";
-import { api, ApiError, loadTrouble, inr, type Me } from "../api";
+import { api, ApiError, capMessage, loadTrouble, inr, type Me } from "../api";
 import { GiftTag } from "../components/GiftTag";
 import type { TabProps } from "./Group";
 import { Alert } from "@/components/ui/alert";
@@ -219,8 +219,8 @@ function Projects({ gid, locked, list, setList, picked, setPicked }:
       if (!picked.includes(p.id)) setPicked([...picked, p.id]);
       f.reset();
       setError("");
-    } catch {
-      setError("We couldn't add that project. Try again.");
+    } catch (e) {
+      setError(capMessage(e) ?? "We couldn't add that project. Try again.");
     }
   };
   return (
@@ -259,7 +259,7 @@ function Wishlist({ gid, wish, setWish, budget }: { gid: string; wish: Item[]; s
       f.reset();
       setError("");
     } catch (err) {
-      setError(err instanceof ApiError && err.code === "invalid_input" ? `Check the idea: ${err.message}.` : "We couldn't add that. Try again.");
+      setError(err instanceof ApiError && err.code === "invalid_input" ? `Check the idea: ${err.message}.` : capMessage(err) ?? "We couldn't add that. Try again.");
     }
   };
   const remove = (id: string) =>

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { Link, useParams } from "react-router-dom";
-import { api, ApiError, loadTrouble } from "../api";
+import { api, ApiError, hasLink, loadTrouble } from "../api";
 import { GiftTag } from "../components/GiftTag";
 import { Topbar } from "../components/Topbar";
 import { Alert } from "@/components/ui/alert";
@@ -153,7 +153,7 @@ function ThankYou({ url, santa, gift }: { url: string; santa: string; gift: Gift
   const submit = (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     const note = String(new FormData(e.currentTarget).get("note")).trim();
-    if (/https?:\/\/|www\./i.test(note)) return setErr("Links are not allowed. Text only.");
+    if (hasLink(note)) return setErr("Links are not allowed. Text only.");
     if (received && !note) return setErr("Write a few words first.");
     setState("busy");
     api("POST", `${url}/received`, note ? { note } : {}).then(() => { if (note) return setState("thanked"); setJustReceived(true); setState("idle"); },(x: ApiError) => { setErr(x.message); setState("idle"); });
