@@ -1,6 +1,7 @@
 import { Hono } from "hono";
 import { deleteCookie } from "hono/cookie";
 import type { AppEnv } from "./env";
+import { repairStatements } from "./repair";
 
 export const account = new Hono<AppEnv>();
 
@@ -15,8 +16,13 @@ account.post("/api/me/accept-terms", async (c) => {
 account.delete("/api/me", async (c) => {
   const me = c.var.user.id;
   const mine = "SELECT group_id FROM group_members WHERE user_id = ? AND role = 'admin'";
+  const now = c.var.deps.now();
+  const groups = await c.env.DB.prepare("SELECT g.id FROM groups g JOIN group_members m ON m.group_id = g.id WHERE m.user_id = ? AND g.draw_state IN ('drawn', 'locked')").bind(me).all<{ id: string }>();
+  for (const { id } of groups.results) {
+    const repair = await repairStatements(c.env.DB, id, me, now);
+    if (repair.length) await c.env.DB.batch(repair);
+  }
   await c.env.DB.batch([
-    c.env.DB.prepare("UPDATE assignments SET backup_needed = 1 WHERE santa_id = ? AND received_at IS NULL AND group_id IN (SELECT id FROM groups WHERE draw_state <> 'revealed')").bind(me),
     // Where I'm the only admin, hand admin to the earliest-joined other member (the 20-group cap is deliberately not applied: succession must always leave the group an admin);
     // the IN is false for NULL, so groups with nobody else are untouched.
     c.env.DB.prepare(
