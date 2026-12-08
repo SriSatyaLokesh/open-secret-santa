@@ -225,10 +225,8 @@ describe("privacy sweep (spec §8)", () => {
     const d = await seed();
     const b = await api(d.u[0], "GET", `/api/groups/${d.gid}/board`, undefined, deps);
     const name = (i: number) => ({ id: d.u[i].id, name: d.u[i].name });
-    const { notOpened, ...rest } = b.body;
-    expect(rest).toEqual({ joined: 8, sittingOut: 1, opened: 6, sent: 2, received: 1, confirmed: 1, overdue: 0, needsBackup: [name(5)] });
-    expect(notOpened).toHaveLength(2); // u4 plus the sitter, deliberately indistinguishable
-    expect(notOpened).toContainEqual(name(4));
+    // One sitter and only one player still waiting: names hide so the survivors don't single anyone out.
+    expect(b.body).toEqual({ joined: 8, sittingOut: 1, opened: 6, sent: 2, received: 1, confirmed: 1, overdue: 0, notOpened: [], needsBackup: [name(5)] });
     expect((await api(d.u[3], "GET", `/api/groups/${d.gid}/board`, undefined, deps)).status).toBe(403);
   });
 

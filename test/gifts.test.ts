@@ -112,16 +112,34 @@ describe("board", () => {
 });
 
 describe("board sit-out privacy", () => {
-  it("notOpened never singles out sitters", async () => {
+  const get = (d: Awaited<ReturnType<typeof drawn>>) => api(d.admin, "GET", `/api/groups/${d.id}/board`, undefined, deps).then((r) => r.body);
+  const open = (d: Awaited<ReturnType<typeof drawn>>, n: number) =>
+    env.DB.prepare("UPDATE group_members SET opened_match_at = 'x' WHERE group_id = ? AND user_id IN (SELECT user_id FROM group_members WHERE group_id = ? AND sat_out = 0 ORDER BY user_id LIMIT ?)").bind(d.id, d.id, n).run();
+
+  it("with sitters, names show while 3+ wait (sitters included) and hide below that", async () => {
     const d = await drawn();
     const o1 = await outsider(d);
     const o2 = await outsider(d);
-    const get = () => api(d.admin, "GET", `/api/groups/${d.id}/board`, undefined, deps).then((r) => r.body);
-    const b = await get();
+    let b = await get(d);
     expect(b.notOpened.map((n: any) => n.id)).toEqual(expect.arrayContaining([o1.id, o2.id]));
     expect(b.notOpened).toHaveLength(7);
-    await env.DB.prepare("UPDATE group_members SET opened_match_at = 'x' WHERE group_id = ? AND sat_out = 0").bind(d.id).run();
-    expect(await get()).toMatchObject({ joined: 7, sittingOut: 2, opened: 5, notOpened: [] });
+    await open(d, 2); // waiting = 3
+    b = await get(d);
+    expect(b).toMatchObject({ opened: 2, sittingOut: 2 });
+    expect(b.notOpened).toHaveLength(5);
+    expect(b.notOpened.map((n: any) => n.id)).toEqual(expect.arrayContaining([o1.id, o2.id]));
+    await open(d, 3); // waiting = 2
+    expect((await get(d)).notOpened).toEqual([]);
+    await open(d, 5); // waiting = 0
+    expect(await get(d)).toMatchObject({ joined: 7, sittingOut: 2, opened: 5, notOpened: [] });
+  });
+
+  it("with no sitters, names still show at waiting = 1", async () => {
+    const d = await drawn();
+    await open(d, 4);
+    const b = await get(d);
+    expect(b).toMatchObject({ sittingOut: 0, opened: 4 });
+    expect(b.notOpened).toHaveLength(1);
   });
 });
 

@@ -160,7 +160,7 @@ export function Admin({ group, reload }: TabProps) {
                 <li key={m.id} className="row"><span className="font-semibold [overflow-wrap:anywhere]">{m.name}</span>
                   <Button variant="secondary" size="sm" asChild>
                     <a target="_blank" rel="noopener noreferrer" aria-label={`Nudge ${m.name} on WhatsApp`}
-                      href={`https://wa.me/?text=${encodeURIComponent(`Hi ${m.name}, your Secret Santa match in ${group.name} is waiting. Open the app when you get a minute and take a look: ${location.origin}/g/${gid}`)}`}>
+                      href={`https://wa.me/?text=${encodeURIComponent(`Hi ${m.name}, a quick reminder to check in on our Secret Santa group ${group.name} when you get a minute: ${location.origin}/g/${gid}`)}`}>
                       Nudge on WhatsApp
                     </a>
                   </Button></li>
