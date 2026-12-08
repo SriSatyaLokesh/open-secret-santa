@@ -31,6 +31,7 @@ export default function Reveal() {
   const { id = "" } = useParams();
   const url = `/api/groups/${id}`;
   const [data, setData] = useState<Data | null>(null);
+  const [head, setHead] = useState<Group | null>(null); // the group alone, so the tabs show before the rest loads
   const [failed, setFailed] = useState<unknown>(false);
   const [opened, setOpened] = useState(false);
   const [, tick] = useState(0);
@@ -39,8 +40,10 @@ export default function Reveal() {
   // quiet: the timed refresh keeps what is on screen if it fails, and tries again next tick.
   const load = (quiet?: boolean) => {
     if (!quiet) setFailed(false);
+    const g = api<Group>("GET", url);
+    g.then(setHead, () => {});
     Promise.all([
-      api<Group>("GET", url),
+      g,
       api<{ santa: Santa }>("GET", `${url}/my-santa`).then((r) => r.santa, (e: ApiError) => {
         if (e.code === "not_revealed") return "sealed" as const;
         if (e.status === 404) return "none" as const;
@@ -71,10 +74,10 @@ export default function Reveal() {
 
   const shell = (body: ReactNode) => (
     <div className="app">
-      <Topbar>{data && <GroupLink id={id} name={data.group.name} />}</Topbar>
+      <Topbar>{head && <GroupLink id={id} name={head.name} />}</Topbar>
       <main id="main" tabIndex={-1} className="grid gap-(--space-lg) min-w-0">
-        {data && <GroupTabs group={{ ...data.group, id }} current="reveal" />}
-        <div className="grid gap-6 w-full max-w-[720px] mx-auto">{body}</div>
+        {head && <GroupTabs group={{ ...head, id }} current="reveal" />}
+        <div className="grid gap-6 w-full max-w-[720px]">{body}</div>
       </main>
     </div>
   );

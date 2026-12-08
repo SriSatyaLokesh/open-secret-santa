@@ -179,10 +179,15 @@
   .tabbar a:not([aria-current]):hover { background: var(--color-paper-2); }
   .tabbar a:active { translate: 0 1px; }
   .tabbar a:not([aria-current]):active { background: var(--color-rule); }
+  /* phone: at most two even rows (2+2, or 3+2 on a 6-column grid); a lone tab keeps its width */
   @media (max-width: 479px) {
-    .tabbar { display: grid; grid-template-columns: 1fr 1fr; }
+    .tabbar:has(> a:nth-child(2)) { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .tabbar:has(> a:nth-child(3)) { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    .tabbar:has(> a:nth-child(4)) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .tabbar:has(> a:nth-child(5)) { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+    .tabbar:has(> a:nth-child(5)) > a { grid-column: span 2; padding-inline: var(--space-xs); font-size: .875rem; }
+    .tabbar:has(> a:nth-child(5)) > a:nth-child(n+4) { grid-column: span 3; }
     .tabbar a { justify-content: center; }
-    .tabbar a:last-child:nth-child(odd) { grid-column: span 2; }
   }
 
   /* my card */
