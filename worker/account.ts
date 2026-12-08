@@ -17,7 +17,7 @@ account.delete("/api/me", async (c) => {
   const mine = "SELECT group_id FROM group_members WHERE user_id = ? AND role = 'admin'";
   await c.env.DB.batch([
     c.env.DB.prepare("UPDATE assignments SET backup_needed = 1 WHERE santa_id = ? AND received_at IS NULL AND group_id IN (SELECT id FROM groups WHERE draw_state <> 'revealed')").bind(me),
-    // Where I'm the only admin, hand admin to the earliest-joined other member (and only if they're under the 20-group cap);
+    // Where I'm the only admin, hand admin to the earliest-joined other member (the 20-group cap is deliberately not applied: succession must always leave the group an admin);
     // the IN is false for NULL, so groups with nobody else are untouched.
     c.env.DB.prepare(
       "UPDATE group_members SET role = 'admin' WHERE (group_id, user_id) IN (SELECT m.group_id, (SELECT o.user_id FROM group_members o " +

@@ -274,9 +274,11 @@ function Admins({ group, reload }: TabProps) {
   const [me, setMe] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [loadErr, setLoadErr] = useState(false);
   const load = () => {
+    setLoadErr(false);
     Promise.all([api<Person[]>("GET", `/api/groups/${gid}/members`), api<Me>("GET", "/api/me")])
-      .then(([p, m]) => { setPeople(p); setMe(m.id); }, () => setError("We couldn't load the admins. Try again."));
+      .then(([p, m]) => { setPeople(p); setMe(m.id); }, () => setLoadErr(true));
   };
   useEffect(load, [gid]);
   const run = async (method: "POST" | "DELETE", path: string, body: unknown, done: () => void) => {
@@ -286,8 +288,15 @@ function Admins({ group, reload }: TabProps) {
     catch (e) { setError(capMessage(e) || (e instanceof ApiError && e.code === "last_admin" ? e.message : "That didn't go through. Try again.")); }
     setBusy(false);
   };
-  if (!people) return error ? <p className="err-text span-all" role="alert">{error}</p> : null;
+  const loadFailed = loadErr && (
+    <div className="grid gap-2 justify-items-start">
+      <p className="err-text" role="alert">We couldn't load the admins.</p>
+      <Button variant="secondary" size="sm" type="button" onClick={load}>Try again</Button>
+    </div>
+  );
+  if (!people) return loadFailed ? <section className="span-all">{loadFailed}</section> : null;
   const admins = people.filter((p) => p.role === "admin");
+  const full = admins.length >= 3;
   const stepDown = admins.length > 1 && admins.some((a) => a.id === me);
   return (
     <section className="grid gap-2 span-all content-start" aria-labelledby="ad-h">
@@ -303,28 +312,28 @@ function Admins({ group, reload }: TabProps) {
                 {p.id === me && stepDown && (
                   <AlertDialog onOpenChange={() => setError("")}>
                     <AlertDialogTrigger asChild><Button variant="secondary" size="sm" type="button">Step down</Button></AlertDialogTrigger>
-                    <AlertDialogContent>
+                    <AlertDialogContent onEscapeKeyDown={(e) => busy && e.preventDefault()}>
                       <AlertDialogTitle>Step down as admin?</AlertDialogTitle>
                       <AlertDialogDescription>You'll stay in the group, but you won't be able to change settings, run the draw or moderate.</AlertDialogDescription>
                       {error && <p className="err-text" role="alert">{error}</p>}
                       <AlertDialogFooter>
-                        <AlertDialogCancel>Not yet</AlertDialogCancel>
-                        <Button type="button" disabled={busy} onClick={() => run("DELETE", "admins/me", undefined, reload)}>Yes, step down</Button>
+                        <AlertDialogCancel disabled={busy}>Not yet</AlertDialogCancel>
+                        <Button type="button" disabled={busy} onClick={() => run("DELETE", "admins/me", undefined, reload)}>{busy ? "Stepping down…" : "Yes, step down"}</Button>
                       </AlertDialogFooter>
                     </AlertDialogContent>
                   </AlertDialog>
                 )}
               </span>
-            ) : (
+            ) : full ? null : (
               <AlertDialog onOpenChange={() => setError("")}>
                 <AlertDialogTrigger asChild><Button variant="secondary" size="sm" type="button" aria-label={`Make ${p.name} a co-admin`}>Make co-admin</Button></AlertDialogTrigger>
-                <AlertDialogContent>
+                <AlertDialogContent onEscapeKeyDown={(e) => busy && e.preventDefault()}>
                   <AlertDialogTitle>Make {p.name} a co-admin?</AlertDialogTitle>
                   <AlertDialogDescription>They'll be able to change settings, run the draw and moderate. They still won't see who has whom.</AlertDialogDescription>
                   {error && <p className="err-text" role="alert">{error}</p>}
                   <AlertDialogFooter>
-                    <AlertDialogCancel>Not yet</AlertDialogCancel>
-                    <Button type="button" disabled={busy} onClick={() => run("POST", "admins", { userId: p.id }, load)}>Make co-admin</Button>
+                    <AlertDialogCancel disabled={busy}>Not yet</AlertDialogCancel>
+                    <Button type="button" disabled={busy} onClick={() => run("POST", "admins", { userId: p.id }, () => { setPeople(people.map((x) => (x.id === p.id ? { ...x, role: "admin" } : x))); load(); })}>{busy ? "Making co-admin…" : "Make co-admin"}</Button>
                   </AlertDialogFooter>
                 </AlertDialogContent>
               </AlertDialog>
@@ -332,6 +341,7 @@ function Admins({ group, reload }: TabProps) {
           </li>
         ))}
       </ul>
+      {loadFailed}
     </section>
   );
 }
