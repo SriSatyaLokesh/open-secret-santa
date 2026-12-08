@@ -79,7 +79,7 @@ gifts.get("/api/groups/:id/board", async (c) => {
   // Sitters never open, so they never leave the list; as players drop off, the survivors would single out the last few. With sitters, hide names once fewer than 3 players still wait.
   const tooFew = sittingOut > 0 && joined - sittingOut - opened < 3;
   // Near the swap, "who hasn't opened" plus the backup list could single out a Santa; only the count (joined - sittingOut - opened) stays.
-  return c.json({ ...m.results[0], ...counts, overdue: windowOpen ? unreceived : 0, notOpened: windowOpen || tooFew ? [] : notOpened.results, needsBackup: needsBackup.results });
+  return c.json({ ...m.results[0], ...counts, overdue: windowOpen ? unreceived : 0, notOpened: windowOpen || tooFew ? [] : notOpened.results, needsBackup: windowOpen ? needsBackup.results : [] });
 });
 
 gifts.post("/api/groups/:id/reveal", async (c) => {
