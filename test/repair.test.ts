@@ -69,6 +69,20 @@ describe("leave a group", () => {
     expect((await one("SELECT participants_at_draw p FROM groups WHERE id = ?", id)).p).toBe(4);
   });
 
+  it("hand-on works in a locked group; the leaver's claims on others' items go", async () => {
+    const { id, u } = await cycle(5);
+    const [s, x, g] = [u[1], u[2], u[3]];
+    expect((await giftee(s, id)).body.giftee.id).toBe(x.id); // opening locks the draw
+    expect((await one("SELECT draw_state d FROM groups WHERE id = ?", id)).d).toBe("locked");
+    const item = await api(g, "POST", `/api/groups/${id}/wishlist`, { title: "Mug" });
+    expect((await api(x, "POST", `/api/groups/${id}/claims`, { itemId: item.body.id }, deps)).status).toBe(201);
+    expect((await leave(x, id)).status).toBe(200);
+    expect((await one("SELECT count(*) n FROM claims WHERE item_id = ?", item.body.id)).n).toBe(0);
+    const r = await giftee(s, id);
+    expect([r.body.giftee.id, r.body.handedOn]).toEqual([g.id, true]);
+    expect((await api(s, "POST", `/api/groups/${id}/claims`, { itemId: item.body.id }, deps)).status).toBe(201);
+  });
+
   // Each: [name, members, leaver index, setup, expected backup_needed on X->G]
   const fallbacks: [string, number, number, (id: string, u: { id: string }[]) => Promise<unknown>, number][] = [
     ["X already sent", 5, 2, (id) => sql("UPDATE assignments SET sent_at = 's' WHERE id = ?", `${id}-2`).run(), 0],

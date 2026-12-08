@@ -191,7 +191,7 @@ groups.delete("/api/groups/:id/members/me", async (c) => {
       DB.prepare("DELETE FROM group_members WHERE group_id = ? AND user_id = ?").bind(gid, uid),
     ]);
   } catch (e) {
-    if (!String(e).includes("constraint")) throw e;
+    if (!/(NOT NULL|UNIQUE) constraint failed/.test(String(e))) throw e;
     return fail(c, 409, "conflict", "Something changed in the group while you were leaving. Try again.");
   }
   return c.json({ ok: true });

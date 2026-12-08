@@ -31,7 +31,7 @@ export async function repairStatements(DB: D1Database, gid: string, uid: string,
   // Rule 1 (X->G settled: G is fine) or rule 3 (fallback: G needs a backup). S, if any, now has nobody to give to.
   return [
     s("DELETE FROM assignments WHERE group_id = ? AND giftee_id = ?", gid, uid),
-    s("UPDATE assignments SET santa_id = NULL, backup_needed = backup_needed OR ? WHERE group_id = ? AND santa_id = ?", +!(xg && settled(xg)), gid, uid),
+    s("UPDATE assignments SET santa_id = NULL, backup_needed = backup_needed OR (sent_at IS NULL AND received_at IS NULL) WHERE group_id = ? AND santa_id = ?", gid, uid),
     fewer,
   ];
 }
