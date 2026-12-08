@@ -44,3 +44,14 @@ export const fmtDate = (iso: string) =>
 /** Body copy for a failed load: only a dropped request blames the connection; anything the server answered is on us. */
 export const loadTrouble = (e: unknown) =>
   e instanceof ApiError && e.code !== "network" ? "Something went wrong on our side. Try again." : "Your connection may have dropped. Nothing was lost.";
+
+export type Poll = { options: [number, number][] | null; myVote: number | null; counts: number[] | null; voted: number };
+export const range = ([a, b]: [number, number]) => `${inr(a)} to ${inr(b)}`;
+const POLL_ERR: Record<string, string> = {
+  no_poll: "The poll has closed.",
+  group_locked: "Names have been drawn, so the poll is closed.",
+  forbidden: "Only an admin can do that.",
+  invalid_input: "That option isn't in the poll any more. Reload and try again.",
+};
+/** Poll refusals as sentences; anything else is a plain retry. */
+export const said = (e: unknown) => (e instanceof ApiError && POLL_ERR[e.code]) || "That didn't go through. Try again.";

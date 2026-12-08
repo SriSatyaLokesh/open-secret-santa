@@ -1,12 +1,13 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { useNavigate } from "react-router-dom";
-import { api, ApiError, capMessage, loadTrouble, inr, type Me } from "../api";
+import { api, ApiError, capMessage, loadTrouble, inr, range, said, type Me, type Poll } from "../api";
 import { GiftTag } from "../components/GiftTag";
 import type { TabProps } from "./Group";
 import { Alert } from "@/components/ui/alert";
 import {
   AlertDialog, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogTitle, AlertDialogTrigger,
 } from "@/components/ui/alert-dialog";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -178,6 +179,7 @@ function CardForm({ me, mine, projects: allProjects, members, gift, group, locke
       </div>
       <div className="tagcol"><Preview card={card} wish={wish} /></div>
       <div className="mainc grid gap-4">
+        {!locked && <BudgetPoll gid={gid} reloadGroup={reloadGroup} />}
         {status === "error" && (
           <div className="alert" role="alert"><p><strong>Your card did not save.</strong> {saveError}</p>
             <Button type="button" variant="secondary" size="sm" onClick={save}>Try saving again</Button></div>
@@ -353,6 +355,83 @@ function Wishlist({ gid, wish, setWish, budget }: { gid: string; wish: Item[]; s
       </form>
       <p className="small">Group budget is {budget}. Ideas are added straight away.</p>
     </div>
+  );
+}
+
+/** Anonymous budget vote. Totals show only once you've voted; nobody sees who picked what. */
+function BudgetPoll({ gid, reloadGroup }: { gid: string; reloadGroup: () => void }) {
+  const url = `/api/groups/${gid}/poll`;
+  const [poll, setPoll] = useState<Poll | null>(null);
+  const [pick, setPick] = useState<number | null>(null);
+  const [changing, setChanging] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [saved, setSaved] = useState("");
+  const [error, setError] = useState("");
+  const load = () => api<Poll>("GET", url).then((p) => { setPoll(p); setPick(p.myVote); });
+  // A poll is optional extra; if it can't load, the card page works without it.
+  useEffect(() => { load().catch(() => {}); }, [url]);
+  // A poll that closed under you keeps the card just long enough to say so.
+  if (!poll?.options && !error) return null;
+  const opts = poll?.options;
+  const focusHead = () => requestAnimationFrame(() => document.getElementById("bp-h")?.focus());
+  const vote = async (e: FormEvent) => {
+    e.preventDefault();
+    setBusy(true);
+    setSaved("");
+    setError("");
+    try {
+      await api("PUT", `${url}/vote`, { choice: pick });
+      await load();
+      setChanging(false);
+      setSaved("Vote saved.");
+    } catch (err) {
+      setError(said(err));
+      if (err instanceof ApiError && err.code === "group_locked") reloadGroup();
+      if (err instanceof ApiError && err.code === "no_poll") load().catch(() => {}); // drops the dead form; the card keeps just the message
+    }
+    setBusy(false);
+    focusHead(); // the form is replaced, or Vote was disabled while busy
+  };
+  const n = (i: number) => poll?.counts?.[i] ?? 0;
+  return (
+    <Card asChild className="grid gap-3"><section aria-labelledby="bp-h">
+      <div className="grid gap-1">
+        <h2 id="bp-h" tabIndex={-1}>Budget poll</h2>
+        <p className="muted">Your organiser is asking what everyone would like to spend. Your vote is anonymous: nobody, the organiser included, sees who picked what.</p>
+      </div>
+      {!opts ? null : poll!.myVote != null && !changing ? (
+        <>
+          <ul className="rows">
+            {opts.map((o, i) => (
+              <li key={i} className="row">
+                <span className="flex flex-wrap items-center gap-2"><span className="font-semibold tabular-nums">{range(o)}</span>{i === poll!.myVote && <Badge variant="mint">Your vote</Badge>}</span>
+                <span className="small tabular-nums">{n(i)} {n(i) === 1 ? "vote" : "votes"}</span>
+              </li>
+            ))}
+          </ul>
+          <p className="small tabular-nums">{poll!.voted} voted so far. The organiser sets the budget.</p>
+          <Button variant="secondary" size="sm" className="justify-self-start" type="button" onClick={() => { setSaved(""); setChanging(true); }}>Change vote</Button>
+        </>
+      ) : (
+        <form className="grid gap-3" onSubmit={vote}>
+          <fieldset className="grid min-w-0">
+            <legend className="font-semibold mb-1">Which budget suits you?</legend>
+            {opts.map((o, i) => (
+              <label key={i} className="flex items-center gap-3 min-h-11 cursor-pointer tabular-nums">
+                <input type="radio" name="bp-choice" className="size-5 accent-accent-2" required checked={pick === i} onChange={() => setPick(i)} autoFocus={changing && pick === i} />
+                {range(o)}
+              </label>
+            ))}
+          </fieldset>
+          <div className="flex flex-wrap gap-2">
+            <Button type="submit" disabled={busy}>Vote</Button>
+            {changing && <Button variant="secondary" type="button" onClick={() => { setChanging(false); setPick(poll!.myVote); setError(""); focusHead(); }}>Keep my vote</Button>}
+          </div>
+        </form>
+      )}
+      <p className="text-sm text-mint-deep" role="status">{saved}</p>
+      {error && <p className="err-text" role="alert">{error}</p>}
+    </section></Card>
   );
 }
 
