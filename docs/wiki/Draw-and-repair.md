@@ -1,0 +1,23 @@
+# Draw and repair
+
+Code: `worker/draw.ts` (algorithm), `worker/drawRoutes.ts` (endpoints), `worker/repair.ts` (leaving). Full text: [design spec 7.2](../superpowers/specs/2026-12-04-secret-santa-design.md) and the [repair spec](../superpowers/specs/2026-12-08-dropout-repair-design.md).
+
+## The draw
+
+Hard rules: nobody draws themselves; no never-pair pair in either direction; no mutual pairs (A to B and B to A); only members who have not sat out; at least 4 participants. If the rules cannot be met the draw reports `impossible`.
+
+Among valid draws it maximizes Santa-giftee pairs that share a project. Only projects with 5 or more participants count. The draw can be re-run until any member opens their match, then it locks.
+
+## Leaving a drawn group (S gives to X, X gives to G)
+
+A row is settled if it has `sent_at` or `received_at`.
+
+1. X to G is settled: delete S to X; X to G loses its Santa. S has nobody to give to.
+2. Otherwise, if S to X is not settled, S is not G, G is not S's Santa, and S and G are not a never-pair: hand on. Delete both rows and create S to G with `handed_on_at` set, fresh (no messages, guesses or sent state).
+3. Otherwise: delete S to X; X to G gets no Santa and `backup_needed = 1`, and the admin sees it under the existing 48-hour rule.
+
+Before the draw, leaving just removes the membership. After the reveal, assignments are left alone. The last admin cannot leave while others remain (`409 last_admin`). Account deletion runs the same repair for each drawn, unrevealed group.
+
+## Joining after the draw
+
+Allowed if the group is drawn or locked (not revealed), it is before the 48-hour window (`reveal_at` minus 48h), the cap of 100 is not reached, and some row A to B is splice-able: A has not opened their match, the row is not settled, and it has no thread messages. One such row is chosen at random and replaced by A to N and N to B. Otherwise `409 group_locked`.
