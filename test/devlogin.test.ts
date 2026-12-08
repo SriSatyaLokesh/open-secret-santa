@@ -21,7 +21,7 @@ describe("local dev sign-in", () => {
   it("signs in as an existing user by email on localhost", async () => {
     const u = await createUser("Dev Person");
     const on = { DEV_LOGIN: "1" };
-    expect((await call("http://localhost/auth/google/start?next=/groups/x", on)).headers.get("location")).toBe("/auth/dev?next=%2Fgroups%2Fx");
+    expect((await call("http://localhost/auth/google/start?next=/groups/x", on)).headers.get("location")).toBe("/dev-sign-in?next=%2Fgroups%2Fx");
     const res = await call(`http://localhost/auth/dev?email=${u.email}&next=//evil.com`, on);
     expect(res.status).toBe(302);
     expect(res.headers.get("location")).toBe("/groups");
@@ -32,8 +32,9 @@ describe("local dev sign-in", () => {
     expect(((await me.json()) as any).id).toBe(u.id);
   });
 
-  it("shows the form, escaping next, when no email is given", async () => {
-    const html = await (await call('http://localhost/auth/dev?next=/a"b', { DEV_LOGIN: "1" })).text();
-    expect(html).toContain('value="/a&#34;b"');
+  it("sends you to the web app's form when the email is missing or bad", async () => {
+    const on = { DEV_LOGIN: "1" };
+    expect((await call("http://localhost/auth/dev?next=/groups/x", on)).headers.get("location")).toBe("/dev-sign-in?next=%2Fgroups%2Fx");
+    expect((await call("http://localhost/auth/dev?email=nope&next=//evil.com", on)).headers.get("location")).toBe("/dev-sign-in?next=%2Fgroups&error=email");
   });
 });

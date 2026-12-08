@@ -43,18 +43,14 @@ export const auth = new Hono<AppEnv>();
  */
 const devLogin = (c: Context<AppEnv>) =>
   c.env.DEV_LOGIN === "1" && ["localhost", "127.0.0.1", "[::1]"].includes(new URL(c.req.url).hostname);
-const esc = (s: string) => s.replace(/[&<>"']/g, (ch) => `&#${ch.charCodeAt(0)};`);
 
 auth.get("/auth/dev", async (c) => {
   if (!devLogin(c)) return c.notFound();
   const email = (c.req.query("email") ?? "").trim().toLowerCase();
   const next = safeNext(c.req.query("next"));
   if (!/^[^\s@]+@[^\s@]+$/.test(email)) {
-    return c.html(`<!doctype html><title>Local sign-in</title><form action="/auth/dev">
-<h1>Local sign-in (dev only)</h1><p>Uses an existing user with this email, or creates one.</p>
-<label>Email <input name="email" type="email" required autofocus value="demo1@example.test"></label>
-<label>Name <input name="name" placeholder="optional"></label>
-<input type="hidden" name="next" value="${esc(next)}"><button>Sign in</button></form>`);
+    // The form itself is a page of the web app, so it looks like the rest of it.
+    return c.redirect(`/dev-sign-in?next=${encodeURIComponent(next)}${email ? "&error=email" : ""}`);
   }
   const now = c.var.deps.now();
   const user = (await c.env.DB.prepare("SELECT id FROM users WHERE email = ? ORDER BY created_at LIMIT 1").bind(email).first<{ id: string }>())
@@ -69,7 +65,7 @@ auth.get("/auth/dev", async (c) => {
 });
 
 auth.get("/auth/google/start", async (c) => {
-  if (devLogin(c)) return c.redirect(`/auth/dev?next=${encodeURIComponent(safeNext(c.req.query("next")))}`);
+  if (devLogin(c)) return c.redirect(`/dev-sign-in?next=${encodeURIComponent(safeNext(c.req.query("next")))}`);
   const state = randHex();
   const verifier = randHex();
   setCookie(c, "ss_oauth", `${state}.${verifier}.${safeNext(c.req.query("next"))}`, { ...cookieBase, path: "/auth", maxAge: 600 });
