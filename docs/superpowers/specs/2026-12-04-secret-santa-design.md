@@ -80,7 +80,7 @@ What makes it different, in order:
 ## 6. Users and roles
 
 - **Member:** signed-in person in a group.
-- **Admin:** the group's creator. Same as a member, plus: group settings, run draw, hide messages, end a thread, see counts and flags. **Never sees pairs or Santa identities** [owner].
+- **Admin:** the group's creator, plus co-admins: any admin can make a member a co-admin, up to 3 admins in all `[owner, 2026-12-08]`. Same as a member, plus: group settings, run draw, hide messages, end a thread, see counts and flags. **Never sees pairs or Santa identities** [owner].
 - A person can be in many groups.
 
 ## 6a. Screens and look [owner, 2026-12-04]
@@ -206,7 +206,7 @@ Caps (10 messages, guess limit) are enforced on insert by counting in the same `
 2. Draw certificate
 3. Leaderboard
 
-**Post-launch (Dec 16–31)**: email notifications, co-admins, drop-out and late-join repair, anonymous budget poll, reveal modes, no repeat of last year's pairs, thank-you photos, accessibility pass beyond basics, themes.
+**Post-launch (Dec 16–31)**: email notifications, drop-out and late-join repair, anonymous budget poll, reveal modes, no repeat of last year's pairs, thank-you photos, accessibility pass beyond basics, themes.
 
 **Timeline** [call]:
 

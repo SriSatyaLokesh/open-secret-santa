@@ -88,12 +88,12 @@ describe("groups", () => {
     }
   });
 
-  it("members lists names only", async () => {
+  it("members lists names and roles only", async () => {
     const { admin, id, code } = await make();
     const { u } = await join(code, "Bob");
     const r = await api(admin, "GET", `/api/groups/${id}/members`);
     expect(r.body).toHaveLength(2);
-    expect(r.body.find((m: any) => m.id === u.id)).toEqual({ id: u.id, name: "Bob" });
+    expect(r.body.find((m: any) => m.id === u.id)).toEqual({ id: u.id, name: "Bob", role: "member" });
   });
 
   it("projects dedupe case-insensitively", async () => {
