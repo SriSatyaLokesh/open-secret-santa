@@ -122,7 +122,8 @@ async function lateJoin(c: Context<G>, gid: string, revealAt: string, member: ()
   const s = (sql: string, ...a: unknown[]) => DB.prepare(sql).bind(...a);
   const isMember = "EXISTS (SELECT 1 FROM group_members WHERE group_id = ?2 AND user_id = ?1)";
   // If the membership insert is refused (cap, state) everything else no-ops. If the pair changed since the read, A->B survives,
-  // giftee_id is NULL and the NOT NULL constraint rolls the whole batch back.
+  // giftee_id is NULL and the NOT NULL constraint rolls the whole batch back. UNIQUE (group_id, santa_id) / UNIQUE (group_id, giftee_id) also refuse
+  // a racing leave's hand-on and this splice both taking the same Santa or giftee.
   const pairGone = `CASE WHEN NOT EXISTS (SELECT 1 FROM assignments WHERE id = ?3) THEN`;
   try {
     await DB.batch([
@@ -132,7 +133,6 @@ async function lateJoin(c: Context<G>, gid: string, revealAt: string, member: ()
         `AND EXISTS (SELECT 1 FROM group_members WHERE group_id = ?2 AND user_id = ?4 AND opened_match_at IS NULL) AND ${isMember}`, uid, gid, p.id, p.s),
       s(`INSERT INTO assignments (id, group_id, santa_id, giftee_id) SELECT ?5, ?2, ?4, ${pairGone} ?1 END WHERE ${isMember}`, uid, gid, p.id, p.s, crypto.randomUUID()),
       s(`INSERT INTO assignments (id, group_id, santa_id, giftee_id) SELECT ?5, ?2, ?1, ${pairGone} ?4 END WHERE ${isMember}`, uid, gid, p.id, p.g, crypto.randomUUID()),
-      s("UPDATE groups SET participants_at_draw = participants_at_draw + 1 WHERE id = ?2 AND EXISTS (SELECT 1 FROM assignments WHERE group_id = ?2 AND santa_id = ?1)", uid, gid),
     ]);
   } catch (e) {
     if (!/(NOT NULL|UNIQUE) constraint failed/.test(String(e))) throw e;

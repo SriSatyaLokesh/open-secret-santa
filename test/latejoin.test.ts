@@ -41,7 +41,7 @@ describe("join after the draw", () => {
     expect(a.map((x: any) => [x.s, x.g, x.h])).toEqual(expect.arrayContaining([[u[2].id, n.id, null], [n.id, u[0].id, null]]));
     expect(a.find((x: any) => x.s === u[2].id && x.g === u[0].id)).toBeUndefined();
     expect(a).toHaveLength(4);
-    expect((await one("SELECT participants_at_draw p FROM groups WHERE id = ?", id)).p).toBe(4);
+    expect((await one("SELECT participants_at_draw p FROM groups WHERE id = ?", id)).p).toBe(3); // R1: stays the draw-time count
     const g = await api(u[2], "POST", `/api/groups/${id}/giftee`, undefined, deps);
     expect([g.body.giftee.id, g.body.handedOn]).toEqual([n.id, false]);
     expect((await api(n, "POST", `/api/groups/${id}/giftee`, undefined, deps)).body.giftee.id).toBe(u[0].id);

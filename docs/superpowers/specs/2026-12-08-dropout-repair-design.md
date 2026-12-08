@@ -60,7 +60,7 @@ Terms: for leaver X, **S→X** is the row where X is giftee, **X→G** the row w
 |---|---|
 | `open` (before draw) | Membership removed (card, wishlist, projects, never-pair go with it — existing cascades). |
 | `drawn` / `locked`, X sat out | Membership removed. No rows to repair. |
-| `drawn` / `locked`, X in the draw | Repair (§5.2), then membership removed, `participants_at_draw` − 1. |
+| `drawn` / `locked`, X in the draw | Repair (§5.2), then membership removed. `participants_at_draw` is not changed: it stays the count at the draw (certificate, Hint & Guess gate and guess cap) [owner ruling via final review, 2026-12-08]. |
 | `revealed` | Membership removed; assignments are left as they are (others' "who was my Santa" stays readable until the purge). |
 
 Admin rules (same as stepping down, §6 of the parent spec):
@@ -74,7 +74,7 @@ Response: `{ ok: true }`. The leaver is sent to `/groups`.
 Decide from S→X and X→G, in order:
 
 1. **X→G is settled** (X already sent, or G already got it): G is fine. Delete S→X. Set X→G `santa_id = NULL`. S now has nobody to give to (§5.4).
-2. **Hand on** when all hold: S→X exists with a Santa; S→X is **not** settled (S hasn't sent X a gift); S ≠ G; G is not S's Santa (no mutual); S and G are not a never-pair either way. Then delete S→X and X→G, and insert **S→G** with `handed_on_at = now`. The new row starts fresh: no messages, no guesses, not sent.
+2. **Hand on** when all hold: S→X exists with a Santa; S→X is **not** settled (S hasn't sent X a gift); S ≠ G; G is not S's Santa (no mutual); S and G are not a never-pair either way. Then delete S→X and X→G, and insert **S→G**, with `handed_on_at = now` only if S has opened their match (checked in the same insert); otherwise NULL, since S never saw X [owner ruling via final review, 2026-12-08]. The new row starts fresh: no messages, no guesses, not sent.
 3. **Otherwise** (fallback, today's behaviour): delete S→X; set X→G `santa_id = NULL, backup_needed = 1`. The existing 48h-window gating decides when the admin sees it.
 
 S is never made G's backup in rule 3: every rule-3 trigger is a reason S may not give to G (S already sent a gift, a mutual or never-pair pair, or no S). A later late joiner does not fill an orphaned G either [call: keeps the join splice simple; the backup flag covers it].
@@ -89,7 +89,7 @@ Allowed when all hold, else today's errors:
 - the member cap (100) isn't reached;
 - there is at least one **splice-able** row A→B: A is not NULL, A has not opened their match, the row is not settled, and the row has **no thread messages** [call: so nothing anyone wrote is lost, and B has no conversation that visibly restarts].
 
-Then, in one guarded batch: pick one splice-able row at random (crypto rng) [call], replace A→B with **A→N** and **N→B** (both fresh; `handed_on_at` is **not** set [call: A hasn't opened their match, so from A's side nothing changed, and the "your giftee left" note would be false]), add N to the group, `participants_at_draw` + 1. No mutual pair is possible (N is new). Never-pair can't apply (N has none yet).
+Then, in one guarded batch: pick one splice-able row at random (crypto rng) [call], replace A→B with **A→N** and **N→B** (both fresh; `handed_on_at` is **not** set [call: A hasn't opened their match, so from A's side nothing changed, and the "your giftee left" note would be false]), add N to the group. `participants_at_draw` is not changed [owner ruling via final review, 2026-12-08]. No mutual pair is possible (N is new). Never-pair can't apply (N has none yet).
 
 If nothing is splice-able: `409 group_locked`, "Everyone has opened their match, so this group can't take new people." Inside the window: `409 group_locked`, "It's too close to the exchange to join."
 
@@ -97,8 +97,8 @@ If nothing is splice-able: `409 group_locked`, "Everyone has opened their match,
 
 ### 5.4 What people see [call]
 
-- **S after hand-on**: on the giftee page, above the card, a note: "Your giftee left the group, so you're now giving to G." Shown while `handed_on_at` is set; no dismiss.
-- **S with nobody to give to** (rule 1 or 3): the giftee page says "The person you were giving to left the group. You don't need to get a gift." (Today this case shows "You are not in the draw".)
+- **S after hand-on**: on the giftee page, above the card, a note: "Your giftee left the group, so you're now giving to G." Shown while `handed_on_at` is set, which is only when S had opened their match before the hand-on [owner ruling via final review, 2026-12-08]; no dismiss.
+- **S with nobody to give to** (rule 1 or 3): the giftee page says "The person you were giving to left the group. You don't need to get a gift." (Today this case shows "You are not in the draw".) Seeing it records S's `opened_match_at`, so S leaves the admin's not-opened list [owner ruling via final review, 2026-12-08].
 - **G**: sees nothing new. Their thread is empty again.
 - **Admin**: nothing new. Status board counts follow the rows. A backup flag (rule 3) appears only under the existing window rule.
 - **Leave button**: on the member's own settings (My card page, end of the settings section), destructive style, with a confirm dialog whose text depends on state:
@@ -133,7 +133,7 @@ Worker tests (vitest, existing harness), at least:
 - Each fallback trigger: X sent; S sent to X; S's Santa is G (mutual); never-pair S–G; S is NULL (S deleted earlier).
 - Leave after reveal leaves assignments intact.
 - Last admin → 409; sole member → group deleted.
-- Late join: splices into an unopened row; refuses when all opened; refuses inside the window; refuses when revealed; `participants_at_draw` adjusts on join and leave.
+- Late join: splices into an unopened row; refuses when all opened; refuses inside the window; refuses when revealed; `participants_at_draw` stays the draw-time count on join and leave [owner ruling via final review, 2026-12-08].
 - Account deletion uses the repair.
 - Privacy sweep still passes (no pair fields leak in new responses).
 

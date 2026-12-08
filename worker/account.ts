@@ -1,6 +1,7 @@
 import { Hono } from "hono";
 import { deleteCookie } from "hono/cookie";
 import type { AppEnv } from "./env";
+import { fail } from "./http";
 import { repairStatements } from "./repair";
 
 export const account = new Hono<AppEnv>();
@@ -20,7 +21,13 @@ account.delete("/api/me", async (c) => {
   const groups = await c.env.DB.prepare("SELECT g.id FROM groups g JOIN group_members m ON m.group_id = g.id WHERE m.user_id = ? AND g.draw_state IN ('drawn', 'locked')").bind(me).all<{ id: string }>();
   for (const { id } of groups.results) {
     const repair = await repairStatements(c.env.DB, id, me, now);
-    if (repair.length) await c.env.DB.batch(repair);
+    if (!repair.length) continue;
+    try {
+      await c.env.DB.batch(repair);
+    } catch (e) {
+      if (!/(NOT NULL|UNIQUE) constraint failed/.test(String(e))) throw e;
+      return fail(c, 409, "conflict", "Something changed in one of your groups. Try again.");
+    }
   }
   await c.env.DB.batch([
     // Where I'm the only admin, hand admin to the earliest-joined other member (the 20-group cap is deliberately not applied: succession must always leave the group an admin);

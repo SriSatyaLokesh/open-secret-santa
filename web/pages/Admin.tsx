@@ -169,8 +169,8 @@ export function Admin({ group, reload }: TabProps) {
               <div key={l} className={`stat ${l === "Overdue" && v ? "stat--warn" : ""}`}><dt>{l}</dt><dd>{v}</dd></div>
             ))}
           </dl>
-          <div className="bar" role="img" aria-label={`${board.confirmed} of ${n} gifts confirmed`}><i style={{ width: `${n ? (board.confirmed / n) * 100 : 0}%` }} /></div>
-          <p className="small tabular-nums">{board.confirmed} of {n} gifts confirmed</p>
+          <div className="bar" role="img" aria-label={`${board.confirmed} of ${playing} gifts confirmed`}><i style={{ width: `${playing ? (board.confirmed / playing) * 100 : 0}%` }} /></div>
+          <p className="small tabular-nums">{board.confirmed} of {playing} gifts confirmed</p>
         </section>
       )}
 

@@ -47,7 +47,10 @@ drawRoutes.post("/api/groups/:id/giftee", async (c) => {
   if (!a) {
     // Drawn and not sitting out, yet no row: whoever they were giving to left the group.
     const m = await DB.prepare("SELECT sat_out FROM group_members WHERE group_id = ? AND user_id = ?").bind(gid, uid).first<{ sat_out: number }>();
-    return m?.sat_out === 0 ? c.json({ giftee: null, reason: "giftee_left" }) : fail(c, 404, "not_found", "You are not in the draw");
+    if (m?.sat_out !== 0) return fail(c, 404, "not_found", "You are not in the draw");
+    // They've seen the news, so they drop off the admin's not-opened list.
+    await DB.prepare("UPDATE group_members SET opened_match_at = COALESCE(opened_match_at, ?3) WHERE group_id = ?1 AND user_id = ?2").bind(gid, uid, c.var.deps.now().toISOString()).run();
+    return c.json({ giftee: null, reason: "giftee_left" });
   }
   return c.json({
     handedOn: !!a.handed_on_at,
