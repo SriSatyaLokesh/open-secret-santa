@@ -3,6 +3,7 @@
   "private": true,
   "type": "module",
   "scripts": {
+    "dev": "vite build && wrangler dev --var DEV_LOGIN:1 --local-upstream localhost",
     "dev:api": "wrangler dev",
     "dev:web": "vite",
     "build": "vite build",
