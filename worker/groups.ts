@@ -46,17 +46,17 @@ groups.post("/api/groups", async (c) => {
   const now = c.var.deps.now();
   const g = parseGroup(await body(c), { houseRules: "", timezone: "Asia/Kolkata", gameOn: true }, now);
   if (typeof g === "string") return bad(c, g);
-  const owned = await c.env.DB.prepare("SELECT count(*) n FROM group_members WHERE user_id = ? AND role = 'admin'").bind(c.var.user.id).first<{ n: number }>();
-  if (owned!.n >= 20) return fail(c, 409, "limit_reached", "You can be the organiser of up to 20 groups.");
   const id = crypto.randomUUID();
   for (let attempt = 0; attempt < 5; attempt++) {
     const code = Array.from({ length: 6 }, () => ALPHABET[Math.floor(c.var.deps.rng() * ALPHABET.length)]).join("");
     try {
-      await c.env.DB.batch([
-        c.env.DB.prepare("INSERT INTO groups (id, name, code, budget_min, budget_max, house_rules, exchange_date, timezone, reveal_at, game_on, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
-          .bind(id, g.name, code, g.budgetMin, g.budgetMax, g.houseRules, g.exchangeDate, g.timezone, g.revealAt, +g.gameOn, now.toISOString()),
-        c.env.DB.prepare("INSERT INTO group_members (group_id, user_id, role, joined_at) VALUES (?, ?, 'admin', ?)").bind(id, c.var.user.id, now.toISOString()),
+      // The cap check is part of the insert, so racing creates can't both slip past 20.
+      const [made] = await c.env.DB.batch([
+        c.env.DB.prepare("INSERT INTO groups (id, name, code, budget_min, budget_max, house_rules, exchange_date, timezone, reveal_at, game_on, created_at) SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ? WHERE (SELECT count(*) FROM group_members WHERE user_id = ? AND role = 'admin') < 20")
+          .bind(id, g.name, code, g.budgetMin, g.budgetMax, g.houseRules, g.exchangeDate, g.timezone, g.revealAt, +g.gameOn, now.toISOString(), c.var.user.id),
+        c.env.DB.prepare("INSERT INTO group_members (group_id, user_id, role, joined_at) SELECT id, ?, 'admin', ? FROM groups WHERE id = ?").bind(c.var.user.id, now.toISOString(), id),
       ]);
+      if (!made.meta.changes) return fail(c, 409, "limit_reached", "You can be the organiser of up to 20 groups.");
       return c.json({ id, code });
     } catch (e) {
       if (!String(e).includes("UNIQUE")) throw e;
@@ -131,7 +131,7 @@ groups.patch("/api/groups/:id", async (c) => {
   const g = parseGroup(await body(c), { ...cur, gameOn: !!cur.gameOn }, c.var.deps.now());
   if (typeof g === "string") return bad(c, g);
   // Moving the date after the draw would let the admin dodge the status board's 48h name guard.
-  if (cur.drawState !== "open" && (g.exchangeDate !== cur.exchangeDate || g.timezone !== cur.timezone)) return fail(c, 409, "group_locked", "The date and time zone are fixed once the draw has happened");
+  if (cur.drawState !== "open" && (g.exchangeDate !== cur.exchangeDate || g.timezone !== cur.timezone)) return fail(c, 409, "group_locked", "The date can't change after names are drawn");
   await c.env.DB.prepare("UPDATE groups SET name = ?, budget_min = ?, budget_max = ?, house_rules = ?, exchange_date = ?, timezone = ?, reveal_at = ?, game_on = ? WHERE id = ?")
     .bind(g.name, g.budgetMin, g.budgetMax, g.houseRules, g.exchangeDate, g.timezone, g.revealAt, +g.gameOn, c.req.param("id")).run();
   return c.json({ ok: true });
