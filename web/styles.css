@@ -272,6 +272,13 @@
   .boardv { display: grid; gap: var(--space-lg); grid-template-columns: minmax(0, 1fr); }
   .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); margin: 0; }
   .stats--3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .stats--3 .stat { justify-content: end; }
+  /* drawn board: five stats as 3 + 2 full-width rows below 900px, one row above */
+  @media (max-width: 899px) {
+    .boardv .stats:not(.stats--3) { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+    .boardv .stats:not(.stats--3) .stat { grid-column: span 2; }
+    .boardv .stats:not(.stats--3) .stat:nth-last-child(-n + 2) { grid-column: span 3; }
+  }
   .stat { display: flex; flex-direction: column; gap: var(--space-2xs); padding: var(--space-sm) var(--space-md) var(--space-sm) 0; border-top: 1px solid var(--color-rule); }
   .stat dd { order: -1; margin: 0; font: 600 var(--text-3xl)/1 var(--font-display); letter-spacing: var(--tracking-display); font-variant-numeric: tabular-nums; }
   .stat dt { color: var(--color-muted); font-size: var(--text-sm); }
@@ -282,6 +289,9 @@
   .fold { border-top: 1px solid var(--color-rule); padding-block: var(--space-xs); }
   .fold > summary { min-height: 44px; display: flex; align-items: center; cursor: pointer; font: 600 var(--text-lg)/1.1 var(--font-display); letter-spacing: var(--tracking-display); }
   .fold[open] > summary { margin-bottom: var(--space-sm); }
+  .fold > summary::-webkit-details-marker { display: none; }
+  .fold > summary::after { content: ""; margin-inline: auto var(--space-2xs); width: 0.55em; height: 0.55em; border: solid currentColor; border-width: 0 2px 2px 0; rotate: 45deg; translate: 0 -0.15em; transition: rotate var(--dur-short) var(--ease-out); }
+  .fold[open] > summary::after { rotate: 225deg; translate: 0 0.15em; }
 
   /* card and giftee go two-column from the tablet width (the rest of `d:` waits for 900px) */
   @media (min-width: 720px) {
@@ -301,7 +311,9 @@
     .gwrap { grid-template-columns: minmax(0, 1fr) 300px; column-gap: var(--space-xl); }
     .boardv { grid-template-columns: 1fr 1fr; column-gap: var(--space-xl); align-items: start; }
     .boardv > .span-all { grid-column: 1 / -1; }
-    .boardv .stats:not(.stats--3) { grid-template-columns: repeat(7, minmax(0, 1fr)); gap: var(--space-sm); }
+    /* one reading column: the fold header and its chevron stop where the form does */
+    .fold > summary { max-width: 640px; }
+    .boardv .stats:not(.stats--3) { grid-template-columns: repeat(5, minmax(0, 1fr)); gap: var(--space-sm); }
     .boardv .stats:not(.stats--3) .stat { background: var(--color-card); border: 1px solid var(--color-rule); border-radius: var(--radius-stock); padding: var(--space-md); }
   }
   @media (min-width: 1100px) {

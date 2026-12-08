@@ -30,7 +30,8 @@ export function Admin({ group, reload }: TabProps) {
   const [board, setBoard] = useState<Board | null>(null);
   const [reports, setReports] = useState<(Report & { closed?: boolean })[]>([]);
   const [failed, setFailed] = useState<unknown>(false);
-  const [confirm, setConfirm] = useState<"" | "draw" | "reveal">("");
+  const [confirm, setConfirm] = useState(""); // "draw", "reveal" or "hide:<messageId>"
+  const [copied, setCopied] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState({ at: "", msg: "" });
   const load = () => {
@@ -52,8 +53,16 @@ export function Admin({ group, reload }: TabProps) {
   };
   const mod = (r: Report, what: "hide" | "close-thread") =>
     api("POST", `/api/groups/${gid}/admin/messages/${r.messageId}/${what}`).then(
-      () => setReports((rs) => (what === "hide" ? rs.filter((x) => x.messageId !== r.messageId) : rs.map((x) => (x.messageId === r.messageId ? { ...x, closed: true } : x)))),
-      () => setError({ at: "reports", msg: "That didn't go through. Try again." }),
+      () => {
+        setReports((rs) => (what === "hide" ? rs.filter((x) => x.messageId !== r.messageId) : rs.map((x) => (x.messageId === r.messageId ? { ...x, closed: true } : x))));
+        // The hidden row and its buttons are gone; land on the section heading.
+        if (what === "hide") requestAnimationFrame(() => document.getElementById("rp-h")?.focus());
+      },
+      () => {
+        setError({ at: "reports", msg: "That didn't go through. Try again." });
+        // The confirm box is gone; return to the row's Hide button, or the heading if the row went meanwhile.
+        if (what === "hide") requestAnimationFrame(() => (document.getElementById(`hide-${r.messageId}`) ?? document.getElementById("rp-h"))?.focus());
+      },
     );
 
   if (failed)
@@ -92,19 +101,44 @@ export function Admin({ group, reload }: TabProps) {
   // The button that started the draw is gone afterwards; focus the certificate once it has rendered.
   const runDraw = () => act("draw", async () => { await reload(); requestAnimationFrame(() => document.getElementById("cert")?.focus()); });
   const errNote = (at: string) => error.at === at && <p className="err-text" role="alert">{error.msg}</p>;
+  const copy = () =>
+    navigator.clipboard.writeText(`${location.origin}/join/${group.code}`).then(
+      () => setCopied("Copied. Paste it anywhere."),
+      () => setCopied(`Couldn't copy. The link is ${location.origin}/join/${group.code}`),
+    );
+  const redraw = group.drawState === "drawn" && !locked && (
+    <section className="grid gap-2 span-all">
+      {confirm === "draw" ? confirmBox("Run the draw again? Everyone gets a new match. Nobody has opened theirs yet, so nothing is lost.", "Yes, draw again", runDraw, false, "redraw-btn") : (
+        <>
+          <p className="small">Nobody has opened their match yet, so you can still run the draw again. Opening your own match locks the draw.</p>
+          <Button id="redraw-btn" variant="secondary" size="sm" className="justify-self-start" type="button" onClick={() => setConfirm("draw")}>Run draw again</Button>
+        </>
+      )}
+      {errNote("draw")}
+    </section>
+  );
 
   return (
     <div className="boardv">
       <div className="grid gap-1 span-all">
         <h1 className="[overflow-wrap:anywhere]">{group.name}</h1>
         <p className="muted">{drawn ? `Exchange on ${fmtDate(group.exchangeDate)}` : "Not drawn yet."}</p>
+        {!drawn && (
+          <>
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-2 mt-1">
+              <p>Invite code <strong className="font-outlier tracking-wider">{group.code}</strong></p>
+              <Button variant="secondary" size="sm" type="button" onClick={copy}>Copy invite link</Button>
+            </div>
+            <p className="text-sm text-mint-deep min-h-[1.4em] [overflow-wrap:anywhere]" role="status">{copied}</p>
+          </>
+        )}
       </div>
 
       {!drawn ? (
         <GiftTag className="span-all max-w-[34rem]" aria-labelledby="dr-h">
           <h2 id="dr-h" className="text-xl">Run the draw</h2>
           <dl className="stats stats--3">
-            <div className="stat"><dt>In the group</dt><dd>{board.joined}</dd></div>
+            <div className="stat"><dt>Joined</dt><dd>{board.joined}</dd></div>
             <div className="stat"><dt>Sitting out</dt><dd>{board.sittingOut}</dd></div>
             <div className="stat"><dt>Playing</dt><dd>{playing}</dd></div>
           </dl>
@@ -120,35 +154,24 @@ export function Admin({ group, reload }: TabProps) {
           <span className="text-ink-2 text-sm">Everyone gives one gift and gets one. You can't see who drew whom, and neither can we.</span>
         </GiftTag>
       )}
+      {redraw}
+      {locked && <p className="small span-all">The draw is locked: {board.opened} {board.opened === 1 ? "person has" : "people have"} opened their match.</p>}
 
-      <section className="grid gap-3 span-all" aria-labelledby="sb-h">
-        <h2 id="sb-h">Board</h2>
-        <dl className="stats">
-          {([["Joined", board.joined], ["Sitting out", board.sittingOut], ["Opened match", board.opened], ["Sent", board.sent],
-            ["Received", board.received], ["Confirmed", board.confirmed], ["Overdue", board.overdue]] as const).map(([l, v]) => (
-            <div key={l} className={`stat ${l === "Overdue" && v ? "stat--warn" : ""}`}><dt>{l}</dt><dd>{v}</dd></div>
-          ))}
-        </dl>
-        {drawn && (
-          <>
-            <div className="bar" role="img" aria-label={`${board.confirmed} of ${n} gifts confirmed`}><i style={{ width: `${n ? (board.confirmed / n) * 100 : 0}%` }} /></div>
-            <p className="small tabular-nums">{board.confirmed} of {n} gifts confirmed</p>
-          </>
-        )}
-      </section>
+      <Settings group={group} reload={reload} />
 
-      {group.drawState === "drawn" && !locked && (
-        <section className="grid gap-2 span-all">
-          {confirm === "draw" ? confirmBox("Run the draw again? Everyone gets a new match. Nobody has opened theirs yet, so nothing is lost.", "Yes, draw again", runDraw, false, "redraw-btn") : (
-            <>
-              <p className="small">Nobody has opened their match yet, so you can still run the draw again. Opening your own match locks the draw.</p>
-              <Button id="redraw-btn" variant="secondary" size="sm" className="justify-self-start" type="button" onClick={() => setConfirm("draw")}>Run draw again</Button>
-            </>
-          )}
-          {errNote("draw")}
+      {drawn && (
+        <section className="grid gap-3 span-all" aria-labelledby="sb-h">
+          <h2 id="sb-h">Board</h2>
+          <dl className="stats">
+            {([["Opened", board.opened], ["Sent", board.sent], ["Received", board.received], ["Confirmed", board.confirmed], ["Overdue", board.overdue]] as const).map(([l, v]) => (
+              <div key={l} className={`stat ${l === "Overdue" && v ? "stat--warn" : ""}`}><dt>{l}</dt><dd>{v}</dd></div>
+            ))}
+          </dl>
+          <div className="bar" role="img" aria-label={`${board.confirmed} of ${n} gifts confirmed`}><i style={{ width: `${n ? (board.confirmed / n) * 100 : 0}%` }} /></div>
+          <p className="small tabular-nums">{board.confirmed} of {n} gifts confirmed</p>
         </section>
       )}
-      {locked && <p className="small span-all">The draw is locked: {board.opened} {board.opened === 1 ? "person has" : "people have"} opened their match.</p>}
+
 
       {drawn && (
         <section className="grid gap-2 content-start" aria-labelledby="no-h">
@@ -186,20 +209,24 @@ export function Admin({ group, reload }: TabProps) {
       )}
 
       {drawn && (
-        <section className="grid gap-2 content-start" aria-labelledby="rp-h">
-          <h2 id="rp-h">Reported messages</h2>
+        <section className="grid gap-2 content-start span-all" aria-labelledby="rp-h">
+          <h2 id="rp-h" tabIndex={-1}>Reported messages</h2>
           <p className="small">Text only. You never see who wrote it.</p>
           {reports.length ? (
-            <ul className="rows">
+            <ul className="rows d:max-w-[640px]">
               {reports.map((r) => (
                 <li key={r.messageId} className="row">
                   <p className="basis-full [overflow-wrap:anywhere]">“{r.body}”</p>
                   <span className="small tabular-nums">Reported {new Date(r.createdAt).toLocaleDateString("en-IN", { day: "numeric", month: "short" })}</span>
-                  <span className="flex flex-wrap gap-2">
-                    <Button variant="secondary" size="sm" type="button" onClick={() => mod(r, "hide")}>Hide</Button>
-                    {r.closed ? <Badge>Thread closed</Badge>
-                      : <Button variant="secondary" size="sm" type="button" onClick={() => mod(r, "close-thread")}>Close thread</Button>}
-                  </span>
+                  {confirm === `hide:${r.messageId}` ? (
+                    <div className="basis-full">{confirmBox("Hide this message? It's removed from the thread for both of them, and this can't be undone.", "Yes, hide it", () => { setConfirm(""); mod(r, "hide"); }, false, `hide-${r.messageId}`)}</div>
+                  ) : (
+                    <span className="flex flex-wrap gap-2">
+                      <Button id={`hide-${r.messageId}`} variant="secondary" size="sm" type="button" onClick={() => setConfirm(`hide:${r.messageId}`)}>Hide</Button>
+                      {r.closed ? <Badge>Thread closed</Badge>
+                        : <Button variant="secondary" size="sm" type="button" onClick={() => mod(r, "close-thread")}>Close thread</Button>}
+                    </span>
+                  )}
                 </li>
               ))}
             </ul>
@@ -208,8 +235,6 @@ export function Admin({ group, reload }: TabProps) {
         </section>
       )}
 
-      <Admins group={group} reload={reload} />
-      <Settings group={group} reload={reload} />
 
       {(group.drawState === "drawn" || group.drawState === "locked") && (
         <section className="grid gap-2 span-all">
@@ -218,7 +243,7 @@ export function Admin({ group, reload }: TabProps) {
             ? confirmBox("Reveal everyone's Santa now? This ends the game early and can't be undone. You'll find out your own Santa too.", "Yes, reveal now", () => act("reveal", reload), false, "reveal-btn")
             : (
               <>
-                <p className="small">Reveal happens on its own at 9:00 am on {fmtDate(group.exchangeDate)}.</p>
+                <p className="small">Reveal happens on its own at 9:00 am on {fmtDate(group.exchangeDate)}, {group.timezone.replace(/_/g, " ")} time.</p>
                 <Button id="reveal-btn" variant="secondary" className="justify-self-start" type="button" onClick={() => setConfirm("reveal")}>Reveal now</Button>
               </>
             )}
@@ -226,39 +251,62 @@ export function Admin({ group, reload }: TabProps) {
         </section>
       )}
       {group.drawState === "revealed" && <p className="small span-all" role="status">Revealed. Everyone can see their Santa now.</p>}
+
+      <Admins group={group} reload={reload} />
     </div>
   );
 }
 
+// Native select in the Input look (no select component in components/ui).
+const SELECT = "w-full min-w-0 min-h-[52px] rounded-input border border-input bg-card pl-3 pr-2 py-3 text-base leading-[1.4] font-medium text-ink disabled:cursor-not-allowed disabled:text-ink-2";
+// Engines without supportedValuesOf still get the group's zone and the browser's.
+const ZONES: string[] = Intl.supportedValuesOf?.("timeZone") ?? [Intl.DateTimeFormat().resolvedOptions().timeZone];
+
 function Settings({ group, reload }: TabProps) {
   const [msg, setMsg] = useState<[string, boolean]>(["", false]);
+  const drawn = group.drawState !== "open";
+  // Chrome lists legacy names (Asia/Calcutta); keep the stored one selectable.
+  const zones = ZONES.includes(group.timezone) ? ZONES : [group.timezone, ...ZONES].sort();
+  const clear = () => msg[0] && setMsg(["", false]);
   const save = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     const d = new FormData(e.currentTarget);
     try {
       await api("PATCH", `/api/groups/${group.id}`, {
         name: String(d.get("name")).trim(), budgetMin: Number(d.get("budgetMin")), budgetMax: Number(d.get("budgetMax")),
-        houseRules: String(d.get("houseRules")), exchangeDate: String(d.get("exchangeDate")), gameOn: d.get("gameOn") === "on",
+        houseRules: String(d.get("houseRules")), exchangeDate: drawn ? group.exchangeDate : String(d.get("exchangeDate")), timezone: drawn ? group.timezone : String(d.get("timezone")), gameOn: d.get("gameOn") === "on",
       });
       setMsg(["Settings saved.", true]);
       reload();
     } catch (err) {
+      // A stale tab: another admin drew since this page loaded. Re-read so the date and zone lock.
+      if (err instanceof ApiError && err.code === "group_locked") { reload(); setMsg(["Names have been drawn, so the date and time zone are now fixed.", false]); return; }
       setMsg([err instanceof ApiError && err.code === "invalid_input" ? `Check the settings: ${err.message}.` : "We couldn't save. Your changes are still here.", false]);
     }
   };
   return (
-    <details className="fold span-all">
+    <details className="fold span-all" open={!drawn}>
       <summary>Group settings</summary>
-      <form className="grid gap-4 d:max-w-[640px]" onSubmit={save}>
+      <form className="grid gap-4 d:max-w-[640px]" onSubmit={save} onChange={clear}>
         <div className="grid gap-1 min-w-0"><Label htmlFor="s-name">Group name</Label><Input id="s-name" name="name" required maxLength={60} defaultValue={group.name} /></div>
         <div className="grid grid-cols-2 gap-3">
           <div className="grid gap-1 min-w-0"><Label htmlFor="s-min">Budget from (₹)</Label><Input id="s-min" name="budgetMin" type="number" inputMode="numeric" required min={1} step={1} defaultValue={group.budgetMin} /></div>
           <div className="grid gap-1 min-w-0"><Label htmlFor="s-max">Budget up to (₹)</Label><Input id="s-max" name="budgetMax" type="number" inputMode="numeric" required min={1} step={1} defaultValue={group.budgetMax} /></div>
         </div>
         <div className="grid gap-1 min-w-0"><Label htmlFor="s-rules">House rules</Label><Textarea id="s-rules" name="houseRules" maxLength={1000} defaultValue={group.houseRules} /></div>
-        <div className="grid gap-1 min-w-0"><Label htmlFor="s-date">Exchange date</Label><Input id="s-date" name="exchangeDate" type="date" required readOnly={group.drawState !== "open"} defaultValue={group.exchangeDate} /></div>
+        <div className="grid gap-3 sm:grid-cols-2">
+          <div className="grid gap-1 min-w-0"><Label htmlFor="s-date">Exchange date</Label><Input key={String(drawn)} id="s-date" name="exchangeDate" type="date" required readOnly={drawn} aria-describedby={drawn ? "s-date-help" : undefined} defaultValue={group.exchangeDate} /></div>
+          <div className="grid gap-1 min-w-0">
+            <Label htmlFor="s-tz">Time zone</Label>
+            <select key={String(drawn)} id="s-tz" name="timezone" className={SELECT} disabled={drawn} aria-describedby={drawn ? "s-date-help" : "s-tz-help"} defaultValue={group.timezone}>
+              {zones.map((z) => <option key={z} value={z}>{z.replace(/_/g, " ")}</option>)}
+            </select>
+          </div>
+        </div>
+        {drawn ? <p id="s-date-help" className="small -mt-2">The date and time zone are fixed once names are drawn.</p>
+          : <p id="s-tz-help" className="small -mt-2">Names are revealed at 9:00 am on the exchange date in this time zone.</p>}
         <Label className="flex gap-3 items-start min-h-11 cursor-pointer text-base text-ink">
-          <Checkbox name="gameOn" defaultChecked={group.gameOn} />
+          <Checkbox name="gameOn" defaultChecked={group.gameOn} onCheckedChange={clear} />
           <span><b className="block font-semibold">Hint &amp; Guess</b><span className="small">Anonymous hints and guessing between each Santa and giftee.</span></span>
         </Label>
         <p className={msg[1] ? "text-sm text-mint-deep" : "err-text"} role="status">{msg[0]}</p>
@@ -274,6 +322,8 @@ function Admins({ group, reload }: TabProps) {
   const gid = group.id;
   const [people, setPeople] = useState<Person[] | null>(null);
   const [me, setMe] = useState("");
+  const [pick, setPick] = useState("");
+  const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [loadErr, setLoadErr] = useState(false);
@@ -299,47 +349,28 @@ function Admins({ group, reload }: TabProps) {
   );
   if (!people) return loadFailed ? <section className="span-all">{loadFailed}</section> : null;
   const admins = people.filter((p) => p.role === "admin");
+  const members = people.filter((p) => p.role !== "admin");
+  const chosen = members.find((p) => p.id === pick) ?? members[0];
   const full = admins.length >= 3;
   const stepDown = admins.length > 1 && admins.some((a) => a.id === me);
   return (
-    <section className="grid gap-2 span-all content-start" aria-labelledby="ad-h">
+    <section className="grid gap-2 span-all content-start border-t border-rule pt-4" aria-labelledby="ad-h">
       <h2 id="ad-h" tabIndex={-1}>Admins</h2>
       <p className="small">Up to 3 people can organise this group. Admins can change settings, run the draw and moderate. None of them can see who has whom.</p>
-      <ul className="rows">
-        {people.map((p) => (
+      <ul className="rows d:max-w-[640px]">
+        {admins.map((p) => (
           <li key={p.id} className="row">
             <span className="font-semibold [overflow-wrap:anywhere]">{p.name}{p.id === me ? " (you)" : ""}</span>
-            {p.role === "admin" ? (
-              <span className="flex flex-wrap gap-2 items-center">
-                <Badge>Admin</Badge>
-                {p.id === me && stepDown && (
-                  <AlertDialog onOpenChange={() => setError("")}>
-                    <AlertDialogTrigger asChild><Button variant="secondary" size="sm" type="button">Step down</Button></AlertDialogTrigger>
-                    <AlertDialogContent onEscapeKeyDown={(e) => busy && e.preventDefault()}>
-                      <AlertDialogTitle>Step down as admin?</AlertDialogTitle>
-                      <AlertDialogDescription>You'll stay in the group, but you won't be able to change settings, run the draw or moderate.</AlertDialogDescription>
-                      {error && <p className="err-text" role="alert">{error}</p>}
-                      <AlertDialogFooter>
-                        <AlertDialogCancel disabled={busy}>Not yet</AlertDialogCancel>
-                        <Button type="button" disabled={busy} onClick={() => run("DELETE", "admins/me", undefined, reload)}>{busy ? "Stepping down…" : "Yes, step down"}</Button>
-                      </AlertDialogFooter>
-                    </AlertDialogContent>
-                  </AlertDialog>
-                )}
-              </span>
-            ) : full ? null : (
+            {p.id === me && stepDown && (
               <AlertDialog onOpenChange={() => setError("")}>
-                <AlertDialogTrigger asChild><Button variant="secondary" size="sm" type="button" aria-label={`Make co-admin: ${p.name}`}>Make co-admin</Button></AlertDialogTrigger>
-                <AlertDialogContent onEscapeKeyDown={(e) => busy && e.preventDefault()} onCloseAutoFocus={(e) => {
-                  // The trigger row is gone once they're an admin; land on the heading instead.
-                  if (made.current) { e.preventDefault(); made.current = false; document.getElementById("ad-h")?.focus(); }
-                }}>
-                  <AlertDialogTitle>Make {p.name} a co-admin?</AlertDialogTitle>
-                  <AlertDialogDescription>They'll be able to change settings, run the draw and moderate. They still won't see who has whom.</AlertDialogDescription>
+                <AlertDialogTrigger asChild><Button variant="secondary" size="sm" type="button">Step down</Button></AlertDialogTrigger>
+                <AlertDialogContent onEscapeKeyDown={(e) => busy && e.preventDefault()}>
+                  <AlertDialogTitle>Step down as admin?</AlertDialogTitle>
+                  <AlertDialogDescription>You'll stay in the group, but you won't be able to change settings, run the draw or moderate.</AlertDialogDescription>
                   {error && <p className="err-text" role="alert">{error}</p>}
                   <AlertDialogFooter>
                     <AlertDialogCancel disabled={busy}>Not yet</AlertDialogCancel>
-                    <Button type="button" disabled={busy} onClick={() => run("POST", "admins", { userId: p.id }, () => { setPeople(people.map((x) => (x.id === p.id ? { ...x, role: "admin" } : x))); made.current = true; load(); })}>{busy ? "Making co-admin…" : "Make co-admin"}</Button>
+                    <Button type="button" disabled={busy} onClick={() => run("DELETE", "admins/me", undefined, reload)}>{busy ? "Stepping down…" : "Yes, step down"}</Button>
                   </AlertDialogFooter>
                 </AlertDialogContent>
               </AlertDialog>
@@ -347,6 +378,36 @@ function Admins({ group, reload }: TabProps) {
           </li>
         ))}
       </ul>
+      {!full && chosen && (
+        <div className="flex flex-wrap items-end gap-3 d:max-w-[640px]">
+          <div className="grid gap-1 min-w-0 flex-[1_1_14rem]">
+            <Label htmlFor="ad-pick">Add a co-admin</Label>
+            <select id="ad-pick" className={SELECT} value={chosen.id} onChange={(e) => setPick(e.target.value)}>
+              {members.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+            </select>
+          </div>
+          <AlertDialog open={open} onOpenChange={(o) => { if (!busy) { setOpen(o); setError(""); } }}>
+            <AlertDialogTrigger asChild><Button variant="secondary" className="min-h-[52px]" type="button">Make co-admin</Button></AlertDialogTrigger>
+            <AlertDialogContent onEscapeKeyDown={(e) => busy && e.preventDefault()} onCloseAutoFocus={(e) => {
+              // After a success, land on the heading above the new admin list.
+              if (made.current) { e.preventDefault(); made.current = false; document.getElementById("ad-h")?.focus(); }
+            }}>
+              <AlertDialogTitle>Make {chosen.name} a co-admin?</AlertDialogTitle>
+              <AlertDialogDescription>They'll be able to change settings, run the draw and moderate. They still won't see who has whom.</AlertDialogDescription>
+              {error && <p className="err-text" role="alert">{error}</p>}
+              <AlertDialogFooter>
+                <AlertDialogCancel disabled={busy}>Not yet</AlertDialogCancel>
+                <Button type="button" disabled={busy} onClick={() => run("POST", "admins", { userId: chosen.id }, () => {
+                  setPeople(people.map((x) => (x.id === chosen.id ? { ...x, role: "admin" } : x)));
+                  made.current = true; setPick(""); setOpen(false); load();
+                  // If that filled the last seat, this whole picker (and its dialog) unmounts: focus the heading directly.
+                  requestAnimationFrame(() => document.getElementById("ad-h")?.focus());
+                })}>{busy ? "Making co-admin…" : "Make co-admin"}</Button>
+              </AlertDialogFooter>
+            </AlertDialogContent>
+          </AlertDialog>
+        </div>
+      )}
       {loadFailed}
     </section>
   );
