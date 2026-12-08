@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { api, ApiError, capMessage, loadTrouble, fmtDate, type Me } from "../api";
 import { GiftTag } from "../components/GiftTag";
 import { Alert } from "@/components/ui/alert";
@@ -277,6 +277,7 @@ function Admins({ group, reload }: TabProps) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [loadErr, setLoadErr] = useState(false);
+  const made = useRef(false);
   const load = () => {
     setLoadErr(false);
     Promise.all([api<Person[]>("GET", `/api/groups/${gid}/members`), api<Me>("GET", "/api/me")])
@@ -329,13 +330,16 @@ function Admins({ group, reload }: TabProps) {
             ) : full ? null : (
               <AlertDialog onOpenChange={() => setError("")}>
                 <AlertDialogTrigger asChild><Button variant="secondary" size="sm" type="button" aria-label={`Make co-admin: ${p.name}`}>Make co-admin</Button></AlertDialogTrigger>
-                <AlertDialogContent onEscapeKeyDown={(e) => busy && e.preventDefault()}>
+                <AlertDialogContent onEscapeKeyDown={(e) => busy && e.preventDefault()} onCloseAutoFocus={(e) => {
+                  // The trigger row is gone once they're an admin; land on the heading instead.
+                  if (made.current) { e.preventDefault(); made.current = false; document.getElementById("ad-h")?.focus(); }
+                }}>
                   <AlertDialogTitle>Make {p.name} a co-admin?</AlertDialogTitle>
                   <AlertDialogDescription>They'll be able to change settings, run the draw and moderate. They still won't see who has whom.</AlertDialogDescription>
                   {error && <p className="err-text" role="alert">{error}</p>}
                   <AlertDialogFooter>
                     <AlertDialogCancel disabled={busy}>Not yet</AlertDialogCancel>
-                    <Button type="button" disabled={busy} onClick={() => run("POST", "admins", { userId: p.id }, () => { setPeople(people.map((x) => (x.id === p.id ? { ...x, role: "admin" } : x))); load(); requestAnimationFrame(() => document.getElementById("ad-h")?.focus()); })}>{busy ? "Making co-admin…" : "Make co-admin"}</Button>
+                    <Button type="button" disabled={busy} onClick={() => run("POST", "admins", { userId: p.id }, () => { setPeople(people.map((x) => (x.id === p.id ? { ...x, role: "admin" } : x))); made.current = true; load(); })}>{busy ? "Making co-admin…" : "Make co-admin"}</Button>
                   </AlertDialogFooter>
                 </AlertDialogContent>
               </AlertDialog>

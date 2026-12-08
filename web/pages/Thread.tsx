@@ -209,19 +209,19 @@ function Bubble({ m, as, nameOf }: { m: Msg; as: As; nameOf: (id: string) => str
 
 function Report({ id }: { id: string }) {
   const [s, setS] = useState<"idle" | "asking" | "busy" | "done" | "failed">("idle");
-  const back = useRef(false);
+  const [back, setBack] = useState(false);
   const send = () => {
     setS("busy");
     api("POST", `/api/messages/${id}/report`).then(() => setS("done"), () => setS("failed"));
   };
   if (s === "done") return <p className="small" role="status">Reported. The organizer sees the text, never who wrote it.</p>;
-  if (s === "idle") return <Button variant="ghost" className="text-sm" type="button" autoFocus={back.current} onClick={() => setS("asking")}>Report</Button>;
+  if (s === "idle") return <Button variant="ghost" className="text-sm" type="button" autoFocus={back} onClick={() => setS("asking")}>Report</Button>;
   return (
     <div className="grid gap-2 p-3 rounded-stock bg-paper-2 text-sm">
       <span>{s === "failed" ? "We couldn't send that report. Try again?" : "Report this message? The organizer will see the text, not who wrote it."}</span>
       <div className="flex gap-2 flex-wrap">
         <Button variant="secondary" size="sm" type="button" autoFocus disabled={s === "busy"} onClick={send}>Send report</Button>
-        <Button variant="secondary" size="sm" type="button" onClick={() => { back.current = true; setS("idle"); }}>Cancel</Button>
+        <Button variant="secondary" size="sm" type="button" onClick={() => { setBack(true); setS("idle"); }}>Cancel</Button>
       </div>
     </div>
   );

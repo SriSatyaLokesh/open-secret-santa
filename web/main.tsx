@@ -1,6 +1,6 @@
 import { StrictMode, useEffect, useRef } from "react";
 import { createRoot } from "react-dom/client";
-import { createBrowserRouter, Link, Outlet, RouterProvider, ScrollRestoration, useLocation } from "react-router-dom";
+import { createBrowserRouter, Link, Outlet, RouterProvider, ScrollRestoration, useLocation, useNavigationType } from "react-router-dom";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Topbar } from "./components/Topbar";
@@ -31,12 +31,15 @@ function Notice({ title }: { title: string }) {
 /** After a route change, focus moves to <main> so screen readers start at the new page. */
 function Layout() {
   const { pathname } = useLocation();
-  const prev = useRef(pathname);
+  const type = useNavigationType();
+  // Group tabs are routes, but switching tab keeps focus on the tab link.
+  const page = pathname.replace(/^(\/g\/[^/]+)\/(card|giftee|game|admin)\/?$/, "$1");
+  const prev = useRef(page);
   useEffect(() => {
-    if (prev.current === pathname) return;
-    prev.current = pathname;
-    document.getElementById("main")?.focus();
-  }, [pathname]);
+    if (prev.current === page) return;
+    prev.current = page;
+    if (type !== "REPLACE") document.getElementById("main")?.focus({ preventScroll: true });
+  }, [page]);
   return <><ScrollRestoration /><Outlet /></>;
 }
 

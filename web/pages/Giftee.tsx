@@ -98,7 +98,7 @@ export function Giftee({ group }: TabProps) {
       <GiftTag variant="still" className="gside" aria-label="Countdown">
         {count}
         {sendBtn("")}
-        <p className="small text-center" role="status">{gift.state !== "not_sent" ? "Marked as sent." : ""}</p>
+        <p className="small text-center empty:hidden" role="status">{gift.state !== "not_sent" ? "Marked as sent." : ""}</p>
       </GiftTag>
       <div className="gtabs" role="tablist" aria-label={`About ${g.name}`} onKeyDown={keys}>
         {TABS.map(([k, label]) => (

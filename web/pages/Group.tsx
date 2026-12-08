@@ -18,7 +18,7 @@ export type Group = {
   certificate: { participants: number } | null;
 };
 /** What every tab gets: the group, and a way to re-read it after a change (draw, settings, reveal). */
-export type TabProps = { group: Group; reload: () => void };
+export type TabProps = { group: Group; reload: () => Promise<unknown> | void };
 
 const LABELS: Record<string, string> = { card: "My card", giftee: "My giftee", game: "Hint & Guess", admin: "Admin" };
 
