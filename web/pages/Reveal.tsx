@@ -60,13 +60,20 @@ export default function Reveal() {
     return () => clearInterval(t);
   }, [data]);
   useEffect(() => { if (opened) nameRef.current?.focus(); }, [opened]);
+  useEffect(() => { document.title = `Reveal${data ? ` · ${data.group.name}` : ""} · Secret Santa`; }, [data?.group.name]);
+  // When the sealed envelope opens by itself, move focus to its heading so the change is heard.
+  const wasSealed = useRef(false);
+  useEffect(() => {
+    if (data?.santa === "sealed") wasSealed.current = true;
+    else if (wasSealed.current && data && typeof data.santa === "object") { wasSealed.current = false; document.getElementById("env-h")?.focus(); }
+  }, [data]);
 
   const top = (
     <Topbar>
       <Button variant="ghost" asChild><Link className="inline-flex items-center" to={`/g/${id}`}>{data ? `Back to ${data.group.name}` : "Back to the group"}</Link></Button>
     </Topbar>
   );
-  const shell = (body: ReactNode) => <main className="app">{top}<div className="grid gap-6 w-full max-w-[720px] mx-auto">{body}</div></main>;
+  const shell = (body: ReactNode) => <div className="app">{top}<main id="main" tabIndex={-1} className="grid gap-6 w-full max-w-[720px] mx-auto">{body}</main></div>;
 
   if (failed)
     return shell(
@@ -79,7 +86,8 @@ export default function Reveal() {
 
   if (!data)
     return shell(
-      <div className="grid gap-6" aria-busy="true" aria-label="Loading your reveal">
+      <div className="grid gap-6" aria-busy="true" role="status">
+        <span className="sr-only">Loading your reveal…</span>
         <Skeleton className="h-[190px] rounded-card" />
         <Skeleton className="h-28 rounded-card" />
       </div>,
@@ -116,7 +124,7 @@ export default function Reveal() {
   if (!opened)
     return shell(
       <div className="env">
-        <h1>Your Santa has something to tell you</h1>
+        <h1 id="env-h" tabIndex={-1}>Your Santa has something to tell you</h1>
         <p>Open it when you're ready. Nobody else can see this.</p>
         <Button type="button" onClick={() => setOpened(true)}>Open it</Button>
       </div>,
@@ -128,8 +136,8 @@ export default function Reveal() {
         <div className="env env--open" aria-hidden="true"><span className="small text-ink justify-self-start">Opened</span></div>
         {/* The tag swings out of the envelope; under reduced motion it simply appears (styles.css). */}
         <GiftTag variant="swing" className="gift-tag--coral relative z-1 -mt-6 text-center justify-items-center gap-2 d:px-16">
-          <p>Your Santa was</p>
-          <h1 ref={nameRef} tabIndex={-1} className="big">{santa.name}</h1>
+          <p id="santa-was">Your Santa was</p>
+          <h1 ref={nameRef} tabIndex={-1} className="big" aria-describedby="santa-was">{santa.name}</h1>
         </GiftTag>
       </div>
       <div className="grid gap-6 d:grid-cols-2 items-start">
@@ -165,7 +173,7 @@ function ThankYou({ url, santa, gift }: { url: string; santa: string; gift: Gift
         {justReceived && <p className="small" role="status">Marked as received.</p>}
         <div className="grid gap-1 min-w-0">
           <Label htmlFor="ty">{received ? `Your thank-you to ${santa}` : `A thank-you to ${santa} (optional)`}</Label>
-          <Textarea id="ty" name="note" rows={3} maxLength={280} placeholder="The shuttlecocks were perfect..." aria-describedby="ty-err" onInput={() => setErr("")} />
+          <Textarea id="ty" name="note" rows={3} maxLength={280} placeholder="The shuttlecocks were perfect..." aria-invalid={!!err} aria-describedby="ty-err" onInput={() => setErr("")} />
         </div>
         <p id="ty-err" className="err-text empty:hidden" role="alert">{err}</p>
         <Button className="justify-self-start" type="submit" disabled={state === "busy"}>{received ? "Send thank-you" : "Mark received"}</Button>

@@ -66,7 +66,8 @@ export function Admin({ group, reload }: TabProps) {
     );
   if (!board)
     return (
-      <div className="grid gap-4" aria-busy="true" aria-label="Loading the board">
+      <div className="grid gap-4" aria-busy="true" role="status">
+        <span className="sr-only">Loading the board…</span>
         <Skeleton className="h-9 w-3/5" /><Skeleton className="h-[140px] rounded-card" /><Skeleton className="h-[90px]" /><Skeleton className="h-[140px]" />
       </div>
     );
@@ -79,16 +80,17 @@ export function Admin({ group, reload }: TabProps) {
   const waiting = playing - board.opened;
   const hidden = waiting > board.notOpened.length;
   const n = group.certificate?.participants ?? playing;
-  const confirmBox = (text: string, yes: string, onYes: () => void, primary: boolean) => (
+  const confirmBox = (text: string, yes: string, onYes: () => void, primary: boolean, back: string) => (
     <div className="confirm" role="group" aria-label="Confirm">
       <p>{text}</p>
       <div className="flex flex-wrap gap-2">
         <Button variant={primary ? "default" : "secondary"} type="button" disabled={busy} onClick={onYes} autoFocus>{yes}</Button>
-        <Button variant="secondary" type="button" onClick={() => setConfirm("")}>Not yet</Button>
+        <Button variant="secondary" type="button" onClick={() => { setConfirm(""); requestAnimationFrame(() => document.getElementById(back)?.focus()); }}>Not yet</Button>
       </div>
     </div>
   );
-  const runDraw = () => act("draw", reload);
+  // The button that started the draw is gone afterwards; focus the certificate once it has rendered.
+  const runDraw = () => act("draw", async () => { await reload(); requestAnimationFrame(() => document.getElementById("cert")?.focus()); });
   const errNote = (at: string) => error.at === at && <p className="err-text" role="alert">{error.msg}</p>;
 
   return (
@@ -107,13 +109,13 @@ export function Admin({ group, reload }: TabProps) {
             <div className="stat"><dt>Playing</dt><dd>{playing}</dd></div>
           </dl>
           {playing < 4 ? <p>You need at least 4 people playing. Share the code <strong className="font-outlier">{group.code}</strong> and check back.</p>
-            : confirm === "draw" ? confirmBox(`Draw names for ${playing} people? You won't see who got whom. You can run it again until someone opens their match.`, "Yes, run the draw", runDraw, true)
+            : confirm === "draw" ? confirmBox(`Draw names for ${playing} people? You won't see who got whom. You can run it again until someone opens their match.`, "Yes, run the draw", runDraw, true, "draw-btn")
             : <p>You play too, so the draw stays hidden from you as well.</p>}
-          {confirm !== "draw" && <Button className="justify-self-start" type="button" disabled={playing < 4} onClick={() => setConfirm("draw")}>Run draw</Button>}
+          {confirm !== "draw" && <Button id="draw-btn" className="justify-self-start" type="button" disabled={playing < 4} onClick={() => setConfirm("draw")}>Run draw</Button>}
           {errNote("draw")}
         </GiftTag>
       ) : (
-        <GiftTag variant="coral" className="span-all max-w-[34rem]" role="status">
+        <GiftTag id="cert" tabIndex={-1} variant="coral" className="span-all max-w-[34rem]" role="status">
           <strong className="text-xl font-semibold tabular-nums">{n} people, {n} Santas, verified</strong>
           <span className="text-ink-2 text-sm">Everyone gives one gift and gets one. You can't see who drew whom, and neither can we.</span>
         </GiftTag>
@@ -137,10 +139,10 @@ export function Admin({ group, reload }: TabProps) {
 
       {group.drawState === "drawn" && !locked && (
         <section className="grid gap-2 span-all">
-          {confirm === "draw" ? confirmBox("Run the draw again? Everyone gets a new match. Nobody has opened theirs yet, so nothing is lost.", "Yes, draw again", runDraw, false) : (
+          {confirm === "draw" ? confirmBox("Run the draw again? Everyone gets a new match. Nobody has opened theirs yet, so nothing is lost.", "Yes, draw again", runDraw, false, "redraw-btn") : (
             <>
               <p className="small">Nobody has opened their match yet, so you can still run the draw again. Opening your own match locks the draw.</p>
-              <Button variant="secondary" size="sm" className="justify-self-start" type="button" onClick={() => setConfirm("draw")}>Run draw again</Button>
+              <Button id="redraw-btn" variant="secondary" size="sm" className="justify-self-start" type="button" onClick={() => setConfirm("draw")}>Run draw again</Button>
             </>
           )}
           {errNote("draw")}
@@ -162,7 +164,7 @@ export function Admin({ group, reload }: TabProps) {
               {board.notOpened.map((m) => (
                 <li key={m.id} className="row"><span className="font-semibold [overflow-wrap:anywhere]">{m.name}</span>
                   <Button variant="secondary" size="sm" asChild>
-                    <a target="_blank" rel="noopener noreferrer" aria-label={`Nudge ${m.name} on WhatsApp`}
+                    <a target="_blank" rel="noopener noreferrer" aria-label={`Nudge on WhatsApp: ${m.name}`}
                       href={`https://wa.me/?text=${encodeURIComponent(`Hi ${m.name}, a quick reminder to check in on our Secret Santa group ${group.name} when you get a minute: ${location.origin}/g/${gid}`)}`}>
                       Nudge on WhatsApp
                     </a>
@@ -213,11 +215,11 @@ export function Admin({ group, reload }: TabProps) {
         <section className="grid gap-2 span-all">
           <h2>Reveal</h2>
           {confirm === "reveal"
-            ? confirmBox("Reveal everyone's Santa now? This ends the game early and can't be undone. You'll find out your own Santa too.", "Yes, reveal now", () => act("reveal", reload), false)
+            ? confirmBox("Reveal everyone's Santa now? This ends the game early and can't be undone. You'll find out your own Santa too.", "Yes, reveal now", () => act("reveal", reload), false, "reveal-btn")
             : (
               <>
                 <p className="small">Reveal happens on its own at 9:00 am on {fmtDate(group.exchangeDate)}.</p>
-                <Button variant="secondary" className="justify-self-start" type="button" onClick={() => setConfirm("reveal")}>Reveal now</Button>
+                <Button id="reveal-btn" variant="secondary" className="justify-self-start" type="button" onClick={() => setConfirm("reveal")}>Reveal now</Button>
               </>
             )}
           {errNote("reveal")}
@@ -300,7 +302,7 @@ function Admins({ group, reload }: TabProps) {
   const stepDown = admins.length > 1 && admins.some((a) => a.id === me);
   return (
     <section className="grid gap-2 span-all content-start" aria-labelledby="ad-h">
-      <h2 id="ad-h">Admins</h2>
+      <h2 id="ad-h" tabIndex={-1}>Admins</h2>
       <p className="small">Up to 3 people can organise this group. Admins can change settings, run the draw and moderate. None of them can see who has whom.</p>
       <ul className="rows">
         {people.map((p) => (
@@ -326,14 +328,14 @@ function Admins({ group, reload }: TabProps) {
               </span>
             ) : full ? null : (
               <AlertDialog onOpenChange={() => setError("")}>
-                <AlertDialogTrigger asChild><Button variant="secondary" size="sm" type="button" aria-label={`Make ${p.name} a co-admin`}>Make co-admin</Button></AlertDialogTrigger>
+                <AlertDialogTrigger asChild><Button variant="secondary" size="sm" type="button" aria-label={`Make co-admin: ${p.name}`}>Make co-admin</Button></AlertDialogTrigger>
                 <AlertDialogContent onEscapeKeyDown={(e) => busy && e.preventDefault()}>
                   <AlertDialogTitle>Make {p.name} a co-admin?</AlertDialogTitle>
                   <AlertDialogDescription>They'll be able to change settings, run the draw and moderate. They still won't see who has whom.</AlertDialogDescription>
                   {error && <p className="err-text" role="alert">{error}</p>}
                   <AlertDialogFooter>
                     <AlertDialogCancel disabled={busy}>Not yet</AlertDialogCancel>
-                    <Button type="button" disabled={busy} onClick={() => run("POST", "admins", { userId: p.id }, () => { setPeople(people.map((x) => (x.id === p.id ? { ...x, role: "admin" } : x))); load(); })}>{busy ? "Making co-admin…" : "Make co-admin"}</Button>
+                    <Button type="button" disabled={busy} onClick={() => run("POST", "admins", { userId: p.id }, () => { setPeople(people.map((x) => (x.id === p.id ? { ...x, role: "admin" } : x))); load(); requestAnimationFrame(() => document.getElementById("ad-h")?.focus()); })}>{busy ? "Making co-admin…" : "Make co-admin"}</Button>
                   </AlertDialogFooter>
                 </AlertDialogContent>
               </AlertDialog>

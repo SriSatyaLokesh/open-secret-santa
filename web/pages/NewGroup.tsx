@@ -20,6 +20,7 @@ function Invite({ name, code }: { name: string; code: string }) {
   const [copied, setCopied] = useState("");
   const heading = useRef<HTMLHeadingElement>(null);
   useEffect(() => heading.current?.focus(), []);
+  useEffect(() => { document.title = `Invite people to ${name} · Secret Santa`; }, [name]);
   const copy = () =>
     navigator.clipboard.writeText(message).then(
       () => setCopied("Copied. Paste it anywhere."),
@@ -28,7 +29,7 @@ function Invite({ name, code }: { name: string; code: string }) {
   return (
     <GiftTag aria-labelledby="inv-h">
       <Badge variant="coral">Group created</Badge>
-      <h2 id="inv-h" ref={heading} tabIndex={-1} className="text-xl max-w-none">Invite people to {name}</h2>
+      <h1 id="inv-h" ref={heading} tabIndex={-1} className="text-xl max-w-none">Invite people to {name}</h1>
       <p className="muted">Anyone with this link or code can join until names are drawn.</p>
       <div className="code" role="img" aria-label={`Code ${code.split("").join(" ")}`}>
         {code.split("").map((c, i) => <span key={i}>{c}</span>)}
@@ -51,6 +52,7 @@ export function NewGroup() {
   const [budgetError, setBudgetError] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  useEffect(() => { document.title = "Create a group · Secret Santa"; }, []);
 
   const submit = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
@@ -91,9 +93,9 @@ export function NewGroup() {
   };
 
   return (
-    <main className="app">
+    <div className="app">
       <Topbar />
-      <div className="grid gap-4 w-full d:max-w-[640px]">
+      <main id="main" tabIndex={-1} className="grid gap-4 w-full d:max-w-[640px]">
         {created ? <Invite {...created} /> : (
           <>
             <Button variant="ghost" className="justify-self-start" asChild><Link to="/groups">Back</Link></Button>
@@ -133,7 +135,7 @@ export function NewGroup() {
             </form></Card>
           </>
         )}
-      </div>
-    </main>
+      </main>
+    </div>
   );
 }

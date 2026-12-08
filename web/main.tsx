@@ -1,6 +1,6 @@
-import { StrictMode } from "react";
+import { StrictMode, useEffect, useRef } from "react";
 import { createRoot } from "react-dom/client";
-import { createBrowserRouter, Link, Outlet, RouterProvider, ScrollRestoration } from "react-router-dom";
+import { createBrowserRouter, Link, Outlet, RouterProvider, ScrollRestoration, useLocation } from "react-router-dom";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Topbar } from "./components/Topbar";
@@ -14,20 +14,35 @@ import Reveal from "./pages/Reveal";
 import "./styles.css";
 
 function Notice({ title }: { title: string }) {
+  useEffect(() => { document.title = `${title} · Secret Santa`; }, [title]);
   return (
-    <main className="app">
+    <div className="app">
       <Topbar />
-      <Alert variant="error">
-        <h1>{title}</h1>
-        <Button asChild><Link to="/groups">Back to my groups</Link></Button>
-      </Alert>
-    </main>
+      <main id="main" tabIndex={-1} className="grid gap-(--space-lg) min-w-0">
+        <Alert variant="error">
+          <h1>{title}</h1>
+          <Button asChild><Link to="/groups">Back to my groups</Link></Button>
+        </Alert>
+      </main>
+    </div>
   );
+}
+
+/** After a route change, focus moves to <main> so screen readers start at the new page. */
+function Layout() {
+  const { pathname } = useLocation();
+  const prev = useRef(pathname);
+  useEffect(() => {
+    if (prev.current === pathname) return;
+    prev.current = pathname;
+    document.getElementById("main")?.focus();
+  }, [pathname]);
+  return <><ScrollRestoration /><Outlet /></>;
 }
 
 const router = createBrowserRouter([
   {
-    element: <><ScrollRestoration /><Outlet /></>,
+    element: <Layout />,
     children: [
       { path: "/", element: <Landing /> },
       { path: "/privacy", element: <Privacy /> },

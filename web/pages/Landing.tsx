@@ -39,6 +39,7 @@ export function Landing() {
   };
   useEffect(load, []);
   useEffect(() => { if (view === "terms") termsHeading.current?.focus(); }, [view]);
+  useEffect(() => { document.title = `${view === "terms" ? "Before you start" : "Sign in"} · Secret Santa`; }, [view]);
 
   const agree = async () => {
     setBusy(true);
@@ -57,7 +58,7 @@ export function Landing() {
   const invited = next.startsWith("/join/");
 
   return (
-    <main className="app min-h-dvh content-center d:grid-cols-2 d:items-center d:gap-x-16">
+    <main id="main" tabIndex={-1} className="app min-h-dvh content-center d:grid-cols-2 d:items-center d:gap-x-16">
       <section className="how hidden d:grid gap-4 content-center" aria-labelledby="how-h">
         <h2 id="how-h" className="text-display-s max-w-[14ch]">How it works</h2>
         <ol>
@@ -79,7 +80,7 @@ export function Landing() {
           <GiftTag aria-label={view === "terms" ? "Terms" : "Welcome"}>
             {view === "terms" ? (
               <div className="tag-face" key="back">
-                <h2 ref={termsHeading} tabIndex={-1} className="text-xl">Before you start</h2>
+                <h1 ref={termsHeading} tabIndex={-1} className="text-xl">Before you start</h1>
                 <ul className="ticks">{TERMS.map((t) => <li key={t}>{t}</li>)}</ul>
                 <p className="small">The details are in the <Link to="/privacy">privacy notice</Link>.</p>
                 {termsError && <p className="err-text" role="alert">{termsError}</p>}

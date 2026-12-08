@@ -37,7 +37,7 @@ function useFocusHeading(step: number) {
 function Shell({ step, children }: { step: number; children: ReactNode }) {
   const navigate = useNavigate();
   return (
-    <main className="app">
+    <div className="app">
       {step === 1 || step === 2 ? (
         <div className="topbar justify-start w-full max-w-[560px] mx-auto">
           <Button variant="ghost" type="button" onClick={() => navigate(-1)}>Back</Button>
@@ -46,8 +46,8 @@ function Shell({ step, children }: { step: number; children: ReactNode }) {
           </ol>
         </div>
       ) : <Topbar />}
-      <div className="grid w-full max-w-[560px] mx-auto">{children}</div>
-    </main>
+      <main id="main" tabIndex={-1} className="grid w-full max-w-[560px] mx-auto">{children}</main>
+    </div>
   );
 }
 
@@ -61,7 +61,7 @@ function Problem({ title, body, action }: { title: string; body: string; action:
   );
 }
 
-const StepLabel = ({ n }: { n: number }) => <p className="small" aria-live="polite">Step {n + 1} of 3: {STEPS[n]}</p>;
+const StepLabel = ({ n }: { n: number }) => <p id="step-label" className="small">Step {n + 1} of 3: {STEPS[n]}</p>;
 
 export function Join() {
   const { code = "" } = useParams();
@@ -71,6 +71,8 @@ export function Join() {
   // Joining replaces the invite entry: Back from the next step must not land on an invite that now redirects to the group.
   const go = (next: Step, replace = false) => navigate(location.pathname, { state: next, replace });
   const heading = useFocusHeading(s.step);
+  const title = s.step === 0 ? "Join a group" : s.step === 3 ? "You're in" : STEPS[s.step];
+  useEffect(() => { document.title = `${title} · Secret Santa`; }, [title]);
 
   if (s.step === 1 && s.id) return <Shell step={1}><ProjectsStep id={s.id} heading={heading} onDone={() => go({ ...s, step: 2 })} /></Shell>;
   if (s.step === 2 && s.id) return <Shell step={2}><WishStep id={s.id} heading={heading} onDone={(sitOut) => go({ ...s, step: 3, sitOut })} /></Shell>;
@@ -130,7 +132,8 @@ function InviteStep({ code, onJoined }: { code: string; onJoined: (id: string, n
 
   if (!g)
     return (
-      <div className="grid gap-4 mt-6" aria-busy="true" aria-label="Loading invite">
+      <div className="grid gap-4 mt-6" aria-busy="true" role="status">
+        <span className="sr-only">Loading invite…</span>
         <Skeleton className="min-h-10 w-[70%]" />
         <Skeleton className="min-h-[220px] rounded-card" />
         <Skeleton className="min-h-[54px]" />
@@ -209,10 +212,11 @@ function ProjectsStep({ id, heading, onDone }: StepProps & { onDone: () => void 
     <GiftTag variant="still" className="mt-10 d:p-10">
       <form className="grid gap-4" onSubmit={submit}>
         <StepLabel n={1} />
-        <h1 ref={heading} tabIndex={-1} className="text-3xl">Who have you worked with?</h1>
+        <h1 ref={heading} tabIndex={-1} className="text-3xl" aria-describedby="step-label">Who have you worked with?</h1>
         <p className="lede">Your Santa will most likely be someone you've worked with.</p>
         {projects === null && !error ? (
-          <div className="flex flex-wrap gap-2" aria-busy="true" aria-label="Loading projects">
+          <div className="flex flex-wrap gap-2" aria-busy="true" role="status">
+            <span className="sr-only">Loading projects…</span>
             {[40, 28, 34].map((w) => <Skeleton key={w} className="h-11" style={{ width: `${w}%` }} />)}
           </div>
         ) : projects && (
@@ -227,12 +231,12 @@ function ProjectsStep({ id, heading, onDone }: StepProps & { onDone: () => void 
         <div className="flex gap-2 items-end">
           <div className="grid gap-1 min-w-0 flex-1">
             <Label htmlFor="np">Not listed? Add a project</Label>
-            <Input id="np" value={draft} maxLength={60} autoComplete="off" placeholder="Project name"
+            <Input id="np" value={draft} maxLength={60} autoComplete="off" placeholder="Project name" aria-describedby="np-help"
               onChange={(e) => setDraft(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); add(); } }} />
           </div>
           <Button variant="secondary" size="sm" type="button" onClick={add} disabled={projects === null}>Add</Button>
         </div>
-        <p className="small">New projects join the list for everyone in the group.</p>
+        <p id="np-help" className="small">New projects join the list for everyone in the group.</p>
         {error && (
           <p className="err-text" role="alert">{error} {projects === null && <Button variant="ghost" type="button" onClick={load}>Try again</Button>}</p>
         )}
@@ -271,7 +275,7 @@ function WishStep({ id, heading, onDone }: StepProps & { onDone: (sitOut: boolea
     <GiftTag variant="still" className="mt-10 d:p-10">
       <form className="grid gap-4" onSubmit={submit}>
         <StepLabel n={2} />
-        <h1 ref={heading} tabIndex={-1} className="text-3xl">Any wish to start?</h1>
+        <h1 ref={heading} tabIndex={-1} className="text-3xl" aria-describedby="step-label">Any wish to start?</h1>
         <p className="lede">One idea is enough, or a line about you. Your Santa only sees it after names are drawn.</p>
         <div className="grid grid-cols-[1fr_120px] gap-3">
           <div className="grid gap-1 min-w-0">

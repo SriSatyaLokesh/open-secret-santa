@@ -85,9 +85,11 @@
   :focus-visible { outline: 3px solid var(--color-focus); outline-offset: 3px; }
   /* headings focused by script after a step change are not controls */
   [tabindex="-1"]:focus { outline: none; }
+  :root:has(.savebar) { scroll-padding-bottom: 112px; }
 }
 
 @layer components {
+  .env, .gift-tag--coral { --color-focus: var(--color-ink); }
   .app { max-width: var(--app-max); margin: 0 auto; padding-inline: max(var(--space-md), env(safe-area-inset-left, 0px)); padding-block: var(--space-md) 120px; display: grid; gap: var(--space-lg); }
   .topbar { display: flex; align-items: center; justify-content: space-between; gap: var(--space-sm); min-height: 56px; }
   .wordmark { white-space: nowrap; font: 600 1.15rem/1 var(--font-display); letter-spacing: var(--tracking-display); color: var(--color-ink); text-decoration: none; }
@@ -178,7 +180,7 @@
   .rail ul { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-2xs); }
   .rail button { width: 100%; min-height: 48px; display: flex; align-items: center; gap: var(--space-sm); padding: var(--space-2xs) var(--space-sm); border: 0; border-radius: var(--radius-stock); background: transparent; color: var(--color-ink); font: 500 .9375rem/1.2 var(--font-body); text-align: left; cursor: pointer; }
   .rail button:hover { background: var(--color-paper-3); }
-  .rail button[aria-current="true"] { background: var(--color-paper-2); box-shadow: var(--shadow-card); }
+  .rail button[aria-current="true"] { background: var(--color-paper-2); box-shadow: inset 3px 0 0 var(--color-ink), var(--shadow-card); }
   .rail small { display: block; color: var(--color-muted); font-size: var(--text-sm); }
   .santa { gap: var(--space-sm); padding-bottom: var(--space-lg); }
   .santa dl { display: grid; gap: var(--space-xs); margin: 0; }
@@ -242,6 +244,7 @@
   .track .m { width: 28px; height: 28px; border-radius: 50%; border: 2px solid var(--color-rule); background: var(--color-card); display: grid; place-items: center; font-size: var(--text-xs); font-weight: 600; }
   .track .done, .track .now { color: var(--color-ink); }
   .track .done .m { background: var(--color-mint); border-color: var(--color-mint-deep); }
+  @media (max-width: 359px) { .track { grid-template-columns: repeat(2, minmax(0, 1fr)); row-gap: var(--space-sm); } }
   .track .now .m { border-color: var(--color-ink); }
 
   /* shared list rows */

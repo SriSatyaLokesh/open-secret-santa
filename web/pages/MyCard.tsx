@@ -52,7 +52,8 @@ export function MyCard({ group, reload }: TabProps) {
     );
   if (!data)
     return (
-      <div className="grid gap-4" aria-busy="true" aria-label="Loading your card">
+      <div className="grid gap-4" aria-busy="true" role="status">
+        <span className="sr-only">Loading your card…</span>
         <Skeleton className="h-8 w-1/2" />
         {[0, 1, 2].map((i) => <Skeleton key={i} className="h-16 rounded-card" />)}
       </div>
@@ -138,7 +139,9 @@ function CardForm({ me, mine, projects: allProjects, members, gift, group, locke
   );
   const all: [string, string, Who, ReactNode, boolean | null][] = [...parts, ["choices", "My choices", "me", choices, null]];
   const short: Record<Who, string> = { santa: "Your Santa", group: "Group", me: "Only you", addr: "Your Santa" };
-  const goTo = (k: string) => { setOpen(k); document.getElementById(`sec-${k}`)?.scrollIntoView({ block: "start" }); };
+  const goTo = (k: string) => { setOpen(k); document.getElementById(`sec-${k}`)?.scrollIntoView({ block: "start" });
+    requestAnimationFrame(() => document.querySelector<HTMLElement>(`#sec-${k} > summary`)?.focus());
+  };
 
   return (
     <div className="cgrid">
@@ -147,7 +150,7 @@ function CardForm({ me, mine, projects: allProjects, members, gift, group, locke
         <ul>
           {all.map(([k, t, who, , ok]) => (
             <li key={k}><button type="button" onClick={() => goTo(k)} aria-current={open === k ? "true" : undefined}>
-              <Tick on={!!ok} /><span>{t}<small>{short[who]}</small></span>
+              <Tick on={!!ok} /><span>{t}<small>{short[who]}</small>{ok !== null && <span className="sr-only">{ok ? ", filled in" : ", not filled in"}</span>}</span>
             </button></li>
           ))}
         </ul>
@@ -170,7 +173,7 @@ function CardForm({ me, mine, projects: allProjects, members, gift, group, locke
           {all.map(([k, t, who, body, ok]) => (
             <details key={k} id={`sec-${k}`} className="acc" open={open === k}
               onToggle={(e) => { const o = e.currentTarget.open; setOpen((cur) => (o ? k : cur === k ? "" : cur)); }}>
-              <summary>{ok !== null && <Tick on={ok} />}<h2>{t}</h2><small>{short[who]}</small></summary>
+              <summary>{ok !== null && <Tick on={ok} />}<h2>{t}</h2>{ok !== null && <span className="sr-only">{ok ? "Filled in" : "Not filled in"}</span>}<small>{short[who]}</small></summary>
               <div className="acc__body"><p className={`priv ${who === "me" ? "priv--me" : ""}`}>{SEES[who]}</p>{body}</div>
             </details>
           ))}
@@ -263,7 +266,7 @@ function Wishlist({ gid, wish, setWish, budget }: { gid: string; wish: Item[]; s
     }
   };
   const remove = (id: string) =>
-    api("DELETE", `/api/groups/${gid}/wishlist/${id}`).then(() => setWish(wish.filter((w) => w.id !== id)), () => setError("We couldn't remove that. Try again."));
+    api("DELETE", `/api/groups/${gid}/wishlist/${id}`).then(() => { setWish(wish.filter((w) => w.id !== id)); document.getElementById("nwt")?.focus(); }, () => setError("We couldn't remove that. Try again."));
   return (
     <div className="grid gap-3">
       {wish.length ? (
@@ -278,10 +281,10 @@ function Wishlist({ gid, wish, setWish, budget }: { gid: string; wish: Item[]; s
         </ul>
       ) : <p className="muted">Nothing here yet. Even one idea helps your Santa a lot.</p>}
       <form className="grid gap-3 grid-cols-[1fr_120px]" onSubmit={add} noValidate>
-        <div className="grid gap-1 min-w-0 col-span-2"><Label htmlFor="nwt">Gift idea</Label><Input id="nwt" name="title" maxLength={120} placeholder="Anything you would like, plain words are fine" /></div>
-        <div className="grid gap-1 min-w-0"><Label htmlFor="nwl">Link, if you have one</Label><Input id="nwl" name="link" type="url" maxLength={1000} placeholder="https://…" /></div>
+        <div className="grid gap-1 min-w-0 col-span-2"><Label htmlFor="nwt">Gift idea</Label><Input id="nwt" name="title" maxLength={120} placeholder="Anything you would like, plain words are fine" aria-invalid={error.startsWith("Give")} aria-describedby={error ? "wish-err" : undefined} /></div>
+        <div className="grid gap-1 min-w-0"><Label htmlFor="nwl">Link, if you have one</Label><Input id="nwl" name="link" type="url" maxLength={1000} placeholder="https://…" aria-invalid={error.startsWith("Links")} aria-describedby={error ? "wish-err" : undefined} /></div>
         <div className="grid gap-1 min-w-0"><Label htmlFor="nwp">Price in ₹</Label><Input id="nwp" name="price" type="number" inputMode="numeric" min={0} step={1} placeholder="Rough" /></div>
-        {error && <p className="err-text col-span-2" role="alert">{error}</p>}
+        {error && <p id="wish-err" className="err-text col-span-2" role="alert">{error}</p>}
         <Button variant="secondary" size="sm" className="col-span-2" type="submit">Add to my list</Button>
       </form>
       <p className="small">Group budget is {budget}. Ideas are added straight away.</p>
@@ -291,6 +294,7 @@ function Wishlist({ gid, wish, setWish, budget }: { gid: string; wish: Item[]; s
 
 function Received({ gid, gift, reload }: { gid: string; gift: MyGift; reload: () => void }) {
   const [asking, setAsking] = useState(false);
+  const [returned, setReturned] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const post = async (path: string, body?: unknown) => {
@@ -321,14 +325,14 @@ function Received({ gid, gift, reload }: { gid: string; gift: MyGift; reload: ()
       {asking ? (
         <form className="grid gap-3" onSubmit={confirm}>
           <div className="grid gap-1 min-w-0"><Label htmlFor="note">A thank-you for your Santa (optional)</Label>
-            <Textarea id="note" name="note" maxLength={280} aria-describedby="note-help" />
+            <Textarea id="note" name="note" maxLength={280} aria-describedby="note-help" autoFocus />
             <p id="note-help" className="text-sm text-muted">Your Santa sees this. Text only, no links.</p></div>
           <div className="flex flex-wrap gap-3">
             <Button variant="secondary" type="submit" disabled={busy}>Confirm, I got it</Button>
-            <Button variant="secondary" size="sm" type="button" onClick={() => setAsking(false)}>Not yet</Button>
+            <Button variant="secondary" size="sm" type="button" onClick={() => { setReturned(true); setAsking(false); }}>Not yet</Button>
           </div>
         </form>
-      ) : <Button variant="secondary" className="justify-self-start" type="button" onClick={() => setAsking(true)}>I got it</Button>}
+      ) : <Button variant="secondary" className="justify-self-start" type="button" autoFocus={returned} onClick={() => setAsking(true)}>I got it</Button>}
       {gift.canRequestBackup && (
         <div className="grid gap-2 border-t border-rule pt-4">
           <p className="muted">The swap is close and nothing has arrived. The organizer can arrange a backup gift without learning who your Santa is.</p>

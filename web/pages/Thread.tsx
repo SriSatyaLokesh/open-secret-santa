@@ -102,7 +102,8 @@ export default function Thread({ groupId }: { groupId: string }) {
 
   if (!data || !people)
     return wrap(
-      <div className="grid gap-4" aria-busy="true" aria-label="Loading thread">
+      <div className="grid gap-4" aria-busy="true" role="status">
+        <span className="sr-only">Loading thread…</span>
         <Skeleton className="h-20" />
         <Skeleton className="h-16 w-[70%] rounded-card" />
         <Skeleton className="h-16 w-[55%] rounded-card justify-self-end" />
@@ -146,9 +147,11 @@ function Board({ as, url, data, people, draft, setDraft, reload }: {
 
       <div className="grid gap-4 min-w-0 d:col-start-1 d:row-start-1">
         {data.messages.length ? (
-          <ol className="grid gap-4 list-none m-0 p-0" role="log" aria-label="Messages">
-            {data.messages.map((m) => <Bubble key={m.id} m={m} as={as} nameOf={nameOf} />)}
-          </ol>
+          <div role="log" aria-label="Messages">
+            <ol className="grid gap-4 list-none m-0 p-0">
+              {data.messages.map((m) => <Bubble key={m.id} m={m} as={as} nameOf={nameOf} />)}
+            </ol>
+          </div>
         ) : open ? (
           <Card asChild className="grid gap-4 justify-items-start"><section>
             <h2 className="text-xl">{as === "giftee" ? "Ask your Santa the first question" : "Send your first hint"}</h2>
@@ -206,18 +209,19 @@ function Bubble({ m, as, nameOf }: { m: Msg; as: As; nameOf: (id: string) => str
 
 function Report({ id }: { id: string }) {
   const [s, setS] = useState<"idle" | "asking" | "busy" | "done" | "failed">("idle");
+  const back = useRef(false);
   const send = () => {
     setS("busy");
     api("POST", `/api/messages/${id}/report`).then(() => setS("done"), () => setS("failed"));
   };
   if (s === "done") return <p className="small" role="status">Reported. The organizer sees the text, never who wrote it.</p>;
-  if (s === "idle") return <Button variant="ghost" className="text-sm" type="button" onClick={() => setS("asking")}>Report</Button>;
+  if (s === "idle") return <Button variant="ghost" className="text-sm" type="button" autoFocus={back.current} onClick={() => setS("asking")}>Report</Button>;
   return (
     <div className="grid gap-2 p-3 rounded-stock bg-paper-2 text-sm">
       <span>{s === "failed" ? "We couldn't send that report. Try again?" : "Report this message? The organizer will see the text, not who wrote it."}</span>
       <div className="flex gap-2 flex-wrap">
-        <Button variant="secondary" size="sm" type="button" disabled={s === "busy"} onClick={send}>Send report</Button>
-        <Button variant="secondary" size="sm" type="button" onClick={() => setS("idle")}>Cancel</Button>
+        <Button variant="secondary" size="sm" type="button" autoFocus disabled={s === "busy"} onClick={send}>Send report</Button>
+        <Button variant="secondary" size="sm" type="button" onClick={() => { back.current = true; setS("idle"); }}>Cancel</Button>
       </div>
     </div>
   );
@@ -243,7 +247,7 @@ function Composer({ as, url, draft, setDraft, reload, others, guessBlock }: {
     setBusy(true);
     setErr("");
     api("POST", `${url}/thread`, { as, kind: k, ...body })
-      .then(() => { setDraft(""); setPick(null); return reload(); })
+      .then(() => { setDraft(""); setPick(null); document.getElementById("draft")?.focus(); return reload(); })
       .catch((e: ApiError) => {
         // closed / game off: the refetch shows the read-only state, worded neutrally.
         if (e.code === "thread_closed" || e.code === "game_off") return reload();
@@ -273,10 +277,9 @@ function Composer({ as, url, draft, setDraft, reload, others, guessBlock }: {
           <div className="grid gap-1 min-w-0">
             <Label htmlFor="draft">Your {KIND[k].toLowerCase()}</Label>
             <Textarea id="draft" rows={3} maxLength={280} placeholder={PLACEHOLDER[k]} value={draft}
-              aria-invalid={linkBad} aria-describedby="draft-help" onChange={(e) => { setDraft(e.target.value); setErr(""); }} />
-            <p id="draft-help" className={linkBad ? "err-text" : "text-sm text-muted"}>
-              {linkBad ? "Links are not allowed. Text only." : `${280 - draft.length} characters left. Text only, no links.`}
-            </p>
+              aria-invalid={linkBad} aria-describedby={linkBad ? "draft-help draft-err" : "draft-help"} onChange={(e) => { setDraft(e.target.value); setErr(""); }} />
+            <p id="draft-help" className="text-sm text-muted">{`${280 - draft.length} characters left. Text only, no links.`}</p>
+            {linkBad && <p id="draft-err" className="err-text" role="alert">Links are not allowed. Text only.</p>}
           </div>
           <Button className="justify-self-start" type="submit" disabled={busy || !draft.trim() || linkBad}>Send {KIND[k].toLowerCase()}</Button>
         </form>
