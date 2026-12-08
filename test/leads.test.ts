@@ -38,7 +38,7 @@ describe("privacy leads (#31)", () => {
     const [a, b, c, d] = t.members;
     await api(a, "PUT", `/api/groups/${t.id}/me`, { neverPair: [b.id, c.id, d.id] });
     const r = await api(t.admin, "POST", `/api/groups/${t.id}/draw`, undefined, deps);
-    expect(r.status).toBe(422);
+    expect([r.status, r.body.error.code]).toEqual([422, "draw_impossible"]);
     const text = JSON.stringify(r.body);
     for (const m of t.members) { expect(text).not.toContain(m.id); expect(text).not.toContain(m.name); }
   });
@@ -54,6 +54,9 @@ describe("privacy leads (#31)", () => {
     }
     const row = await env.DB.prepare("SELECT sent_at, received_at FROM assignments WHERE group_id = ? AND santa_id = ?").bind(t.id, a.santa_id).first<any>();
     expect(row).toEqual({ sent_at: null, received_at: null });
+    // Positive control: clean text is accepted, so the 400s above are about the links.
+    expect((await api(santa, "POST", `/api/groups/${t.id}/sent`, { hint: "Smells like cinnamon" }, deps)).status).toBe(200);
+    expect((await api(giftee, "POST", `/api/groups/${t.id}/received`, { note: "Thank you, loved it" }, deps)).status).toBe(200);
   });
 
   it("lead 4: an address saved after day 30 is cleared by the next cron run", async () => {
@@ -61,8 +64,11 @@ describe("privacy leads (#31)", () => {
     await api(t.admin, "POST", `/api/groups/${t.id}/draw`, undefined, deps);
     await env.DB.prepare("UPDATE groups SET reveal_at = ? WHERE id = ?").bind(new Date(REVEAL).toISOString(), t.id).run();
     await runCron(env, new Date(REVEAL));
+    await env.DB.prepare("UPDATE sessions SET expires_at = '2099-01-01T00:00:00.000Z'").run(); // session must outlive the simulated clock
     const late = { now: () => new Date(REVEAL + 31 * 864e5) };
-    await api(t.admin, "PUT", `/api/groups/${t.id}/me`, { card: { address: "12 Secret Lane" } }, late);
+    expect((await api(t.admin, "PUT", `/api/groups/${t.id}/me`, { card: { address: "12 Secret Lane" } }, late)).status).toBe(200);
+    const saved = await env.DB.prepare("SELECT address FROM member_cards WHERE group_id = ?").bind(t.id).first<any>();
+    expect(saved?.address).toBe("12 Secret Lane");
     await runCron(env, new Date(REVEAL + 31 * 864e5 + 30 * 6e4));
     const k = await env.DB.prepare("SELECT address FROM member_cards WHERE group_id = ?").bind(t.id).first<any>();
     expect(k?.address ?? null).toBeNull();
