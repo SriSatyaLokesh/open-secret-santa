@@ -37,6 +37,7 @@ function parseGroup(b: any, cur: Partial<GroupFields>, now: Date) {
     const t = `${d}T00:00:00Z`;
     const real = typeof d === "string" && /^\d{4}-\d{2}-\d{2}$/.test(d) && !isNaN(Date.parse(t)) && new Date(t).toISOString().startsWith(d);
     if (!real || d <= today) return "exchangeDate must be a real future date (YYYY-MM-DD)";
+    if ((Date.parse(t) - Date.parse(`${today}T00:00:00Z`)) / 864e5 > 366) return "exchangeDate must be within a year from today";
   }
   return { name, budgetMin: g.budgetMin, budgetMax: g.budgetMax, houseRules, exchangeDate: d, timezone: g.timezone, gameOn: g.gameOn, revealAt: revealAtUtc(d, g.timezone) };
 }
@@ -45,6 +46,8 @@ groups.post("/api/groups", async (c) => {
   const now = c.var.deps.now();
   const g = parseGroup(await body(c), { houseRules: "", timezone: "Asia/Kolkata", gameOn: true }, now);
   if (typeof g === "string") return bad(c, g);
+  const owned = await c.env.DB.prepare("SELECT count(*) n FROM group_members WHERE user_id = ? AND role = 'admin'").bind(c.var.user.id).first<{ n: number }>();
+  if (owned!.n >= 20) return fail(c, 409, "limit_reached", "You can run at most 20 groups");
   const id = crypto.randomUUID();
   for (let attempt = 0; attempt < 5; attempt++) {
     const code = Array.from({ length: 6 }, () => ALPHABET[Math.floor(c.var.deps.rng() * ALPHABET.length)]).join("");
@@ -147,8 +150,10 @@ groups.post("/api/groups/:id/projects", async (c) => {
   const name = str((await body(c)).name, 60, 1);
   if (name === null) return bad(c, "name must be 1-60 characters");
   const gid = c.req.param("id");
-  await c.env.DB.prepare("INSERT OR IGNORE INTO projects (id, group_id, name) VALUES (?, ?, ?)").bind(crypto.randomUUID(), gid, name).run();
-  return c.json(await c.env.DB.prepare("SELECT id, name FROM projects WHERE group_id = ? AND lower(name) = lower(?)").bind(gid, name).first());
+  // One statement so racing adds cannot pass the cap; an existing name is ignored and returned below.
+  await c.env.DB.prepare("INSERT OR IGNORE INTO projects (id, group_id, name) SELECT ?, ?, ? WHERE (SELECT count(*) FROM projects WHERE group_id = ?) < 50").bind(crypto.randomUUID(), gid, name, gid).run();
+  const p = await c.env.DB.prepare("SELECT id, name FROM projects WHERE group_id = ? AND lower(name) = lower(?)").bind(gid, name).first();
+  return p ? c.json(p) : fail(c, 409, "limit_reached", "A group can have at most 50 projects");
 });
 
 // -- my card, projects, wishlist and preferences ---------------------------
@@ -222,9 +227,10 @@ groups.post("/api/groups/:id/wishlist", async (c) => {
   if (price !== null && !int(price, 0)) return bad(c, "price must be a whole number of rupees, 0 or more");
   const link = typeof b.link === "string" && b.link.trim().startsWith("https://") && b.link.trim().length <= 1000 ? b.link.trim() : null;
   const item = { id: crypto.randomUUID(), title, link, price, notes };
-  await c.env.DB.prepare("INSERT INTO wishlist_items (id, group_id, user_id, title, link, price, notes, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)")
-    .bind(item.id, c.req.param("id"), c.var.user.id, title, link, price, notes, c.var.deps.now().toISOString()).run();
-  return c.json(item);
+  const [gid, uid] = [c.req.param("id"), c.var.user.id];
+  const r = await c.env.DB.prepare("INSERT INTO wishlist_items (id, group_id, user_id, title, link, price, notes, created_at) SELECT ?, ?, ?, ?, ?, ?, ?, ? WHERE (SELECT count(*) FROM wishlist_items WHERE group_id = ? AND user_id = ?) < 50")
+    .bind(item.id, gid, uid, title, link, price, notes, c.var.deps.now().toISOString(), gid, uid).run();
+  return r.meta.changes ? c.json(item) : fail(c, 409, "limit_reached", "You can have at most 50 wishlist items in a group");
 });
 
 groups.delete("/api/groups/:id/wishlist/:itemId", async (c) => {

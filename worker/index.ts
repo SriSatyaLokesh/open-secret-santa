@@ -19,6 +19,11 @@ export function makeApp(deps: Partial<AppDeps> = {}) {
   app.route("/", auth);
   // Everything under /api needs a session; routes registered below this line also need accepted terms.
   app.use("/api/*", requireUser);
+  // Per user, so one account cannot flood the database; joins have their own, tighter budget.
+  app.use("/api/*", async (c, next) => {
+    if (["GET", "HEAD"].includes(c.req.method) || c.req.path.startsWith("/api/join/")) return next();
+    return (await c.env.WRITE_RL.limit({ key: c.var.user.id })).success ? next() : fail(c, 429, "rate_limited", "Too many tries. Wait a minute and try again.");
+  });
   app.route("/", account);
   app.use("/api/*", requireTerms);
   app.use("/api/groups/:id", mustBeMember);
