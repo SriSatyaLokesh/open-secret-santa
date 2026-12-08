@@ -126,10 +126,12 @@ groups.get("/api/groups/:id", async (c) => {
 
 groups.patch("/api/groups/:id", async (c) => {
   if (c.var.role !== "admin") return fail(c, 403, "forbidden", "Only an admin can change the group");
-  const cur = await c.env.DB.prepare("SELECT name, budget_min budgetMin, budget_max budgetMax, house_rules houseRules, exchange_date exchangeDate, timezone, game_on gameOn FROM groups WHERE id = ?")
+  const cur = await c.env.DB.prepare("SELECT name, budget_min budgetMin, budget_max budgetMax, house_rules houseRules, exchange_date exchangeDate, timezone, game_on gameOn, draw_state drawState FROM groups WHERE id = ?")
     .bind(c.req.param("id")).first<any>();
   const g = parseGroup(await body(c), { ...cur, gameOn: !!cur.gameOn }, c.var.deps.now());
   if (typeof g === "string") return bad(c, g);
+  // Moving the date after the draw would let the admin dodge the status board's 48h name guard.
+  if (cur.drawState !== "open" && (g.exchangeDate !== cur.exchangeDate || g.timezone !== cur.timezone)) return fail(c, 409, "group_locked", "The date and time zone are fixed once the draw has happened");
   await c.env.DB.prepare("UPDATE groups SET name = ?, budget_min = ?, budget_max = ?, house_rules = ?, exchange_date = ?, timezone = ?, reveal_at = ?, game_on = ? WHERE id = ?")
     .bind(g.name, g.budgetMin, g.budgetMax, g.houseRules, g.exchangeDate, g.timezone, g.revealAt, +g.gameOn, c.req.param("id")).run();
   return c.json({ ok: true });
