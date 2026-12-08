@@ -14,8 +14,8 @@ const buttonVariants = cva(
   {
     variants: {
       variant: {
-        // .btn--primary: pear, deep edge, spring
-        default: `${stock} bg-primary text-primary-foreground ease-spring shadow-[0_var(--edge)_0_0_var(--color-accent-deep),2px_calc(var(--edge)+4px)_10px_-3px_color-mix(in_oklab,var(--color-ink)_32%,transparent)]`,
+        // .btn--primary: pear, deep edge, spring. Disabled is flat paper: faded pear turns muddy olive on dark.
+        default: `${stock} bg-primary text-primary-foreground ease-spring shadow-[0_var(--edge)_0_0_var(--color-accent-deep),2px_calc(var(--edge)+4px)_10px_-3px_color-mix(in_oklab,var(--color-ink)_32%,transparent)] disabled:opacity-100 disabled:bg-paper-3 disabled:text-muted disabled:shadow-none`,
         // .btn: card stock
         secondary: `${stock} bg-secondary shadow-[inset_0_0_0_1px_var(--color-rule),0_var(--edge)_0_0_var(--color-edge)]`,
         // .quiet: underlined text action, styled like a link (sizing in compoundVariants so it beats `size`)

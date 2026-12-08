@@ -62,7 +62,7 @@ export function Giftee({ group }: TabProps) {
   const days = Math.max(0, daysUntil(group.exchangeDate));
   const count = (
     <div className="count" role="timer" aria-label={days === 0 ? "Today is the day" : `${days} ${days === 1 ? "day" : "days"} left`}>
-      <b>{days}</b><span>{days === 1 ? "day" : "days"} left</span><span className="count__date">Don't open until {date}</span>
+      <b>{days}</b><span>{days === 1 ? "day" : "days"} left</span>
     </div>
   );
   const sendBtn = (cls: string) => gift.state === "not_sent" && (

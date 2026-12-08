@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
-import { Link, useParams } from "react-router-dom";
+import { useParams } from "react-router-dom";
 import { api, ApiError, hasLink, loadTrouble } from "../api";
 import { GiftTag } from "../components/GiftTag";
 import { Topbar } from "../components/Topbar";
+import { GroupLink, GroupTabs, type Group as FullGroup } from "./Group";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -11,7 +12,7 @@ import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Textarea } from "@/components/ui/textarea";
 
-type Group = { name: string; revealAt: string; timezone: string };
+type Group = Pick<FullGroup, "id" | "name" | "revealAt" | "timezone" | "drawState" | "role">;
 type Santa = { id: string; name: string } | null;
 type Detective = { name: string; guesses: number };
 type Gift = { receivedAt: string | null; thanked: boolean };
@@ -23,7 +24,7 @@ const or409 = <T,>(p: Promise<T>, v: T) => p.catch((e: ApiError) => { if (e.stat
 function toGo(revealAt: string) {
   const ms = Math.max(0, Date.parse(revealAt) - Date.now());
   const d = Math.floor(ms / 864e5), h = Math.floor((ms % 864e5) / 36e5);
-  return ms ? `${d} ${d === 1 ? "day" : "days"}, ${h} ${h === 1 ? "hour" : "hours"} to go` : "Any moment now";
+  return ms ? `${d} ${d === 1 ? "day" : "days"}, ${h} ${h === 1 ? "hour" : "hours"} left` : "Any moment now";
 }
 
 export default function Reveal() {
@@ -68,14 +69,15 @@ export default function Reveal() {
     else if (wasSealed.current && data && typeof data.santa === "object") { wasSealed.current = false; document.getElementById("env-h")?.focus(); }
   }, [data]);
 
-  const top = (
-    <Topbar>
-      <Link className="inline-flex items-center min-w-0 min-h-11 text-sm min-[520px]:text-base font-medium text-muted leading-tight no-underline hover:underline hover:text-ink [overflow-wrap:anywhere]" to={`/g/${id}`}>
-        <span><span aria-hidden="true">← </span><span className="sr-only">Back to </span>{data ? data.group.name : "the group"}</span>
-      </Link>
-    </Topbar>
+  const shell = (body: ReactNode) => (
+    <div className="app">
+      <Topbar>{data && <GroupLink id={id} name={data.group.name} />}</Topbar>
+      <main id="main" tabIndex={-1} className="grid gap-(--space-lg) min-w-0">
+        {data && <GroupTabs group={{ ...data.group, id }} current="reveal" />}
+        <div className="grid gap-6 w-full max-w-[720px] mx-auto">{body}</div>
+      </main>
+    </div>
   );
-  const shell = (body: ReactNode) => <div className="app">{top}<main id="main" tabIndex={-1} className="grid gap-6 w-full max-w-[720px] mx-auto">{body}</main></div>;
 
   if (failed)
     return shell(

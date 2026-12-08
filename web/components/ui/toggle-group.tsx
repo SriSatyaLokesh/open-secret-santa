@@ -23,7 +23,7 @@ const itemVariants = cva(
   {
     variants: {
       variant: {
-        chip: "min-h-11 rounded-stock bg-card px-4 text-[0.9375rem] shadow-[inset_0_0_0_1px_var(--color-rule),0_3px_0_0_var(--color-edge)] transition-[translate,box-shadow] duration-(--dur-micro) ease-snap disabled:opacity-55 data-[state=on]:translate-y-px data-[state=on]:bg-ink data-[state=on]:text-paper data-[state=on]:shadow-[0_3px_0_0_var(--color-ink-2)]",
+        chip: "min-h-11 rounded-stock bg-card px-4 text-[0.9375rem] shadow-[inset_0_0_0_1px_var(--color-rule),0_3px_0_0_var(--color-edge)] transition-[translate,box-shadow] duration-(--dur-micro) ease-snap disabled:data-[state=off]:opacity-55 data-[state=on]:translate-y-px data-[state=on]:bg-ink data-[state=on]:text-paper data-[state=on]:shadow-[0_3px_0_0_var(--color-ink-2)]",
         sides: "min-h-12 rounded-[calc(var(--radius-stock)-4px)] bg-transparent text-base leading-none text-ink-2 data-[state=on]:bg-ink data-[state=on]:text-paper data-[state=on]:shadow-none",
         opt: "min-h-11 rounded-pill border border-input bg-card px-4 text-sm leading-none text-ink disabled:opacity-45 data-[state=on]:border-ink data-[state=on]:bg-ink data-[state=on]:text-paper",
       },
