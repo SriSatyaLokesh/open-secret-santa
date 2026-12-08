@@ -17,7 +17,8 @@ import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 type Preview = { name: string; budgetMin: number; budgetMax: number; exchangeDate: string; memberCount: number; drawState: string; member: boolean; id?: string };
 type Project = { id: string; name: string };
 // Steps live in history state, so the browser's Back button walks back through them.
-type Step = { step: 0 | 1 | 2 | 3; id?: string; name?: string; sitOut?: boolean };
+// drawn: joined after the draw, so projects and sitting out are already fixed; those parts are skipped.
+type Step = { step: 0 | 1 | 2 | 3; id?: string; name?: string; sitOut?: boolean; drawn?: boolean };
 
 const STEPS = ["Join", "Projects", "First wish"];
 
@@ -75,7 +76,7 @@ export function Join() {
   useEffect(() => { document.title = `${title} · Secret Santa`; }, [title]);
 
   if (s.step === 1 && s.id) return <Shell step={1}><ProjectsStep id={s.id} heading={heading} onDone={() => go({ ...s, step: 2 })} /></Shell>;
-  if (s.step === 2 && s.id) return <Shell step={2}><WishStep id={s.id} heading={heading} onDone={(sitOut) => go({ ...s, step: 3, sitOut })} /></Shell>;
+  if (s.step === 2 && s.id) return <Shell step={2}><WishStep id={s.id} heading={heading} drawn={s.drawn} onDone={(sitOut) => go({ ...s, step: 3, sitOut })} /></Shell>;
   if (s.step === 3 && s.id)
     return (
       <Shell step={3}>
@@ -84,15 +85,15 @@ export function Join() {
           <h1 ref={heading} tabIndex={-1} className="text-3xl [overflow-wrap:anywhere]">{s.sitOut ? "Maybe next year." : `Welcome to ${s.name}.`}</h1>
           <p className="lede">{s.sitOut
             ? "Nobody can see that you are sitting out. You can change your mind before the draw."
-            : "You can edit your card and wishlist any time before names are drawn."}</p>
+            : s.drawn ? "You can edit your card and wishlist any time from the group." : "You can edit your card and wishlist any time before names are drawn."}</p>
           <Button asChild><Link to={`/g/${s.id}`}>Go to the group</Link></Button>
         </GiftTag>
       </Shell>
     );
-  return <Shell step={0}><InviteStep code={code} onJoined={(id, name) => go({ step: 1, id, name }, true)} /></Shell>;
+  return <Shell step={0}><InviteStep code={code} onJoined={(id, name, drawn) => go({ step: drawn ? 2 : 1, id, name, drawn }, true)} /></Shell>;
 }
 
-function InviteStep({ code, onJoined }: { code: string; onJoined: (id: string, name: string) => void }) {
+function InviteStep({ code, onJoined }: { code: string; onJoined: (id: string, name: string, drawn: boolean) => void }) {
   const [g, setG] = useState<Preview | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [refused, setRefused] = useState<ApiError | null>(null); // a late join the server turned down, in its own words
@@ -112,7 +113,7 @@ function InviteStep({ code, onJoined }: { code: string; onJoined: (id: string, n
     setRefused(null);
     try {
       const { id } = await api<{ id: string }>("POST", `/api/join/${encodeURIComponent(code)}`);
-      onJoined(id, g!.name);
+      onJoined(id, g!.name, g!.drawState !== "open");
     } catch (e) {
       // After the draw the server says why (too close to the swap, nobody left to splice in, or a race).
       if (e instanceof ApiError && g!.drawState !== "open" && (e.code === "group_locked" || e.code === "conflict")) setRefused(e);
@@ -157,7 +158,8 @@ function InviteStep({ code, onJoined }: { code: string; onJoined: (id: string, n
       </dl>
       {refused?.code === "group_locked" ? (
         <>
-          <Alert role="alert"><AlertDescription>{refused.message}</AlertDescription></Alert>
+          {/* The Join button that had focus is gone; land on the reason instead of the page body. */}
+          <Alert role="alert" tabIndex={-1} ref={(el) => el?.focus()}><AlertDescription>{refused.message}</AlertDescription></Alert>
           <Button asChild><Link to="/groups">Back to my groups</Link></Button>
         </>
       ) : g.drawState !== "revealed" ? (
@@ -262,7 +264,7 @@ function ProjectsStep({ id, heading, onDone }: StepProps & { onDone: () => void 
   );
 }
 
-function WishStep({ id, heading, onDone }: StepProps & { onDone: (sitOut: boolean) => void }) {
+function WishStep({ id, heading, drawn, onDone }: StepProps & { drawn?: boolean; onDone: (sitOut: boolean) => void }) {
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const submit = async (e: FormEvent<HTMLFormElement>) => {
@@ -289,7 +291,7 @@ function WishStep({ id, heading, onDone }: StepProps & { onDone: (sitOut: boolea
       <form className="grid gap-4" onSubmit={submit}>
         <StepLabel n={2} />
         <h1 ref={heading} tabIndex={-1} className="text-3xl" aria-describedby="step-label">Any wish to start?</h1>
-        <p className="lede">One idea is enough, or a line about you. Your Santa only sees it after names are drawn.</p>
+        <p className="lede">One idea is enough, or a line about you. {drawn ? "Your Santa can see it straight away." : "Your Santa only sees it after names are drawn."}</p>
         <div className="grid grid-cols-[1fr_120px] gap-3">
           <div className="grid gap-1 min-w-0">
             <Label htmlFor="wt">What would you like?</Label>
@@ -304,10 +306,12 @@ function WishStep({ id, heading, onDone }: StepProps & { onDone: (sitOut: boolea
           <Label htmlFor="about">Or tell your Santa about you</Label>
           <Textarea id="about" name="about" maxLength={1000} placeholder="Plays badminton on Sundays. Loves anything with elephants." />
         </div>
-        <Label className="flex gap-3 items-start min-h-11 cursor-pointer text-base text-ink">
-          <Checkbox name="sitOut" />
-          <span><b className="block font-semibold">Sit this one out</b><span className="small">Private. Nobody in the group sees who is sitting out.</span></span>
-        </Label>
+        {!drawn && (
+          <Label className="flex gap-3 items-start min-h-11 cursor-pointer text-base text-ink">
+            <Checkbox name="sitOut" />
+            <span><b className="block font-semibold">Sit this one out</b><span className="small">Private. Nobody in the group sees who is sitting out.</span></span>
+          </Label>
+        )}
         {error && <p className="err-text" role="alert">{error}</p>}
         <div className="flex flex-wrap gap-3 items-center">
           <Button className="flex-[1_1_200px]" type="submit" disabled={busy}>{busy ? "Saving…" : "Finish setup"}</Button>

@@ -90,7 +90,7 @@ export function Admin({ group, reload }: TabProps) {
   const hidden = waiting > board.notOpened.length;
   const n = group.certificate?.participants ?? playing;
   // People can still join after the draw, until the 48h window before the reveal (spec 5.3).
-  const invite = group.drawState !== "revealed" && Date.now() < Date.parse(group.revealAt) - 48 * 36e5;
+  const invite = !drawn || (group.drawState !== "revealed" && Date.now() < Date.parse(group.revealAt) - 48 * 36e5);
   const confirmBox = (text: string, yes: string, onYes: () => void, primary: boolean, back: string) => (
     <div className="confirm" role="group" aria-label="Confirm">
       <p>{text}</p>

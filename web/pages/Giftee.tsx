@@ -98,7 +98,7 @@ export function Giftee({ group }: TabProps) {
   return (
     <>
     {data.handedOn && (
-      <Alert role="status">
+      <Alert variant="notice" role="status">
         <p className="[overflow-wrap:anywhere]">Your giftee left the group, so you're now giving to {g.name}.</p>
       </Alert>
     )}
