@@ -9,6 +9,8 @@ Privacy is server-enforced. Every API response is built per viewer. Never send a
 | Wishlist claims | Only the Santa who claimed, never the wishlist owner |
 | Thread messages | The two people in the pair. The admin sees the text of a reported message, never its author |
 | Never-pair lists, sit-out choices | Only the member |
+| Projects | Whole group (they're the matching basis) |
+| Guesses and their results | The guesser, and the Santa only for a correct guess |
 | Admin status board | Counts, plus a missing-gift flag only if the giftee opted in, naming the giftee only |
 
 Repair additions:

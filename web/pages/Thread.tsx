@@ -50,7 +50,13 @@ export default function Thread({ groupId }: { groupId: string }) {
       : Promise.all([api<Me>("GET", "/api/me"), api<Member[]>("GET", `${url}/members`)]).then(([me, members]) => ({ me, members }));
     return Promise.all([api<Data>("GET", `${url}/thread?as=${want}`), who]).then(
       ([d, p]) => { peopleRef.current = p; setPeople(p); if (asRef.current === want) { setData(d); setFail(null); } },
-      (e: ApiError) => { if (!quiet && asRef.current === want) setFail(e); },
+      (e: ApiError) => {
+        if (quiet || asRef.current !== want) return;
+        if (e.status !== 404 || want !== "santa") return setFail(e);
+        // No pair as Santa: ask /giftee once whether that's because the giftee left (it makes no match visible that wasn't already).
+        return api<{ giftee: unknown }>("POST", `${url}/giftee`).then((g) => (g.giftee === null ? new ApiError(404, "giftee_left", "") : e), () => e)
+          .then((f) => { if (asRef.current === want) setFail(f); });
+      },
     );
   };
 
@@ -85,6 +91,7 @@ export default function Thread({ groupId }: { groupId: string }) {
   if (fail) {
     const [title, text, retry] =
       fail.code === "not_ready" ? ["Names haven't been drawn yet", "Hint & Guess opens once the organizer draws names.", false]
+      : fail.code === "giftee_left" ? ["Your giftee left the group", "The person you were giving to left the group. You don't need to get a gift.", false]
       : fail.status === 404 ? ["There's no thread here for you", "You don't have a match on this side of the draw.", false]
       : ["We couldn't load this thread", `Nothing you sent is lost. ${loadTrouble(fail)}`, true];
     const kids = (

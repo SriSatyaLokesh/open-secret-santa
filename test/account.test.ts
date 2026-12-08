@@ -64,6 +64,7 @@ describe("DELETE /api/me", () => {
   it("deleting an account hands the giftee on", async () => {
     const g = await cycle(5);
     const [s, x, gg] = [g.members[1], g.members[2], g.members[3]];
+    await giftee(s, g.id); // S has opened, so the hand-on is marked (R2)
     expect((await api(x, "DELETE", "/api/me", undefined, deps)).status).toBe(200);
     const r = await giftee(s, g.id);
     expect(r.body.handedOn).toBe(true);

@@ -51,7 +51,7 @@ describe("leave a group", () => {
     expect((await giftee(x, id)).status).toBe(404);
   });
 
-  it("hand-on: S gets G", async () => {
+  it("hand-on: S gets G; not marked handed-on when S hadn't opened (R2)", async () => {
     const { id, u } = await cycle(5);
     const [s, x, g] = [u[1], u[2], u[3]];
     await msg("m-sx", `${id}-1`);
@@ -59,17 +59,17 @@ describe("leave a group", () => {
     const gBefore = await api(g, "GET", `/api/groups/${id}/my-gift`, undefined, deps);
     expect(await leave(x, id)).toEqual({ status: 200, body: { ok: true } });
     const r = await giftee(s, id);
-    expect([r.status, r.body.giftee.id, r.body.handedOn]).toEqual([200, g.id, true]);
+    expect([r.status, r.body.giftee.id, r.body.handedOn]).toEqual([200, g.id, false]);
     expect((await giftee(g, id)).body.handedOn).toBe(false);
     expect(await api(g, "GET", `/api/groups/${id}/my-gift`, undefined, deps)).toEqual(gBefore);
     const row = await rowFor(id, g.id);
-    expect([row.santa_id, row.sent_at, !!row.handed_on_at, [`${id}-1`, `${id}-2`].includes(row.id)]).toEqual([s.id, null, true, false]);
+    expect([row.santa_id, row.sent_at, row.handed_on_at, [`${id}-1`, `${id}-2`].includes(row.id)]).toEqual([s.id, null, null, false]);
     expect((await one("SELECT count(*) n FROM messages WHERE id IN ('m-sx', 'm-xg')")).n).toBe(0);
     expect((await one("SELECT count(*) n FROM assignments WHERE group_id = ? AND (santa_id = ? OR giftee_id = ?)", id, x.id, x.id)).n).toBe(0);
-    expect((await one("SELECT participants_at_draw p FROM groups WHERE id = ?", id)).p).toBe(4);
+    expect((await one("SELECT participants_at_draw p FROM groups WHERE id = ?", id)).p).toBe(5); // R1: stays the draw-time count
   });
 
-  it("hand-on works in a locked group; the leaver's claims on others' items go", async () => {
+  it("hand-on works in a locked group, marked handed-on since S had opened (R2); the leaver's claims on others' items go", async () => {
     const { id, u } = await cycle(5);
     const [s, x, g] = [u[1], u[2], u[3]];
     expect((await giftee(s, id)).body.giftee.id).toBe(x.id); // opening locks the draw
@@ -100,8 +100,9 @@ describe("leave a group", () => {
       const row = await rowFor(id, g.id);
       expect([row.santa_id, row.backup_needed, row.handed_on_at]).toEqual([null, backup, null]);
       expect(await giftee(s, id)).toEqual({ status: 200, body: LEFT });
+      expect((await one("SELECT opened_match_at o FROM group_members WHERE group_id = ? AND user_id = ?", id, s.id)).o).toBe(deps.now().toISOString());
       expect((await one("SELECT count(*) n FROM assignments WHERE group_id = ? AND giftee_id = ?", id, x.id)).n).toBe(0);
-      expect((await one("SELECT participants_at_draw p FROM groups WHERE id = ?", id)).p).toBe(n - 1);
+      expect((await one("SELECT participants_at_draw p FROM groups WHERE id = ?", id)).p).toBe(n);
     });
 
   it("a hand-on whose rows changed after the reads rolls back whole", async () => {
@@ -118,9 +119,62 @@ describe("leave a group", () => {
     await leave(u[1], id);
     await leave(u[2], id);
     const r = await giftee(u[0], id);
-    expect([r.body.giftee.id, r.body.handedOn]).toEqual([u[3].id, true]);
+    expect([r.body.giftee.id, r.body.handedOn]).toEqual([u[3].id, false]);
     expect((await one("SELECT count(*) n FROM assignments WHERE group_id = ?", id)).n).toBe(3);
-    expect((await one("SELECT participants_at_draw p FROM groups WHERE id = ?", id)).p).toBe(3);
+    expect((await one("SELECT participants_at_draw p FROM groups WHERE id = ?", id)).p).toBe(5);
+  });
+
+  const codeOf = async (gid: string) => (await one("SELECT code FROM groups WHERE id = ?", gid)).code as string;
+  const lateJoin = async (gid: string) => {
+    const n = await createUser("New");
+    expect((await api(n, "POST", `/api/join/${await codeOf(gid)}`, undefined, deps)).status).toBe(200);
+    return n;
+  };
+  /** Marks everyone but `keep` as opened, so the only splice-able pairs are those `keep` gives in. */
+  const openAllBut = (gid: string, keep: string) => sql("UPDATE group_members SET opened_match_at = 'x' WHERE group_id = ? AND user_id <> ?", gid, keep).run();
+
+  it("a late joiner who leaves before their Santa opens restores A->B, not marked handed-on", async () => {
+    const { id, u } = await cycle(5);
+    const n = await lateJoin(id);
+    const [a, b] = [(await rowFor(id, n.id)).santa_id, (await one("SELECT giftee_id g FROM assignments WHERE group_id = ? AND santa_id = ?", id, n.id)).g];
+    expect((await leave(n, id)).status).toBe(200);
+    const r = await giftee(u.find((m) => m.id === a)!, id);
+    expect([r.body.giftee.id, r.body.handedOn]).toEqual([b, false]);
+    expect((await one("SELECT count(*) n FROM assignments WHERE group_id = ?", id)).n).toBe(5);
+  });
+
+  it("a late join can splice into a row created by a hand-on", async () => {
+    const { id, u } = await cycle(5);
+    await leave(u[2], id); // u1 -> u3 is now a hand-on row
+    await openAllBut(id, u[1].id);
+    const n = await lateJoin(id);
+    expect([(await rowFor(id, n.id)).santa_id, (await rowFor(id, u[3].id)).santa_id]).toEqual([u[1].id, n.id]);
+    expect((await one("SELECT count(*) n FROM assignments WHERE group_id = ?", id)).n).toBe(5);
+  });
+
+  // A late join splicing into S->X or X->G after the leave's reads: the stale batch must reject whole (hand-on and fallback alike).
+  for (const [name, splicer, setup] of [
+    ["hand-on, splice into S->X", 1, async () => {}],
+    ["hand-on, splice into X->G", 2, async () => {}],
+    ["fallback, splice into S->X", 1, (id: string, u: { id: string }[]) => sql("INSERT INTO never_pair (group_id, user_id, other_id) VALUES (?, ?, ?)", id, u[3].id, u[1].id).run()],
+  ] as const)
+    it(`splice-vs-leave race: ${name}`, async () => {
+      const { id, u } = await cycle(5);
+      await setup(id, u);
+      const writes = await repairStatements(env.DB, id, u[2].id, deps.now());
+      await openAllBut(id, u[splicer].id);
+      await lateJoin(id);
+      const before = (await sql("SELECT * FROM assignments WHERE group_id = ? ORDER BY id", id).all()).results;
+      await expect(env.DB.batch(writes)).rejects.toThrow(/NOT NULL|UNIQUE/);
+      expect((await sql("SELECT * FROM assignments WHERE group_id = ? ORDER BY id", id).all()).results).toEqual(before);
+    });
+
+  it("a leave in a 6-player game leaves the other pairs' game on, messages kept (R1)", async () => {
+    const { id, u } = await cycle(6);
+    await msg("m-45", `${id}-4`);
+    expect((await leave(u[1], id)).status).toBe(200);
+    const t = await api(u[4], "GET", `/api/groups/${id}/thread?as=santa`, undefined, deps);
+    expect([t.body.gameOn, t.body.messages.length]).toEqual([true, 1]);
   });
 
   it("leave after reveal keeps assignments", async () => {

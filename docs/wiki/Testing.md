@@ -15,9 +15,12 @@ Tests use Vitest with `@cloudflare/vitest-plugin` (config in `vitest.config.mts`
 - `api(user, method, path, body?, deps?)` calls the app in-process and returns `{ status, body }`. Pass `null` for a signed-out request. `deps` can override `now`, `rng` or `googleFetch` for deterministic time, randomness and Google.
 
 ```ts
-const admin = await createUser("Asha");
-const res = await api(admin, "POST", "/api/groups", { /* ... */ });
+const deps = { now: () => new Date("2026-12-01T00:00:00Z") };
+const admin = await createUser("Admin");
+const res = await api(admin, "POST", "/api/groups", { name: "T", budgetMin: 1, budgetMax: 2, exchangeDate: "2026-12-24" }, deps);
 expect(res.status).toBe(200);
+const join = await api(await createUser("M1"), "POST", `/api/join/${res.body.code}`, undefined, deps);
+expect(join).toEqual({ status: 200, body: { id: res.body.id } });
 ```
 
 Look at a nearby test file for the exact request bodies.

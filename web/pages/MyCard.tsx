@@ -231,7 +231,9 @@ function Leave({ group, members, satOut }: Pick<TabProps, "group"> & { members: 
         <AlertDialogContent onEscapeKeyDown={(e) => busy && e.preventDefault()}>
           <AlertDialogTitle>Leave {group.name}?</AlertDialogTitle>
           <AlertDialogDescription>
-            {inDraw
+            {members.length === 1
+              ? `You're the only member, so ${group.name} will be deleted.`
+              : inDraw
               ? `You'll leave ${group.name}. Your card and wishlist are deleted, and whoever was giving to you will be given someone else.`
               : `You'll leave ${group.name}. Your card and wishlist are deleted.`}
           </AlertDialogDescription>
