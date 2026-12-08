@@ -3,7 +3,6 @@ import { Link, Navigate, useParams } from "react-router-dom";
 import { api, ApiError, loadTrouble } from "../api";
 import { Topbar } from "../components/Topbar";
 import { Alert } from "@/components/ui/alert";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Admin } from "./Admin";
@@ -74,7 +73,7 @@ export function Group() {
 
   return (
     <div className="app">
-      <Topbar><Badge className="max-w-[55vw] [overflow-wrap:anywhere] leading-tight py-1">{group.name}</Badge></Topbar>
+      <Topbar><Link className="inline-flex items-center min-w-0 min-h-11 text-sm min-[520px]:text-base font-medium text-muted leading-tight no-underline hover:underline hover:text-ink [overflow-wrap:anywhere]" to={`/g/${id}`}>{group.name}</Link></Topbar>
       <main id="main" tabIndex={-1} className="grid gap-(--space-lg) min-w-0">
         <nav className="tabbar" aria-label="Group sections">
           {tabs.map(([k, label]) => (

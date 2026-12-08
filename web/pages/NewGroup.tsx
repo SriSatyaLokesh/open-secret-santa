@@ -95,10 +95,10 @@ export function NewGroup() {
   return (
     <div className="app">
       <Topbar />
-      <main id="main" tabIndex={-1} className="grid gap-4 w-full d:max-w-[640px]">
+      <main id="main" tabIndex={-1} className="grid gap-4 w-full max-w-[640px] mx-auto">
         {created ? <Invite {...created} /> : (
           <>
-            <Button variant="ghost" className="justify-self-start" asChild><Link to="/groups">Back</Link></Button>
+            <Button variant="ghost" className="justify-self-start -ms-2" asChild><Link to="/groups">Back</Link></Button>
             <Card asChild className="grid gap-4"><form onSubmit={submit} aria-labelledby="new-h">
               <h1 id="new-h">Create a group</h1>
               <div className="grid gap-1 min-w-0">

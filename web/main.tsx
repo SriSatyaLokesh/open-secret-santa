@@ -1,8 +1,8 @@
 import { StrictMode, useEffect, useRef } from "react";
 import { createRoot } from "react-dom/client";
 import { createBrowserRouter, Link, Outlet, RouterProvider, ScrollRestoration, useLocation, useNavigationType } from "react-router-dom";
-import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
 import { Topbar } from "./components/Topbar";
 import { Group } from "./pages/Group";
 import { Groups } from "./pages/Groups";
@@ -18,11 +18,13 @@ function Notice({ title }: { title: string }) {
   return (
     <div className="app">
       <Topbar />
-      <main id="main" tabIndex={-1} className="grid gap-(--space-lg) min-w-0">
-        <Alert variant="error">
+      <main id="main" tabIndex={-1} className="grid w-full max-w-[640px] mx-auto">
+        <Card className="grid gap-4">
           <h1>{title}</h1>
-          <Button asChild><Link to="/groups">Back to my groups</Link></Button>
-        </Alert>
+          <p className="muted">The link may be old or mistyped.</p>
+          {/* "/" sends signed-in people on to their groups */}
+          <Button asChild className="justify-self-start"><Link to="/">Back to Secret Santa</Link></Button>
+        </Card>
       </main>
     </div>
   );

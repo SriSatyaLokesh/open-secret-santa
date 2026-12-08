@@ -3,7 +3,7 @@ import { Link, useNavigate } from "react-router-dom";
 import { api, fmtDate, loadTrouble, type Me } from "../api";
 import { Countdown } from "../components/Countdown";
 import { tagClass } from "../components/GiftTag";
-import { DeleteAccount, signOut, Topbar } from "../components/Topbar";
+import { Topbar } from "../components/Topbar";
 import { Alert } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -46,7 +46,7 @@ function CodeDoor() {
 
 function Doors({ wide }: { wide: boolean }) {
   return (
-    <div className={`grid gap-4 min-[520px]:grid-cols-2 ${wide ? "" : "d:grid-cols-1 d:sticky d:top-4"} self-start`}>
+    <div className={`grid gap-4 min-[700px]:grid-cols-2 ${wide ? "" : "d:grid-cols-1 d:sticky d:top-4"} self-start`}>
       <section className="card door" aria-labelledby="start-h">
         <h2 id="start-h" className="text-xl max-w-none">Start a group</h2>
         <p className="muted">Set a budget and a date, then invite people.</p>
@@ -86,21 +86,9 @@ export function Groups() {
   useEffect(load, []);
   useEffect(() => { document.title = "My groups · Secret Santa"; }, []);
 
-  const top = (
-    <Topbar>
-      {data && (
-        <div className="flex flex-wrap items-center justify-end gap-2 small">
-          <span className="hidden min-[520px]:inline">Signed in as {data.me.name}</span>
-          <Button variant="ghost" type="button" onClick={signOut}>Sign out</Button>
-          <DeleteAccount />
-        </div>
-      )}
-    </Topbar>
-  );
-
   const shell = (body: ReactNode, busy?: boolean) => (
     <div className="app">
-      {top}
+      <Topbar />
       <main id="main" tabIndex={-1} className="grid gap-(--space-lg) min-w-0" aria-busy={busy} aria-label={busy ? "Loading your groups" : undefined}>{body}</main>
     </div>
   );
@@ -119,11 +107,11 @@ export function Groups() {
       <>
         <Skeleton className="h-8 w-3/5" />
         <div className="grid gap-10 d:grid-cols-[360px_minmax(0,1fr)]">
-          <div className="grid gap-4 min-[520px]:grid-cols-2 d:grid-cols-1 self-start">
+          <div className="grid gap-4 min-[700px]:grid-cols-2 d:grid-cols-1 self-start">
             <Skeleton className="h-[180px] rounded-card" />
             <Skeleton className="h-[180px] rounded-card" />
           </div>
-          <ul className="grid gap-10 d:grid-cols-2 d:gap-x-6 list-none m-0 p-0 pt-3">
+          <ul className="grid gap-x-6 gap-y-14 min-[700px]:grid-cols-2 list-none m-0 p-0 pt-3 pe-2">
             {[0, 1].map((i) => (
               <li key={i} className={`${tagClass("still")} gap-2 pb-4`}>
                 <Skeleton className="h-6 w-[55%]" />
@@ -153,7 +141,7 @@ export function Groups() {
         <Doors wide={false} />
         <section className="grid gap-3 content-start" aria-labelledby="yours-h">
           <h2 id="yours-h" className="max-w-none">Your groups</h2>
-          <ul className="grid gap-10 d:grid-cols-2 d:gap-x-6 list-none m-0 p-0 pt-3">
+          <ul className="grid gap-x-6 gap-y-14 min-[700px]:grid-cols-2 list-none m-0 p-0 pt-3 pe-2">
             {groups.map((g) => <GroupTag key={g.id} g={g} />)}
           </ul>
         </section>
