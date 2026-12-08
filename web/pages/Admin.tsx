@@ -89,6 +89,8 @@ export function Admin({ group, reload }: TabProps) {
   const waiting = playing - board.opened;
   const hidden = waiting > board.notOpened.length;
   const n = group.certificate?.participants ?? playing;
+  // People can still join after the draw, until the 48h window before the reveal (spec 5.3).
+  const invite = group.drawState !== "revealed" && Date.now() < Date.parse(group.revealAt) - 48 * 36e5;
   const confirmBox = (text: string, yes: string, onYes: () => void, primary: boolean, back: string) => (
     <div className="confirm" role="group" aria-label="Confirm">
       <p>{text}</p>
@@ -123,7 +125,7 @@ export function Admin({ group, reload }: TabProps) {
       <div className="grid gap-1 span-all">
         <h1 className="[overflow-wrap:anywhere]">{group.name}</h1>
         <p className="muted">{drawn ? `Exchange on ${fmtDate(group.exchangeDate)}` : "Not drawn yet."}</p>
-        {!drawn && (
+        {invite && (
           <>
             <div className="flex flex-wrap items-center gap-x-3 gap-y-2 mt-1">
               <p>Invite code <strong className="font-outlier tracking-wider">{group.code}</strong></p>

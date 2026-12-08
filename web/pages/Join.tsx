@@ -95,6 +95,7 @@ export function Join() {
 function InviteStep({ code, onJoined }: { code: string; onJoined: (id: string, name: string) => void }) {
   const [g, setG] = useState<Preview | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [refused, setRefused] = useState<ApiError | null>(null); // a late join the server turned down, in its own words
   const [busy, setBusy] = useState(false);
   const navigate = useNavigate();
   const load = () => {
@@ -108,11 +109,14 @@ function InviteStep({ code, onJoined }: { code: string; onJoined: (id: string, n
 
   const join = async () => {
     setBusy(true);
+    setRefused(null);
     try {
       const { id } = await api<{ id: string }>("POST", `/api/join/${encodeURIComponent(code)}`);
       onJoined(id, g!.name);
     } catch (e) {
-      setError(e instanceof ApiError ? e.code : "network");
+      // After the draw the server says why (too close to the swap, nobody left to splice in, or a race).
+      if (e instanceof ApiError && g!.drawState !== "open" && (e.code === "group_locked" || e.code === "conflict")) setRefused(e);
+      else setError(e instanceof ApiError ? e.code : "network");
       setBusy(false);
     }
   };
@@ -151,8 +155,17 @@ function InviteStep({ code, onJoined }: { code: string; onJoined: (id: string, n
         <div><dt>Exchange date</dt><dd>{fmtDate(g.exchangeDate)}</dd><dd className="small font-medium">(<Countdown date={g.exchangeDate} />)</dd></div>
         <div className="col-span-2"><dt>Already in</dt><dd>{g.memberCount === 1 ? "1 person" : `${g.memberCount} people`}</dd></div>
       </dl>
-      {g.drawState === "open" ? (
-        <Button type="button" onClick={join} disabled={busy}>{busy ? "Joining…" : `Join ${g.name}`}</Button>
+      {refused?.code === "group_locked" ? (
+        <>
+          <Alert role="alert"><AlertDescription>{refused.message}</AlertDescription></Alert>
+          <Button asChild><Link to="/groups">Back to my groups</Link></Button>
+        </>
+      ) : g.drawState !== "revealed" ? (
+        <>
+          {g.drawState !== "open" && <p className="small">Names have been drawn. You'll get someone to give to straight away.</p>}
+          {refused && <Alert role="alert"><AlertDescription>{refused.message}</AlertDescription></Alert>}
+          <Button type="button" onClick={join} disabled={busy}>{busy ? "Joining…" : `Join ${g.name}`}</Button>
+        </>
       ) : (
         <>
           <Alert role="alert">
