@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { api, fmtDate, loadTrouble, type Me } from "../api";
 import { Countdown } from "../components/Countdown";
@@ -84,6 +84,7 @@ export function Groups() {
     );
   };
   useEffect(load, []);
+  useEffect(() => { document.title = "My groups · Secret Santa"; }, []);
 
   const top = (
     <Topbar>
@@ -97,22 +98,25 @@ export function Groups() {
     </Topbar>
   );
 
+  const shell = (body: ReactNode, busy?: boolean) => (
+    <div className="app">
+      {top}
+      <main id="main" tabIndex={-1} className="grid gap-(--space-lg) min-w-0" aria-busy={busy} aria-label={busy ? "Loading your groups" : undefined}>{body}</main>
+    </div>
+  );
+
   if (failed)
-    return (
-      <main className="app">
-        {top}
-        <Alert variant="error" role="alert" className="d:max-w-[62ch]">
-          <h1 className="text-xl max-w-none">We couldn't load your groups</h1>
-          <p className="muted">{loadTrouble(failed)}</p>
-          <Button type="button" onClick={load}>Try again</Button>
-        </Alert>
-      </main>
+    return shell(
+      <Alert variant="error" role="alert" className="d:max-w-[62ch]">
+        <h1 className="text-xl max-w-none">We couldn't load your groups</h1>
+        <p className="muted">{loadTrouble(failed)}</p>
+        <Button type="button" onClick={load}>Try again</Button>
+      </Alert>,
     );
 
   if (!data)
-    return (
-      <main className="app" aria-busy="true" aria-label="Loading your groups">
-        {top}
+    return shell(
+      <>
         <Skeleton className="h-8 w-3/5" />
         <div className="grid gap-10 d:grid-cols-[360px_minmax(0,1fr)]">
           <div className="grid gap-4 min-[520px]:grid-cols-2 d:grid-cols-1 self-start">
@@ -129,22 +133,21 @@ export function Groups() {
             ))}
           </ul>
         </div>
-      </main>
+      </>,
+      true,
     );
 
   const { me, groups } = data;
   if (!groups.length)
-    return (
-      <main className="app">
-        {top}
+    return shell(
+      <>
         <h1 className="max-w-none">Welcome, {me.name}</h1>
         <div className="d:max-w-[760px]"><Doors wide /></div>
-      </main>
+      </>,
     );
 
-  return (
-    <main className="app">
-      {top}
+  return shell(
+    <>
       <h1 className="max-w-none">What would you like to do?</h1>
       <div className="grid gap-10 d:grid-cols-[360px_minmax(0,1fr)]">
         <Doors wide={false} />
@@ -155,6 +158,6 @@ export function Groups() {
           </ul>
         </section>
       </div>
-    </main>
+    </>,
   );
 }

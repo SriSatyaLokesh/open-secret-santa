@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent, type KeyboardEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 import { api, ApiError, hasLink, loadTrouble, fmtDate, inr } from "../api";
 import { daysUntil } from "../components/Countdown";
 import { GiftTag } from "../components/GiftTag";
@@ -49,7 +49,8 @@ export function Giftee({ group }: TabProps) {
     );
   if (!data)
     return (
-      <div className="grid gap-4" aria-busy="true" aria-label="Loading your giftee">
+      <div className="grid gap-4" aria-busy="true" role="status">
+        <span className="sr-only">Loading your giftee…</span>
         <Skeleton className="h-[180px] rounded-card" />
         <Skeleton className="h-12" />
         <Skeleton className="h-[240px] rounded-card" />
@@ -70,8 +71,11 @@ export function Giftee({ group }: TabProps) {
   const pick = (t: Tab) => { setTab(t); document.getElementById(`tab-${t}`)?.focus(); };
   const keys = (e: KeyboardEvent) => {
     const i = TABS.findIndex(([k]) => k === tab);
-    const d = e.key === "ArrowRight" ? 1 : e.key === "ArrowLeft" ? -1 : 0;
-    if (d) pick(TABS[(i + d + TABS.length) % TABS.length][0]);
+    const to = e.key === "Home" ? 0 : e.key === "End" ? TABS.length - 1
+      : e.key === "ArrowRight" ? (i + 1) % TABS.length : e.key === "ArrowLeft" ? (i + TABS.length - 1) % TABS.length : -1;
+    if (to < 0) return;
+    e.preventDefault();
+    pick(TABS[to][0]);
   };
   const claim = async (w: Item) => {
     setClaimErr("");
@@ -94,7 +98,7 @@ export function Giftee({ group }: TabProps) {
       <GiftTag variant="still" className="gside" aria-label="Countdown">
         {count}
         {sendBtn("")}
-        {gift.state !== "not_sent" && <p className="small text-center">Marked as sent.</p>}
+        <p className="small text-center empty:hidden" role="status">{gift.state !== "not_sent" ? "Marked as sent." : ""}</p>
       </GiftTag>
       <div className="gtabs" role="tablist" aria-label={`About ${g.name}`} onKeyDown={keys}>
         {TABS.map(([k, label]) => (
@@ -138,7 +142,7 @@ export function Giftee({ group }: TabProps) {
                       {w.price != null && <div className="small">{inr(w.price)}</div>}
                       {w.notes && <div className="small [overflow-wrap:anywhere]">{w.notes}</div>}
                     </div>
-                    <Button type="button" variant="secondary" size="sm" className={w.buyingByMe ? "shadow-[inset_0_0_0_3px_var(--color-mint-deep),0_var(--edge)_0_0_var(--color-edge)]" : undefined} aria-pressed={w.buyingByMe} onClick={() => claim(w)}>
+                    <Button type="button" variant="secondary" size="sm" className={w.buyingByMe ? "shadow-[inset_0_0_0_3px_var(--color-mint-deep),0_var(--edge)_0_0_var(--color-edge)]" : undefined} aria-label={`I'm buying ${w.title}`} aria-pressed={w.buyingByMe} onClick={() => claim(w)}>
                       {w.buyingByMe ? "You're buying this" : "I'm buying this"}
                     </Button>
                   </li>
@@ -181,22 +185,27 @@ function SentSheet({ open, setOpen, gid, code, name, onSent }: { open: boolean; 
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const bad = hasLink(hint);
+  const sent = useRef(false);
   const submit = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     setBusy(true);
     try {
       await api("POST", `/api/groups/${gid}/sent`, hint.trim() ? { hint: hint.trim() } : {});
+      sent.current = true;
       setOpen(false);
       onSent();
     } catch (err) {
-      if (err instanceof ApiError && err.code === "already_sent") { setOpen(false); onSent(); setBusy(false); return; }
+      if (err instanceof ApiError && err.code === "already_sent") { sent.current = true; setOpen(false); onSent(); setBusy(false); return; }
       setError(err instanceof ApiError && err.code === "invalid_input" ? "Hints are up to 280 characters, with no links." : "That didn't go through. Try again.");
     }
     setBusy(false);
   };
   return (
     <Dialog open={open} onOpenChange={setOpen}>
-      <DialogContent aria-describedby={undefined}>
+      <DialogContent aria-describedby={undefined} onCloseAutoFocus={(e) => {
+        // The trigger button is gone once it's sent; land on the panel instead of the page top.
+        if (sent.current) { e.preventDefault(); sent.current = false; document.getElementById("gpanel")?.focus(); }
+      }}>
         <DialogTitle>Before you mark it sent</DialogTitle>
         <form className="grid gap-4" onSubmit={submit}>
           <fieldset className="grid gap-1 border-0 p-0 m-0">
@@ -218,9 +227,10 @@ function SentSheet({ open, setOpen, gid, code, name, onSent }: { open: boolean; 
             {bad && <span className="err-text" role="alert">Hints can't have links.</span>}
           </div>
           {error && <p className="err-text" role="alert">{error}</p>}
+          {ticks < 3 && <p id="sent-why" className="text-sm text-muted">Tick all three to continue.</p>}
           <DialogFooter>
             <Button variant="secondary" type="button" onClick={() => setOpen(false)}>Not yet</Button>
-            <Button type="submit" disabled={ticks < 3 || bad || busy}>{busy ? "Marking…" : "Mark as sent"}</Button>
+            <Button type="submit" aria-describedby={ticks < 3 ? "sent-why" : undefined} disabled={ticks < 3 || bad || busy}>{busy ? "Marking…" : "Mark as sent"}</Button>
           </DialogFooter>
         </form>
       </DialogContent>

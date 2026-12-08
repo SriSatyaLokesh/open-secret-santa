@@ -18,7 +18,9 @@ export type Group = {
   certificate: { participants: number } | null;
 };
 /** What every tab gets: the group, and a way to re-read it after a change (draw, settings, reveal). */
-export type TabProps = { group: Group; reload: () => void };
+export type TabProps = { group: Group; reload: () => Promise<unknown> | void };
+
+const LABELS: Record<string, string> = { card: "My card", giftee: "My giftee", game: "Hint & Guess", admin: "Admin" };
 
 export function Group() {
   const { id = "", tab } = useParams();
@@ -28,53 +30,62 @@ export function Group() {
   useEffect(() => { setGroup(null); load(); }, [id]);
   // Opening a match can lock the draw server-side; re-read quietly on every tab switch.
   useEffect(() => { if (group) load(); }, [tab]);
+  useEffect(() => {
+    document.title = `${error ? "Group unavailable" : group ? `${LABELS[tab ?? "card"] ?? "My card"} · ${group.name}` : "Loading group"} · Secret Santa`;
+  }, [group, tab, error]);
 
   if (error)
     return (
-      <main className="app">
+      <div className="app">
         <Topbar />
-        <Alert variant="error" role="alert" className="d:max-w-[62ch]">
-          <h1 className="text-xl max-w-none">{error.status === 404 ? "This group isn't here" : "We couldn't load this group"}</h1>
-          <p className="muted">{error.status === 404 ? "It may have been deleted, or you aren't a member." : loadTrouble(error)}</p>
-          {error.status === 404
-            ? <Button asChild><Link to="/groups">Back to my groups</Link></Button>
-            : <Button type="button" onClick={load}>Try again</Button>}
-        </Alert>
-      </main>
+        <main id="main" tabIndex={-1} className="grid gap-(--space-lg) min-w-0">
+          <Alert variant="error" role="alert" className="d:max-w-[62ch]">
+            <h1 className="text-xl max-w-none">{error.status === 404 ? "This group isn't here" : "We couldn't load this group"}</h1>
+            <p className="muted">{error.status === 404 ? "It may have been deleted, or you aren't a member." : loadTrouble(error)}</p>
+            {error.status === 404
+              ? <Button asChild><Link to="/groups">Back to my groups</Link></Button>
+              : <Button type="button" onClick={load}>Try again</Button>}
+          </Alert>
+        </main>
+      </div>
     );
 
   if (!group)
     return (
-      <main className="app" aria-busy="true" aria-label="Loading the group">
+      <div className="app">
         <Topbar />
-        <Skeleton className="h-12 w-full max-w-[520px]" />
-        <Skeleton className="h-8 w-2/5" />
-        <Skeleton className="h-[320px] rounded-card" />
-      </main>
+        <main id="main" tabIndex={-1} className="grid gap-(--space-lg) min-w-0" aria-busy="true" aria-label="Loading the group">
+          <Skeleton className="h-12 w-full max-w-[520px]" />
+          <Skeleton className="h-8 w-2/5" />
+          <Skeleton className="h-[320px] rounded-card" />
+        </main>
+      </div>
     );
 
   const drawn = group.drawState !== "open";
   const tabs: [string, string][] = [
-    ["card", "My card"],
-    ...(drawn ? [["giftee", "My giftee"], ["game", "Hint & Guess"]] as [string, string][] : []),
-    ...(group.role === "admin" ? [["admin", "Admin"]] as [string, string][] : []),
+    ["card", LABELS.card],
+    ...(drawn ? [["giftee", LABELS.giftee], ["game", LABELS.game]] as [string, string][] : []),
+    ...(group.role === "admin" ? [["admin", LABELS.admin]] as [string, string][] : []),
   ];
   const current = tab ?? "card";
   if (!tabs.some(([k]) => k === current)) return <Navigate to={`/g/${id}`} replace />;
   const props = { group, reload: load };
 
   return (
-    <main className="app">
-      <Topbar><Badge className="max-w-[55vw] truncate block leading-8">{group.name}</Badge></Topbar>
-      <nav className="tabbar" aria-label="Group sections">
-        {tabs.map(([k, label]) => (
-          <Link key={k} to={k === "card" ? `/g/${id}` : `/g/${id}/${k}`} aria-current={k === current ? "page" : undefined}>{label}</Link>
-        ))}
-      </nav>
-      {current === "card" ? <MyCard key={id} {...props} />
-        : current === "giftee" ? <Giftee key={id} {...props} />
-        : current === "admin" ? <Admin key={id} {...props} />
-        : <Thread key={id} groupId={id} />}
-    </main>
+    <div className="app">
+      <Topbar><Badge className="max-w-[55vw] [overflow-wrap:anywhere] leading-tight py-1">{group.name}</Badge></Topbar>
+      <main id="main" tabIndex={-1} className="grid gap-(--space-lg) min-w-0">
+        <nav className="tabbar" aria-label="Group sections">
+          {tabs.map(([k, label]) => (
+            <Link key={k} to={k === "card" ? `/g/${id}` : `/g/${id}/${k}`} aria-current={k === current ? "page" : undefined}>{label}</Link>
+          ))}
+        </nav>
+        {current === "card" ? <MyCard key={id} {...props} />
+          : current === "giftee" ? <Giftee key={id} {...props} />
+          : current === "admin" ? <Admin key={id} {...props} />
+          : <Thread key={id} groupId={id} />}
+      </main>
+    </div>
   );
 }

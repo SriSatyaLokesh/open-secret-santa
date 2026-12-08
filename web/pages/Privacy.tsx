@@ -1,3 +1,4 @@
+import { useEffect } from "react";
 import { Topbar } from "../components/Topbar";
 import { Card } from "@/components/ui/card";
 
@@ -12,9 +13,11 @@ const SEES: [string, string][] = [
 ];
 
 export function Privacy() {
+  useEffect(() => { document.title = "Privacy notice · Secret Santa"; }, []);
   return (
-    <main className="app">
+    <div className="app">
       <Topbar home="/" />
+      <main id="main" tabIndex={-1} className="grid gap-(--space-lg) min-w-0">
       <Card asChild className="grid gap-6 measure d:p-10"><article>
         <h1>Privacy notice</h1>
         <p className="lede">Secret Santa is for adults, 18 and over. It has no ads and no affiliate links, and we never sell or share your data.</p>
@@ -48,6 +51,7 @@ export function Privacy() {
           <p>While you sign in with Google, we also set a cookie called ss_oauth to protect the sign-in. It lasts at most 10 minutes and is removed as soon as sign-in finishes.</p>
         </section>
       </article></Card>
-    </main>
+      </main>
+    </div>
   );
 }
