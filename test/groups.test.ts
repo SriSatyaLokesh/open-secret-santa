@@ -197,11 +197,14 @@ describe("groups", () => {
     expect((await api(admin, "PATCH", `/api/groups/${id}`, { name: "Renamed", exchangeDate: "2026-12-24" }, after)).status).toBe(200);
   });
 
-  it("the 11th join attempt in a minute is rate_limited (preview and join share the limit)", async () => {
+  it("the 11th join attempt in a minute is rate_limited; previews have their own budget", async () => {
     const { code } = await make();
     const u = await createUser("Burst");
-    for (let i = 0; i < 10; i++) expect((await api(u, i % 2 ? "POST" : "GET", `/api/join/${code}`)).status).toBe(200);
-    expect(await api(u, "GET", `/api/join/${code}`)).toEqual({ status: 429, body: { error: { code: "rate_limited", message: expect.any(String) } } });
+    for (let i = 0; i < 10; i++) expect((await api(u, "POST", `/api/join/${code}`)).status).toBe(200);
+    expect(await api(u, "POST", `/api/join/${code}`)).toEqual({ status: 429, body: { error: { code: "rate_limited", message: expect.any(String) } } });
+    expect((await api(u, "GET", `/api/join/${code}`)).status).toBe(200);
+    for (let i = 0; i < 9; i++) await api(u, "GET", `/api/join/${code}`);
+    expect((await api(u, "GET", `/api/join/${code}`)).status).toBe(429);
     expect((await api(await createUser("Other"), "GET", `/api/join/${code}`)).status).toBe(200);
   });
 

@@ -41,6 +41,7 @@ thread.get("/api/groups/:id/thread", async (c) => {
     "SELECT id, sender_role r, kind, body, guess_member_id gm, guess_correct ok, hidden FROM messages WHERE assignment_id = ? ORDER BY rowid",
   ).bind(a.id).all<any>();
   const guesses = results.filter((m) => m.kind === "guess").length;
+  const mine = 10 - results.filter((m) => m.r === as).length;
   const messages = results
     .filter((m) => !(as === "santa" && m.kind === "guess" && !m.ok)) // the Santa never sees wrong guesses
     .map((m) => {
@@ -51,7 +52,7 @@ thread.get("/api/groups/:id/thread", async (c) => {
   return c.json({
     messages,
     // ponytail: the Santa gets guesses: null so the count can't leak how many wrong guesses were made
-    left: { mine: 10 - results.filter((m) => m.r === as).length, guesses: as === "giftee" ? (a.found ? 0 : Math.max(0, (await cap(c, a.giftee, a.p)) - guesses)) : null },
+    left: { mine, guesses: as === "giftee" ? (a.found ? 0 : Math.max(0, Math.min(mine, (await cap(c, a.giftee, a.p)) - guesses))) : null },
     gameOn: true, closed: a.closed,
   });
 });
@@ -78,7 +79,8 @@ thread.post("/api/groups/:id/thread", async (c) => {
     DB.prepare(`INSERT INTO messages (id, assignment_id, sender_role, kind, body, guess_member_id, guess_correct, created_at)
       SELECT ?1, a.id, ?2, ?3, ?4, ?5, CASE WHEN ?3 = 'guess' THEN (a.santa_id IS ?5) END, ?6
       FROM assignments a JOIN groups g ON g.id = a.group_id
-      WHERE a.id = ?7 AND a.thread_closed = 0 AND a.santa_id IS NOT NULL AND g.draw_state IN ('drawn','locked')
+      WHERE a.id = ?7 AND a.thread_closed = 0 AND a.santa_id IS NOT NULL AND g.draw_state IN ('drawn','locked') AND g.game_on = 1
+        AND NOT EXISTS (SELECT 1 FROM group_members m WHERE m.group_id = a.group_id AND m.user_id = a.giftee_id AND m.game_opt_out = 1)
         AND (SELECT count(*) FROM messages WHERE assignment_id = a.id AND sender_role = ?2) < 10
         AND (?3 <> 'guess' OR ((SELECT count(*) FROM messages WHERE assignment_id = a.id AND kind = 'guess') < ?8 AND a.guessed_correct_at IS NULL))`)
       .bind(mid, as, kind, isGuess ? "" : b.body.trim(), gm, now, a.id, isGuess ? await cap(c, a.giftee, a.p) : 0),
@@ -86,7 +88,7 @@ thread.post("/api/groups/:id/thread", async (c) => {
       .bind(now, a.id, mid),
     DB.prepare("SELECT m.guess_correct ok, u.id, u.name FROM messages m JOIN assignments a ON a.id = m.assignment_id LEFT JOIN users u ON u.id = a.santa_id WHERE m.id = ?").bind(mid),
   ]);
-  if (!ins.meta.changes) return fail(c, 409, "limit_reached", "No messages left");
+  if (!ins.meta.changes) return !(await pair(c, as)).gameOn ? fail(c, 409, "game_off", "Hint & Guess is off for this pair") : fail(c, 409, "limit_reached", "No messages left");
   const r = row.results[0];
   if (!isGuess) return c.json({ id: mid }, 201);
   return c.json({ id: mid, correct: !!r.ok, ...(r.ok && { santa: { id: r.id, name: r.name } }) }, 201);
