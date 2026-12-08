@@ -1,0 +1,22 @@
+# Privacy rules
+
+Privacy is server-enforced. Every API response is built per viewer. Never send a field and rely on the UI to hide it. The authoritative table is section 8 of the [design spec](../superpowers/specs/2026-12-04-secret-santa-design.md); the repair additions are section 7 of the [drop-out repair spec](../superpowers/specs/2026-12-08-dropout-repair-design.md).
+
+| Data | Who can see it |
+|---|---|
+| Who drew whom | A Santa sees their own giftee; a giftee who guessed correctly sees their own Santa; everyone at the reveal. Not the admin. |
+| Wishlist, about me, address | The member and their Santa |
+| Wishlist claims | Only the Santa who claimed, never the wishlist owner |
+| Thread messages | The two people in the pair. The admin sees the text of a reported message, never its author |
+| Never-pair lists, sit-out choices | Only the member |
+| Admin status board | Counts, plus a missing-gift flag only if the giftee opted in, naming the giftee only |
+
+Repair additions:
+
+- Leave and join responses carry no pair data.
+- `handed_on_at` is returned only to the Santa of that row.
+- Repairs happen inside the leaver's or joiner's request; nothing about them is shown to the admin.
+
+## When you add an endpoint
+
+Build the response from the viewer's role and add a case to `test/privacy.test.ts`. See [Testing](Testing.md).

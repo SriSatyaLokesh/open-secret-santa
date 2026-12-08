@@ -109,6 +109,7 @@ CPU limit: Workers Free allows 10 ms of CPU per request. The draw benchmarks at 
 
 ## Docs
 
+- [Contributor wiki](docs/wiki/Home.md)
 - [Design spec](docs/superpowers/specs/2026-12-04-secret-santa-design.md)
 - [Implementation plan](docs/superpowers/plans/2026-12-04-secret-santa.md)
 - [Product research](docs/research/)
@@ -116,7 +117,7 @@ CPU limit: Workers Free allows 10 ms of CPU per request. The draw benchmarks at 
 
 ## Contributing
 
-Issues and pull requests are welcome. Before opening a PR, run `npm test` and `npm run typecheck`. Please do not propose ads, affiliate links or anything that lets an organizer see pairs.
+Issues and pull requests are welcome; see [CONTRIBUTING](CONTRIBUTING.md). Before opening a PR, run `npm test` and `npm run typecheck`. Please do not propose ads, affiliate links or anything that lets an organizer see pairs.
 
 ## License
 
