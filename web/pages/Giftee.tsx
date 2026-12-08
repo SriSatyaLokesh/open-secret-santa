@@ -14,7 +14,8 @@ import { Textarea } from "@/components/ui/textarea";
 
 type Item = { id: string; title: string; link: string | null; price: number | null; notes: string; buyingByMe: boolean };
 type GiftState = "not_sent" | "sent" | "received" | "confirmed";
-type Data = {
+type Data = { giftee: null; reason: "giftee_left" } | {
+  handedOn: boolean;
   giftee: { id: string; name: string; card: { about: string; allergies: string; pleaseNo: string; address: string | null }; wishlist: Item[] };
   gift: { state: GiftState; sentAt: string | null; hintOnSend: string | null; receivedAt: string | null; receivedNote: string | null; overdue: boolean };
 };
@@ -46,6 +47,13 @@ export function Giftee({ group }: TabProps) {
         <p className="muted">Your match is safe. {loadTrouble(error)}</p>
         <Button type="button" onClick={load}>Try again</Button>
       </Alert>
+    );
+  if (data?.giftee === null)
+    return (
+      <Card asChild className="grid gap-3 d:max-w-[62ch]"><section>
+        <h1 className="text-xl max-w-none">Your giftee left the group</h1>
+        <p className="muted">The person you were giving to left the group. You don't need to get a gift.</p>
+      </section></Card>
     );
   if (!data)
     return (
@@ -88,6 +96,12 @@ export function Giftee({ group }: TabProps) {
   const step = STEPS.findIndex(([s]) => s === gift.state);
 
   return (
+    <>
+    {data.handedOn && (
+      <Alert variant="notice" role="status">
+        <p className="[overflow-wrap:anywhere]">Your giftee left the group, so you're now giving to {g.name}.</p>
+      </Alert>
+    )}
     <div className="gwrap">
       <GiftTag className="ghero" aria-label={`Gift tag for ${g.name}`}>
         <span className="small">You're Secret Santa for</span>
@@ -175,6 +189,7 @@ export function Giftee({ group }: TabProps) {
       </Card>
       <SentSheet open={sheetOpen} setOpen={setSheetOpen} gid={group.id} code={group.code} name={g.name} onSent={load} />
     </div>
+    </>
   );
 }
 

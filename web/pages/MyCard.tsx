@@ -1,8 +1,12 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from "react";
+import { useNavigate } from "react-router-dom";
 import { api, ApiError, capMessage, loadTrouble, inr, type Me } from "../api";
 import { GiftTag } from "../components/GiftTag";
 import type { TabProps } from "./Group";
 import { Alert } from "@/components/ui/alert";
+import {
+  AlertDialog, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogTitle, AlertDialogTrigger,
+} from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -16,7 +20,8 @@ type Card = { about: string; allergies: string; pleaseNo: string; address: strin
 type MyData = { projects: string[]; card: Card; wishlist: Item[]; neverPair: string[]; sitOut: boolean; gameOptOut: boolean; leaderboardOptIn: boolean };
 type Named = { id: string; name: string };
 type MyGift = { state: "not_sent" | "sent" | "received" | "confirmed"; hintOnSend: string | null; receivedAt: string | null; overdue: boolean; canRequestBackup: boolean };
-type Loaded = { me: Me; mine: MyData; projects: Named[]; members: Named[]; gift: MyGift | null };
+type Member = Named & { role: "admin" | "member" };
+type Loaded = { me: Me; mine: MyData; projects: Named[]; members: Member[]; gift: MyGift | null };
 
 const LOCK_WHY = "The draw has run, so this is fixed. Changing it now could break the pairs.";
 const SEES = { santa: "Your Santa sees this", group: "Everyone in the group sees this", me: "Only you see this", addr: "Only your Santa sees this" };
@@ -35,7 +40,7 @@ export function MyCard({ group, reload }: TabProps) {
       api<Me>("GET", "/api/me"),
       api<MyData>("GET", `/api/groups/${gid}/me`),
       api<Named[]>("GET", `/api/groups/${gid}/projects`),
-      api<Named[]>("GET", `/api/groups/${gid}/members`),
+      api<Member[]>("GET", `/api/groups/${gid}/members`),
       // Only people in the draw have a gift to receive; 404 means "sat out".
       locked ? api<MyGift>("GET", `/api/groups/${gid}/my-gift`).catch((e) => (e instanceof ApiError && e.status === 404 ? null : Promise.reject(e))) : null,
     ]).then(([me, mine, projects, members, gift]) => setData({ me, mine, projects, members, gift }), (e) => setFailed(e));
@@ -191,8 +196,55 @@ function CardForm({ me, mine, projects: allProjects, members, gift, group, locke
           <span aria-live="polite">{status === "saved" ? "Saved just now" : status === "saving" ? "Saving…" : "Changes save when you press the button"}</span>
           <Button type="button" size="sm" className="flex-none whitespace-nowrap" onClick={save} disabled={status === "saving"}>Save my card</Button>
         </div>
+        <Leave group={group} members={members} satOut={satOut} />
       </div>
     </div>
+  );
+}
+
+/** Leaving: confirm first; the only admin of a group with others in it must hand over first (the server refuses too). */
+function Leave({ group, members, satOut }: Pick<TabProps, "group"> & { members: Member[]; satOut: boolean }) {
+  const navigate = useNavigate();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const lastAdmin = group.role === "admin" && members.length > 1 && members.filter((m) => m.role === "admin").length === 1;
+  // Only someone in a live draw has a Santa to re-match.
+  const inDraw = (group.drawState === "drawn" || group.drawState === "locked") && !satOut;
+  const leave = async () => {
+    setBusy(true);
+    setError("");
+    try {
+      await api("DELETE", `/api/groups/${group.id}/members/me`);
+      navigate("/groups");
+    } catch (e) {
+      setError(e instanceof ApiError && (e.code === "last_admin" || e.code === "conflict") ? e.message : "That didn't go through. You're still in the group. Try again.");
+      setBusy(false);
+    }
+  };
+  return (
+    <section className="grid gap-2 justify-items-start border-t border-rule pt-4" aria-labelledby="leave-h">
+      <h2 id="leave-h" className="text-md">Leave this group</h2>
+      <AlertDialog onOpenChange={(o) => !o && setError("")}>
+        <AlertDialogTrigger asChild>
+          <Button variant="ghost" className="-ms-2 text-error" type="button" disabled={lastAdmin} aria-describedby={lastAdmin ? "leave-why" : undefined}>Leave group</Button>
+        </AlertDialogTrigger>
+        <AlertDialogContent onEscapeKeyDown={(e) => busy && e.preventDefault()}>
+          <AlertDialogTitle>Leave {group.name}?</AlertDialogTitle>
+          <AlertDialogDescription>
+            {inDraw
+              ? `You'll leave ${group.name}. Your card and wishlist are deleted, and whoever was giving to you will be given someone else.`
+              : `You'll leave ${group.name}. Your card and wishlist are deleted.`}
+          </AlertDialogDescription>
+          {error && <p className="err-text" role="alert">{error}</p>}
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={busy}>Stay</AlertDialogCancel>
+            {/* plain Button, not AlertDialog.Action (which closes): the dialog must stay open to show an error */}
+            <Button type="button" onClick={leave} disabled={busy}>{busy ? "Leaving…" : "Leave group"}</Button>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+      {lastAdmin && <p id="leave-why" className="small">Make someone else an admin first.</p>}
+    </section>
   );
 }
 
