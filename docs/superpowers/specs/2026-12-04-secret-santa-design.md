@@ -159,7 +159,7 @@ One thread per Santa–giftee pair. It replaces open anonymous chat [owner].
 Counts only, never names tied to pairs: joined, sitting out, opened match, sent, received, confirmed, overdue. Admin can see who hasn't **joined** or **opened their match** (that isn't pair information) and send a WhatsApp/mailto nudge [call].
 
 ### 7.7 Reveal
-At 9:00 on the exchange date in the group's time zone (default IST) via cron, or earlier when the admin presses Reveal, every member sees **their own Santa only**. Nobody — including the admin — ever sees the full list of pairs, before or after reveal [call]. The leaderboard shows only names that opted in. Reveal modes (party/private/none) are post-launch.
+At 9:00 on the exchange date in the group's time zone (default IST) via cron, or earlier when the admin presses Reveal, every member sees **their own Santa only** (mode `private`, the default). In mode `party` every member sees all pairs after the reveal, unless any Santa chose "keep me secret" or a pair has no Santa, in which case everyone falls back to private; in mode `none` only a correct guess shows a Santa. Before the reveal nobody — including the admin — sees any pair beyond their own. See the [reveal modes design](2026-12-08-reveal-modes-design.md) `[advisor, 2026-12-08]`. The leaderboard shows only names that opted in.
 
 ### 7.8 Account and data
 - Delete my account: allowed at any time; removes the person from all groups. If they were a Santa in a drawn, unrevealed group, their giftee's missing-gift flag is flagged without needing the giftee's opt-in, but the flag reaches the admin only at the normal overdue time (the 48h window before reveal), so the admin can't tie it to the deletion ("Priya needs a backup gift") `[owner, 2026-12-08]`. Full repair flow is post-launch [call].
@@ -172,7 +172,7 @@ Every API response is built per viewer. Never send a field and hide it in the UI
 
 | Data | Who can read it |
 |---|---|
-| Who drew whom | Nobody until reveal, except: the Santa sees their own giftee; a giftee who guessed correctly sees their own Santa |
+| Who drew whom | Nobody until reveal, except: the Santa sees their own giftee; a giftee who guessed correctly sees their own Santa. After reveal: each giftee their own Santa (unless that Santa keeps secret, or mode `none`); in `party` mode every member sees all pairs only when no Santa keeps secret. The admin learns nothing before reveal |
 | Wishlist, About me, allergies | The member, their Santa [call: About me is Santa-only, not the whole group] |
 | Address | The member and their Santa only |
 | Claims on a wishlist | The Santa who claimed; never the wishlist owner |

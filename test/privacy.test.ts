@@ -84,7 +84,7 @@ async function world(d: { u: U[]; gid: string; santa: number[] }, order: number[
 
 const reveal = (d: D, on: boolean) => s("UPDATE groups SET draw_state = ?, revealed_at = ? WHERE id = ?", on ? "revealed" : "locked", on ? "x" : null, d.gid).run();
 
-const groupPaths = ["", "/members", "/projects", "/me", "/giftee", "/my-gift", "/board", "/my-santa", "/leaderboard", "/thread?as=santa", "/thread?as=giftee", "/admin/reports", "/poll"];
+const groupPaths = ["", "/members", "/projects", "/me", "/giftee", "/my-gift", "/board", "/my-santa", "/leaderboard", "/thread?as=santa", "/thread?as=giftee", "/admin/reports", "/poll", "/reveal-wall"];
 const paths = (d: D, gid = d.gid) => ["/api/groups", `/api/join/${d.code}`, ...groupPaths.map((p) => `/api/groups/${gid}${p}`)];
 async function collect(user: U, d: D, gid = d.gid) {
   const out: Record<string, { status: number; body: any }> = {};
@@ -176,14 +176,15 @@ describe("privacy sweep (spec §8)", () => {
     }
   });
 
-  it("never-pair and sit-out appear only in the owner's /me", async () => {
+  it("never-pair, sit-out and keep-secret appear only in the owner's /me", async () => {
     const d = await seed();
+    await s("UPDATE group_members SET keep_secret = 1 WHERE group_id = ? AND user_id = ?", d.gid, d.u[2].id).run();
     for (const r of await matrix(d)) {
       const found: string[] = [];
       // The board's sittingOut count is the one allowed aggregate.
-      walk(r.body, (k) => /never|sit|sat_?out/i.test(k) && !(r.path.endsWith("/board") && k === "sittingOut") && found.push(k));
+      walk(r.body, (k) => /never|sit|sat_?out|secret/i.test(k) && !(r.path.endsWith("/board") && k === "sittingOut") && found.push(k));
       if (!r.path.endsWith("/me")) expect(found, `${r.path} as caller ${r.c}`).toEqual([]);
-      else if (r.c < 7) expect(r.body).toMatchObject({ neverPair: [d.u[mod7(r.c + 3)].id], sitOut: false });
+      else if (r.c < 7) expect(r.body).toMatchObject({ neverPair: [d.u[mod7(r.c + 3)].id], sitOut: false, keepSecret: r.c === 2 });
       else if (r.c === 8) expect(r.body).toMatchObject({ neverPair: [d.u[0].id], sitOut: true });
     }
     expect((await api(d.out, "GET", `/api/groups/${d.g2}/me`, undefined, deps)).body.sitOut).toBe(true);
@@ -238,14 +239,14 @@ describe("privacy sweep (spec §8)", () => {
     const r = await collect(d.out, d);
     for (const p of groupPaths) expect([p, r[`/api/groups/${d.gid}${p}`].status]).toEqual([p, 404]);
     expect(r["/api/groups"].body.map((g: any) => g.id)).toEqual([d.g2]);
-    expect(Object.keys(r[`/api/join/${d.code}`].body).sort()).toEqual(["budgetMax", "budgetMin", "drawState", "exchangeDate", "member", "memberCount", "name"]);
+    expect(Object.keys(r[`/api/join/${d.code}`].body).sort()).toEqual(["budgetMax", "budgetMin", "drawState", "exchangeDate", "member", "memberCount", "name", "revealMode"]);
     expect(r[`/api/join/${d.code}`].body.member).toBe(false);
   });
 
   it("join preview: id only for members (sitter included), and only that group's id", async () => {
     const d = await seed();
     for (const r of (await matrix(d)).filter((r) => r.path.startsWith("/api/join/"))) {
-      const keys = ["budgetMax", "budgetMin", "drawState", "exchangeDate", "member", "memberCount", "name"];
+      const keys = ["budgetMax", "budgetMin", "drawState", "exchangeDate", "member", "memberCount", "name", "revealMode"];
       if (r.c === 7) expect(Object.keys(r.body).sort(), `as caller ${r.c}`).toEqual(keys);
       else expect([Object.keys(r.body).sort(), r.body.member, r.body.id], `as caller ${r.c}`).toEqual([[...keys.slice(0, 4), "id", ...keys.slice(4)], true, d.gid]);
     }

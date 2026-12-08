@@ -8,7 +8,7 @@ Privacy is server-enforced. Every API response is built per viewer. Never send a
 | Wishlist, about me, address | The member and their Santa |
 | Wishlist claims | Only the Santa who claimed, never the wishlist owner |
 | Thread messages | The two people in the pair. The admin sees the text of a reported message, never its author |
-| Never-pair lists, sit-out choices | Only the member |
+| Never-pair lists, sit-out choices, keep-me-secret | Only the member |
 | Projects | Whole group (they're the matching basis) |
 | Guesses and their results | The guesser, and the Santa only for a correct guess |
 | Admin status board | Counts, plus a missing-gift flag only if the giftee opted in, naming the giftee only |
@@ -18,6 +18,7 @@ Repair additions:
 - Leave and join responses carry no pair data.
 - `handed_on_at` is returned only to the Santa of that row.
 - Repairs happen inside the leaver's or joiner's request; nothing about them is shown to the admin.
+- Reveal modes ([design](../superpowers/specs/2026-12-08-reveal-modes-design.md)): the party wall (`/reveal-wall`) is all pairs or `{ pairs: null }`, never partial, and the response is the same whether one Santa or many is hidden or missing. A Santa who keeps secret is hidden from their giftee after reveal; a correct guess still shows them.
 - Budget poll votes: totals only, to the admin and to members who have voted; never who voted what, and the draw deletes them.
 
 ## When you add an endpoint
