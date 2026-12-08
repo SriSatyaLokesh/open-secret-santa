@@ -45,7 +45,7 @@ describe("groups", () => {
     const { id, code } = await make();
     const u = await createUser("J");
     const p = await api(u, "GET", `/api/join/${code}`);
-    expect(p.body).toEqual({ name: "Team", budgetMin: 500, budgetMax: 1000, exchangeDate: "2026-12-24", memberCount: 1, drawState: "open", member: false });
+    expect(p.body).toEqual({ name: "Team", budgetMin: 500, budgetMax: 1000, exchangeDate: "2026-12-24", memberCount: 1, drawState: "open", revealMode: "private", member: false });
     expect((await api(u, "POST", `/api/join/${code}`)).body).toEqual({ id });
     expect((await api(u, "GET", `/api/join/${code}`)).body).toMatchObject({ member: true, id, memberCount: 2 });
     expect((await api(u, "POST", `/api/join/${code}`)).body).toEqual({ id });
@@ -115,7 +115,7 @@ describe("groups", () => {
     expect(put.status).toBe(200);
     expect((await api(admin, "GET", `/api/groups/${id}/me`)).body).toEqual({
       projects: [p], card: { about: "hi", allergies: "nuts", pleaseNo: "socks", address: "Home" }, wishlist: [],
-      neverPair: [u.id], sitOut: true, gameOptOut: true, leaderboardOptIn: true,
+      neverPair: [u.id], sitOut: true, gameOptOut: true, leaderboardOptIn: true, keepSecret: false,
     });
     await api(admin, "PUT", `/api/groups/${id}/me`, { projects: [], neverPair: [], card: { about: "x" } });
     const me = (await api(admin, "GET", `/api/groups/${id}/me`)).body;

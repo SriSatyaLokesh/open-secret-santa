@@ -89,11 +89,17 @@ gifts.post("/api/groups/:id/reveal", async (c) => {
 });
 
 gifts.get("/api/groups/:id/my-santa", async (c) => {
-  const a = await c.env.DB.prepare("SELECT a.guessed_correct_at, g.draw_state, u.id, u.name FROM assignments a JOIN groups g ON g.id = a.group_id LEFT JOIN users u ON u.id = a.santa_id WHERE a.group_id = ? AND a.giftee_id = ?")
-    .bind(c.req.param("id"), c.var.user.id).first<any>();
+  const a = await c.env.DB.prepare(
+    "SELECT a.guessed_correct_at, g.draw_state, g.reveal_mode, COALESCE(sm.keep_secret, 1) keep_secret, u.id, u.name FROM assignments a JOIN groups g ON g.id = a.group_id " +
+    "LEFT JOIN users u ON u.id = a.santa_id LEFT JOIN group_members sm ON sm.group_id = a.group_id AND sm.user_id = a.santa_id WHERE a.group_id = ? AND a.giftee_id = ?",
+  ).bind(c.req.param("id"), c.var.user.id).first<any>();
   if (!a) return notFound(c);
-  if (a.draw_state !== "revealed" && !a.guessed_correct_at) return fail(c, 409, "not_revealed", "Not revealed yet");
-  return c.json({ santa: a.id ? { id: a.id, name: a.name } : null });
+  const santa = a.id ? { id: a.id, name: a.name } : null;
+  if (a.guessed_correct_at) return c.json({ santa }); // the game was agreed to: a correct guess beats mode and keep-secret
+  if (a.draw_state !== "revealed") return fail(c, 409, "not_revealed", "Not revealed yet");
+  if (a.reveal_mode === "none") return c.json({ santa: null, hidden: "group" });
+  if (a.keep_secret) return c.json({ santa: null, hidden: "santa" });
+  return c.json({ santa });
 });
 
 // Detectives only: listing un-guessed Santas ("hidden") would leak pairs by elimination.
@@ -105,4 +111,18 @@ gifts.get("/api/groups/:id/leaderboard", async (c) => {
     "SELECT u.name, (SELECT count(*) FROM messages m WHERE m.assignment_id = a.id AND m.kind = 'guess') guesses FROM assignments a JOIN group_members gm ON gm.group_id = a.group_id AND gm.user_id = a.giftee_id JOIN users u ON u.id = a.giftee_id WHERE a.group_id = ? AND a.guessed_correct_at IS NOT NULL AND gm.leaderboard_opt_in = 1 ORDER BY guesses, u.name",
   ).bind(gid).all();
   return c.json({ detectives: results });
+});
+
+// Party mode: all pairs, or none at all. A partial wall would expose hidden Santas by elimination,
+// so one hidden or missing Santa gives the same { pairs: null } as many.
+gifts.get("/api/groups/:id/reveal-wall", async (c) => {
+  const gid = c.req.param("id");
+  const g = await c.env.DB.prepare("SELECT draw_state s, reveal_mode m FROM groups WHERE id = ?").bind(gid).first<{ s: string; m: string }>();
+  if (g?.s !== "revealed" || g.m !== "party") return fail(c, 409, "not_revealed", "Not revealed yet");
+  const { results } = await c.env.DB.prepare(
+    "SELECT s.id sid, s.name sname, sm.keep_secret k, u.id gid, u.name gname FROM assignments a JOIN users u ON u.id = a.giftee_id " +
+    "LEFT JOIN users s ON s.id = a.santa_id LEFT JOIN group_members sm ON sm.group_id = a.group_id AND sm.user_id = a.santa_id WHERE a.group_id = ? ORDER BY s.name, s.id",
+  ).bind(gid).all<any>();
+  if (results.some((r) => r.k !== 0)) return c.json({ pairs: null }); // keep-secret, or no Santa (null k)
+  return c.json({ pairs: results.map((r) => ({ santa: { id: r.sid, name: r.sname }, giftee: { id: r.gid, name: r.gname } })) });
 });

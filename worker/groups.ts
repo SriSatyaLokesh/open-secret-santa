@@ -20,7 +20,7 @@ const str = (v: unknown, max: number, min = 0) => {
   return t.length >= min && t.length <= max ? t : null;
 };
 
-type GroupFields = { name: string; budgetMin: number; budgetMax: number; houseRules: string; exchangeDate: string; timezone: string; gameOn: boolean };
+type GroupFields = { name: string; budgetMin: number; budgetMax: number; houseRules: string; exchangeDate: string; timezone: string; gameOn: boolean; revealMode: string };
 
 /** Merge `b` over `cur` and validate; returns the fields plus revealAt, or an error message. */
 function parseGroup(b: any, cur: Partial<GroupFields>, now: Date) {
@@ -31,6 +31,7 @@ function parseGroup(b: any, cur: Partial<GroupFields>, now: Date) {
   const houseRules = str(g.houseRules, 1000);
   if (houseRules === null) return "houseRules must be at most 1000 characters";
   if (typeof g.gameOn !== "boolean") return "gameOn must be true or false";
+  if (!["private", "party", "none"].includes(g.revealMode)) return "revealMode must be private, party or none";
   if (typeof g.timezone !== "string") return "timezone must be a string";
   let today: string;
   try { today = new Intl.DateTimeFormat("en-CA", { timeZone: g.timezone }).format(now); } catch { return "unknown timezone"; }
@@ -41,12 +42,12 @@ function parseGroup(b: any, cur: Partial<GroupFields>, now: Date) {
     if (!real || d <= today) return "exchangeDate must be a real future date (YYYY-MM-DD)";
     if ((Date.parse(t) - Date.parse(`${today}T00:00:00Z`)) / 864e5 > 366) return "exchangeDate must be within a year from today";
   }
-  return { name, budgetMin: g.budgetMin, budgetMax: g.budgetMax, houseRules, exchangeDate: d, timezone: g.timezone, gameOn: g.gameOn, revealAt: revealAtUtc(d, g.timezone) };
+  return { name, budgetMin: g.budgetMin, budgetMax: g.budgetMax, houseRules, exchangeDate: d, timezone: g.timezone, gameOn: g.gameOn, revealMode: g.revealMode, revealAt: revealAtUtc(d, g.timezone) };
 }
 
 groups.post("/api/groups", async (c) => {
   const now = c.var.deps.now();
-  const g = parseGroup(await body(c), { houseRules: "", timezone: "Asia/Kolkata", gameOn: true }, now);
+  const g = parseGroup(await body(c), { houseRules: "", timezone: "Asia/Kolkata", gameOn: true, revealMode: "private" }, now);
   if (typeof g === "string") return bad(c, g);
   const id = crypto.randomUUID();
   for (let attempt = 0; attempt < 5; attempt++) {
@@ -54,8 +55,8 @@ groups.post("/api/groups", async (c) => {
     try {
       // The cap check is part of the insert, so racing creates can't both slip past 20.
       const [made] = await c.env.DB.batch([
-        c.env.DB.prepare("INSERT INTO groups (id, name, code, budget_min, budget_max, house_rules, exchange_date, timezone, reveal_at, game_on, created_at) SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ? WHERE (SELECT count(*) FROM group_members WHERE user_id = ? AND role = 'admin') < 20")
-          .bind(id, g.name, code, g.budgetMin, g.budgetMax, g.houseRules, g.exchangeDate, g.timezone, g.revealAt, +g.gameOn, now.toISOString(), c.var.user.id),
+        c.env.DB.prepare("INSERT INTO groups (id, name, code, budget_min, budget_max, house_rules, exchange_date, timezone, reveal_at, game_on, reveal_mode, created_at) SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ? WHERE (SELECT count(*) FROM group_members WHERE user_id = ? AND role = 'admin') < 20")
+          .bind(id, g.name, code, g.budgetMin, g.budgetMax, g.houseRules, g.exchangeDate, g.timezone, g.revealAt, +g.gameOn, g.revealMode, now.toISOString(), c.var.user.id),
         c.env.DB.prepare("INSERT INTO group_members (group_id, user_id, role, joined_at) SELECT id, ?, 'admin', ? FROM groups WHERE id = ?").bind(c.var.user.id, now.toISOString(), id),
       ]);
       if (!made.meta.changes) return fail(c, 409, "limit_reached", "You can be the organiser of up to 20 groups.");
@@ -81,7 +82,7 @@ groups.use("/api/join/:code", async (c, next) =>
   (await c.env.JOIN_RL.limit({ key: `${c.req.method}:${c.var.user.id}` })).success ? next() : fail(c, 429, "rate_limited", "Too many tries. Wait a minute and try again."));
 
 const byCode = (c: Context<G>) =>
-  c.env.DB.prepare("SELECT id, name, budget_min budgetMin, budget_max budgetMax, exchange_date exchangeDate, draw_state drawState, reveal_at revealAt, (SELECT count(*) FROM group_members WHERE group_id = groups.id) memberCount FROM groups WHERE code = ?")
+  c.env.DB.prepare("SELECT id, name, budget_min budgetMin, budget_max budgetMax, exchange_date exchangeDate, draw_state drawState, reveal_at revealAt, reveal_mode revealMode, (SELECT count(*) FROM group_members WHERE group_id = groups.id) memberCount FROM groups WHERE code = ?")
     .bind(c.req.param("code")!.toUpperCase()).first<any>();
 
 groups.get("/api/join/:code", async (c) => {
@@ -89,7 +90,7 @@ groups.get("/api/join/:code", async (c) => {
   if (!g) return fail(c, 404, "not_found", "No group with that code");
   const member = !!(await c.env.DB.prepare("SELECT 1 x FROM group_members WHERE group_id = ? AND user_id = ?").bind(g.id, c.var.user.id).first());
   // The group id is only for members, so they can be sent back to their group.
-  return c.json({ name: g.name, budgetMin: g.budgetMin, budgetMax: g.budgetMax, exchangeDate: g.exchangeDate, memberCount: g.memberCount, drawState: g.drawState, member, ...(member && { id: g.id }) });
+  return c.json({ name: g.name, budgetMin: g.budgetMin, budgetMax: g.budgetMax, exchangeDate: g.exchangeDate, memberCount: g.memberCount, drawState: g.drawState, revealMode: g.revealMode, member, ...(member && { id: g.id }) });
 });
 
 groups.post("/api/join/:code", async (c) => {
@@ -157,7 +158,7 @@ const draw = (c: Context<G>) => c.env.DB.prepare("SELECT draw_state s FROM group
 
 groups.get("/api/groups/:id", async (c) => {
   const g = await c.env.DB.prepare(
-    "SELECT id, name, code, budget_min budgetMin, budget_max budgetMax, house_rules houseRules, exchange_date exchangeDate, timezone, reveal_at revealAt, game_on gameOn, draw_state drawState, participants_at_draw p, (SELECT count(*) FROM group_members WHERE group_id = groups.id) memberCount FROM groups WHERE id = ?",
+    "SELECT id, name, code, budget_min budgetMin, budget_max budgetMax, house_rules houseRules, exchange_date exchangeDate, timezone, reveal_at revealAt, game_on gameOn, reveal_mode revealMode, draw_state drawState, participants_at_draw p, (SELECT count(*) FROM group_members WHERE group_id = groups.id) memberCount FROM groups WHERE id = ?",
   ).bind(c.req.param("id")).first<any>();
   const { p, gameOn, ...rest } = g;
   return c.json({ ...rest, gameOn: !!gameOn, role: c.var.role, certificate: p == null ? null : { participants: p } });
@@ -165,14 +166,17 @@ groups.get("/api/groups/:id", async (c) => {
 
 groups.patch("/api/groups/:id", async (c) => {
   if (c.var.role !== "admin") return fail(c, 403, "forbidden", "Only an admin can change the group");
-  const cur = await c.env.DB.prepare("SELECT name, budget_min budgetMin, budget_max budgetMax, house_rules houseRules, exchange_date exchangeDate, timezone, game_on gameOn, draw_state drawState FROM groups WHERE id = ?")
+  const cur = await c.env.DB.prepare("SELECT name, budget_min budgetMin, budget_max budgetMax, house_rules houseRules, exchange_date exchangeDate, timezone, game_on gameOn, reveal_mode revealMode, draw_state drawState FROM groups WHERE id = ?")
     .bind(c.req.param("id")).first<any>();
   const g = parseGroup(await body(c), { ...cur, gameOn: !!cur.gameOn }, c.var.deps.now());
   if (typeof g === "string") return bad(c, g);
   // Moving the date after the draw would let the admin dodge the status board's 48h name guard.
   if (cur.drawState !== "open" && (g.exchangeDate !== cur.exchangeDate || g.timezone !== cur.timezone)) return fail(c, 409, "group_locked", "The date can't change after names are drawn");
-  await c.env.DB.prepare("UPDATE groups SET name = ?, budget_min = ?, budget_max = ?, house_rules = ?, exchange_date = ?, timezone = ?, reveal_at = ?, game_on = ? WHERE id = ?")
-    .bind(g.name, g.budgetMin, g.budgetMax, g.houseRules, g.exchangeDate, g.timezone, g.revealAt, +g.gameOn, c.req.param("id")).run();
+  // party -> private only reduces exposure, so it stays allowed.
+  if (cur.drawState !== "open" && g.revealMode !== cur.revealMode && !(cur.revealMode === "party" && g.revealMode === "private"))
+    return fail(c, 409, "group_locked", "The reveal mode can't change after names are drawn");
+  await c.env.DB.prepare("UPDATE groups SET name = ?, budget_min = ?, budget_max = ?, house_rules = ?, exchange_date = ?, timezone = ?, reveal_at = ?, game_on = ?, reveal_mode = ? WHERE id = ?")
+    .bind(g.name, g.budgetMin, g.budgetMax, g.houseRules, g.exchangeDate, g.timezone, g.revealAt, +g.gameOn, g.revealMode, c.req.param("id")).run();
   return c.json({ ok: true });
 });
 
@@ -257,7 +261,7 @@ groups.get("/api/groups/:id/me", async (c) => {
   const [gid, uid] = [c.req.param("id"), c.var.user.id];
   const q = (sql: string) => c.env.DB.prepare(sql).bind(gid, uid);
   const [m, p, card, w, n] = await c.env.DB.batch<any>([
-    q("SELECT sat_out, game_opt_out, leaderboard_opt_in FROM group_members WHERE group_id = ? AND user_id = ?"),
+    q("SELECT sat_out, game_opt_out, leaderboard_opt_in, keep_secret FROM group_members WHERE group_id = ? AND user_id = ?"),
     q("SELECT project_id FROM member_projects WHERE group_id = ? AND user_id = ?"),
     q("SELECT about, allergies, please_no, address FROM member_cards WHERE group_id = ? AND user_id = ?"),
     q("SELECT id, title, link, price, notes FROM wishlist_items WHERE group_id = ? AND user_id = ? ORDER BY created_at, id"),
@@ -269,7 +273,7 @@ groups.get("/api/groups/:id/me", async (c) => {
     card: { about: k?.about ?? "", allergies: k?.allergies ?? "", pleaseNo: k?.please_no ?? "", address: k?.address ?? "" },
     wishlist: w.results,
     neverPair: n.results.map((r: any) => r.other_id),
-    sitOut: !!m.results[0].sat_out, gameOptOut: !!m.results[0].game_opt_out, leaderboardOptIn: !!m.results[0].leaderboard_opt_in,
+    sitOut: !!m.results[0].sat_out, gameOptOut: !!m.results[0].game_opt_out, leaderboardOptIn: !!m.results[0].leaderboard_opt_in, keepSecret: !!m.results[0].keep_secret,
   });
 });
 
@@ -278,7 +282,8 @@ groups.put("/api/groups/:id/me", async (c) => {
   const b = await body(c);
   if (("projects" in b || "neverPair" in b || "sitOut" in b) && (await draw(c)) !== "open")
     return fail(c, 409, "group_locked", "The draw has happened; this can no longer change");
-  for (const k of ["sitOut", "gameOptOut", "leaderboardOptIn"]) if (k in b && typeof b[k] !== "boolean") return bad(c, `${k} must be true or false`);
+  if ("keepSecret" in b && (await draw(c)) === "revealed") return fail(c, 409, "group_locked", "The reveal has happened; this can no longer change");
+  for (const k of ["sitOut", "gameOptOut", "leaderboardOptIn", "keepSecret"]) if (k in b && typeof b[k] !== "boolean") return bad(c, `${k} must be true or false`);
   const ids = async (key: string, sql: string, self = false) => {
     if (!(key in b)) return null;
     const have = new Set((await DB.prepare(sql).bind(gid).all<{ id: string }>()).results.map((r) => r.id));
@@ -301,8 +306,8 @@ groups.put("/api/groups/:id/me", async (c) => {
   }
   const s = (sql: string, ...a: unknown[]) => DB.prepare(sql).bind(...a);
   await DB.batch([
-    s("UPDATE group_members SET sat_out = COALESCE(?, sat_out), game_opt_out = COALESCE(?, game_opt_out), leaderboard_opt_in = COALESCE(?, leaderboard_opt_in) WHERE group_id = ? AND user_id = ?",
-      ...["sitOut", "gameOptOut", "leaderboardOptIn"].map((k) => (k in b ? +b[k] : null)), gid, uid),
+    s("UPDATE group_members SET sat_out = COALESCE(?, sat_out), game_opt_out = COALESCE(?, game_opt_out), leaderboard_opt_in = COALESCE(?, leaderboard_opt_in), keep_secret = COALESCE(?, keep_secret) WHERE group_id = ? AND user_id = ?",
+      ...["sitOut", "gameOptOut", "leaderboardOptIn", "keepSecret"].map((k) => (k in b ? +b[k] : null)), gid, uid),
     s("INSERT OR IGNORE INTO member_cards (group_id, user_id) VALUES (?, ?)", gid, uid),
     s("UPDATE member_cards SET about = COALESCE(?, about), allergies = COALESCE(?, allergies), please_no = COALESCE(?, please_no), address = COALESCE(?, address) WHERE group_id = ? AND user_id = ?",
       card.about, card.allergies, card.please_no, card.address, gid, uid),
