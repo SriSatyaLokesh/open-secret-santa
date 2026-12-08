@@ -70,7 +70,7 @@ export default function Reveal() {
 
   const top = (
     <Topbar>
-      <Link className="inline-flex items-center min-h-11 text-sm min-[520px]:text-base font-semibold leading-tight no-underline hover:underline [overflow-wrap:anywhere]" to={`/g/${id}`}>
+      <Link className="inline-flex items-center min-w-0 min-h-11 text-sm min-[520px]:text-base font-medium text-muted leading-tight no-underline hover:underline hover:text-ink [overflow-wrap:anywhere]" to={`/g/${id}`}>
         <span><span aria-hidden="true">← </span><span className="sr-only">Back to </span>{data ? data.group.name : "the group"}</span>
       </Link>
     </Topbar>

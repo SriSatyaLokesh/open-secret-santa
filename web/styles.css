@@ -205,7 +205,7 @@
   .tick { width: 28px; height: 28px; flex: none; border-radius: 50%; border: 2px solid var(--color-muted); display: grid; place-items: center; font-size: var(--text-sm); font-weight: 600; }
   .tick--on { background: var(--color-mint); border-color: var(--color-mint); color: var(--color-ink); }
   .meter { height: 8px; border-radius: var(--radius-pill); background: var(--color-paper-3); overflow: hidden; }
-  .meter i { display: block; height: 100%; background: var(--color-mint-deep); transform-origin: left; transition: transform var(--dur-short) var(--ease-out); }
+  .meter i { display: block; height: 100%; background: var(--color-mint-deep); border-radius: inherit; transform-origin: left; transition: transform var(--dur-short) var(--ease-out); }
   .sw { display: flex; align-items: center; gap: var(--space-md); min-height: 56px; padding-block: var(--space-xs); cursor: pointer; }
   .sw + .sw { border-top: 1px solid var(--color-rule); }
   .sw__t { flex: 1; min-width: 0; }

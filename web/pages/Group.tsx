@@ -73,7 +73,7 @@ export function Group() {
 
   return (
     <div className="app">
-      <Topbar><Link className="inline-flex items-center min-h-11 text-sm min-[520px]:text-base font-semibold leading-tight no-underline hover:underline [overflow-wrap:anywhere]" to={`/g/${id}`}>{group.name}</Link></Topbar>
+      <Topbar><Link className="inline-flex items-center min-w-0 min-h-11 text-sm min-[520px]:text-base font-medium text-muted leading-tight no-underline hover:underline hover:text-ink [overflow-wrap:anywhere]" to={`/g/${id}`}>{group.name}</Link></Topbar>
       <main id="main" tabIndex={-1} className="grid gap-(--space-lg) min-w-0">
         <nav className="tabbar" aria-label="Group sections">
           {tabs.map(([k, label]) => (

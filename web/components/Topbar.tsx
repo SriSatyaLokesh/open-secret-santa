@@ -8,19 +8,31 @@ import {
 } from "@/components/ui/alert-dialog";
 
 // Who is signed in, once per page load. Plain fetch, not api(): a signed-out visitor
-// on the privacy page must not be sent to the landing page. Failures aren't cached.
+// on the privacy page must not be sent to the landing page. Only a user or a 401 is
+// kept; a 5xx or a dropped request clears the promise so the next top bar retries.
+let known: Me | null | undefined;
 let mePromise: Promise<Me | null> | undefined;
 const getMe = () =>
-  (mePromise ??= fetch("/api/me").then((r) => (r.ok ? r.json() : null)).catch(() => { mePromise = undefined; return null; }));
+  (mePromise ??= fetch("/api/me")
+    .then(async (r) => {
+      if (r.ok) return (known = (await r.json()) as Me);
+      if (r.status === 401) return (known = null);
+      throw new Error(String(r.status));
+    })
+    .catch(() => { mePromise = undefined; return null; }));
 
 /** Wordmark, an optional context (group name, back link), then theme and account. One row at every width. */
 export function Topbar({ home = "/groups", children }: { home?: string; children?: ReactNode }) {
-  const [me, setMe] = useState<Me | null | undefined>();
-  useEffect(() => { getMe().then(setMe); }, []);
+  // `known` skips the placeholder on remounts once /api/me has answered.
+  const [me, setMe] = useState<Me | null | undefined>(known);
+  useEffect(() => { if (known === undefined) getMe().then(setMe); }, []);
   return (
     <header className="topbar">
       <Link className="wordmark" to={home}>Secret Santa</Link>
-      <div className="flex-1 min-w-0 ps-1">{children}</div>
+      <div className="flex-1 min-w-0 flex items-center gap-2 ps-1">
+        {children && <span className="h-6 w-px shrink-0 bg-muted" aria-hidden="true" />}
+        {children}
+      </div>
       <ThemeToggle />
       {me === undefined ? <span className="size-11 shrink-0" aria-hidden="true" /> : me && <AccountMenu me={me} />}
     </header>
