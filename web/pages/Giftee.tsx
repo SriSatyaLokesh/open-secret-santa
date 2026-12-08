@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent, type KeyboardEvent } from "react";
-import { api, ApiError, fmtDate, inr } from "../api";
+import { api, ApiError, loadTrouble, fmtDate, inr } from "../api";
 import { daysUntil } from "../components/Countdown";
 import { GiftTag } from "../components/GiftTag";
 import type { TabProps } from "./Group";
@@ -29,6 +29,7 @@ export function Giftee({ group }: TabProps) {
   const [error, setError] = useState<ApiError | null>(null);
   const [tab, setTab] = useState<Tab>("read");
   const [sheetOpen, setSheetOpen] = useState(false);
+  const [claimErr, setClaimErr] = useState("");
   const load = () => { setError(null); api<Data>("GET", `/api/groups/${group.id}/giftee`).then(setData, setError); };
   useEffect(load, [group.id]);
 
@@ -43,7 +44,7 @@ export function Giftee({ group }: TabProps) {
     return (
       <Alert variant="error" role="alert" className="d:max-w-[62ch]">
         <h1 className="text-xl max-w-none">We couldn't load your giftee</h1>
-        <p className="muted">Your match is safe. The page just didn't get through. Check your connection and try again.</p>
+        <p className="muted">Your match is safe. {loadTrouble(error)}</p>
         <Button type="button" onClick={load}>Try again</Button>
       </Alert>
     );
@@ -74,11 +75,12 @@ export function Giftee({ group }: TabProps) {
     if (d) pick(TABS[(i + d + TABS.length) % TABS.length][0]);
   };
   const claim = async (w: Item) => {
+    setClaimErr("");
     try {
       if (w.buyingByMe) await api("DELETE", `/api/groups/${group.id}/claims/${w.id}`);
       else await api("POST", `/api/groups/${group.id}/claims`, { itemId: w.id });
       setData({ ...data, giftee: { ...g, wishlist: g.wishlist.map((x) => (x.id === w.id ? { ...x, buyingByMe: !x.buyingByMe } : x)) } });
-    } catch { /* leave the toggle as it was; the server is the truth */ }
+    } catch { setClaimErr("That didn't save. Try again."); } // the toggle stays as it was; the server is the truth
   };
   const step = STEPS.findIndex(([s]) => s === gift.state);
 
@@ -127,6 +129,7 @@ export function Giftee({ group }: TabProps) {
           <section className="grid gap-2">
             <h2>{g.name}'s wishlist</h2>
             <p className="small">{g.name} can't see what you mark.</p>
+            <p className="err-text empty:hidden" role="alert">{claimErr}</p>
             {g.wishlist.length ? (
               <ul className="rows">
                 {g.wishlist.map((w) => (

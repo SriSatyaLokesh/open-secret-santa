@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode, type RefObject } from "react";
 import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
-import { api, ApiError, fmtDate, inr } from "../api";
+import { api, ApiError, fmtDate, inr, loadTrouble } from "../api";
 import { Countdown } from "../components/Countdown";
 import { GiftTag } from "../components/GiftTag";
 import { Topbar } from "../components/Topbar";
@@ -68,7 +68,8 @@ export function Join() {
   const location = useLocation();
   const navigate = useNavigate();
   const s: Step = location.state ?? { step: 0 };
-  const go = (next: Step) => navigate(location.pathname, { state: next });
+  // Joining replaces the invite entry: Back from the next step must not land on an invite that now redirects to the group.
+  const go = (next: Step, replace = false) => navigate(location.pathname, { state: next, replace });
   const heading = useFocusHeading(s.step);
 
   if (s.step === 1 && s.id) return <Shell step={1}><ProjectsStep id={s.id} heading={heading} onDone={() => go({ ...s, step: 2 })} /></Shell>;
@@ -86,7 +87,7 @@ export function Join() {
         </GiftTag>
       </Shell>
     );
-  return <Shell step={0}><InviteStep code={code} onJoined={(id, name) => go({ step: 1, id, name })} /></Shell>;
+  return <Shell step={0}><InviteStep code={code} onJoined={(id, name) => go({ step: 1, id, name }, true)} /></Shell>;
 }
 
 function InviteStep({ code, onJoined }: { code: string; onJoined: (id: string, name: string) => void }) {
@@ -122,7 +123,7 @@ function InviteStep({ code, onJoined }: { code: string; onJoined: (id: string, n
     }
     const [title, body] = error === "rate_limited"
       ? ["Too many tries. Wait a minute.", "You've tried a lot of invites in a short time. Wait a minute, then try again."]
-      : ["We couldn't open this invite.", "Your connection may have dropped. Nothing was lost."];
+      : ["We couldn't open this invite.", loadTrouble(error === "network" ? null : new ApiError(500, error, ""))];
     return <Problem title={title} body={body}
       action={<Button type="button" onClick={g ? join : load}>Try again</Button>} />;
   }

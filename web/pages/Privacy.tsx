@@ -44,7 +44,8 @@ export function Privacy() {
 
         <section className="grid gap-2">
           <h2>Cookies</h2>
-          <p>We use a short-lived sign-in cookie (10 minutes) and a 30-day session cookie. There are no tracking or advertising cookies.</p>
+          <p>We use a 30-day session cookie to keep you signed in. There are no tracking or advertising cookies.</p>
+          <p>While you sign in with Google, we also set a cookie called ss_oauth to protect the sign-in. It lasts at most 10 minutes and is removed as soon as sign-in finishes.</p>
         </section>
       </article></Card>
     </main>

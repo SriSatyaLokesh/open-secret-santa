@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { Link, useParams } from "react-router-dom";
-import { api, ApiError } from "../api";
+import { api, ApiError, loadTrouble } from "../api";
 import { GiftTag } from "../components/GiftTag";
 import { Topbar } from "../components/Topbar";
 import { Alert } from "@/components/ui/alert";
@@ -30,13 +30,14 @@ export default function Reveal() {
   const { id = "" } = useParams();
   const url = `/api/groups/${id}`;
   const [data, setData] = useState<Data | null>(null);
-  const [failed, setFailed] = useState(false);
+  const [failed, setFailed] = useState<unknown>(false);
   const [opened, setOpened] = useState(false);
   const [, tick] = useState(0);
   const nameRef = useRef<HTMLHeadingElement>(null);
 
-  const load = () => {
-    setFailed(false);
+  // quiet: the timed refresh keeps what is on screen if it fails, and tries again next tick.
+  const load = (quiet?: boolean) => {
+    if (!quiet) setFailed(false);
     Promise.all([
       api<Group>("GET", url),
       api<{ santa: Santa }>("GET", `${url}/my-santa`).then((r) => r.santa, (e: ApiError) => {
@@ -47,14 +48,14 @@ export default function Reveal() {
       or409(api<{ detectives: Detective[] }>("GET", `${url}/leaderboard`).then((r) => r.detectives), null),
       or409(api<Gift>("GET", `${url}/my-gift`), null),
       api<{ leaderboardOptIn: boolean }>("GET", `${url}/me`),
-    ]).then(([group, santa, board, gift, me]) => setData({ group, santa, board, gift, optIn: me.leaderboardOptIn }), () => setFailed(true));
+    ]).then(([group, santa, board, gift, me]) => setData({ group, santa, board, gift, optIn: me.leaderboardOptIn }), (e) => { if (!quiet) setFailed(e); });
   };
-  useEffect(load, [url]);
+  useEffect(() => load(), [url]);
   // Each minute: redraw the countdown, and once revealAt has passed, ask again so the envelope can open.
   useEffect(() => {
     const t = setInterval(() => {
       tick((n) => n + 1);
-      if (data?.santa === "sealed" && Date.now() >= Date.parse(data.group.revealAt)) load();
+      if (data?.santa === "sealed" && Date.now() >= Date.parse(data.group.revealAt)) load(true);
     }, 60_000);
     return () => clearInterval(t);
   }, [data]);
@@ -71,8 +72,8 @@ export default function Reveal() {
     return shell(
       <Alert variant="error" role="alert">
         <h1>We couldn't load your reveal</h1>
-        <p className="lede">Your connection may have dropped. Your Santa is safe, and nothing was lost.</p>
-        <Button type="button" onClick={load}>Try again</Button>
+        <p className="lede">{loadTrouble(failed)} Your Santa is safe.</p>
+        <Button type="button" onClick={() => load()}>Try again</Button>
       </Alert>,
     );
 
@@ -133,7 +134,7 @@ export default function Reveal() {
       </div>
       <div className="grid gap-6 d:grid-cols-2 items-start">
         <ThankYou url={url} santa={santa.name} gift={data.gift} />
-        <Leaderboard url={url} board={data.board} optIn={data.optIn} reload={load} />
+        <Leaderboard url={url} board={data.board} optIn={data.optIn} reload={() => load()} />
       </div>
     </>,
   );
