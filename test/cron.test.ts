@@ -64,11 +64,23 @@ describe("runCron", () => {
     expect(await state(r.body.id)).toBeNull();
   });
 
-  it("deletes expired sessions", async () => {
+  it("never-drawn purge follows the group's timezone, not UTC", async () => {
+    const admin = await createUser("Kiwi");
+    const r = await api(admin, "POST", "/api/groups", { name: "T", budgetMin: 1, budgetMax: 2, exchangeDate: "2026-12-24", timezone: "Pacific/Auckland" }, deps);
+    const local = Date.parse("2026-12-23T20:00:00Z"); // 09:00 on the 24th in Auckland
+    expect((await runCron(env, new Date(local + 60 * DAY - 60_000))).groupsDeleted).toBe(0);
+    expect((await runCron(env, new Date(local + 60 * DAY))).groupsDeleted).toBe(1);
+    expect(await state(r.body.id)).toBeNull();
+  });
+
+  it("deletes expired sessions but keeps live ones", async () => {
+    const live = await createUser("Live");
+    await env.DB.prepare("UPDATE sessions SET expires_at = '2999-01-01T00:00:00.000Z' WHERE user_id = ?").bind(live.id).run();
     const u = await createUser("S");
     const n = (await runCron(env, new Date(Date.now() + 31 * DAY))).sessionsDeleted;
     expect(n).toBeGreaterThanOrEqual(1);
     expect(await env.DB.prepare("SELECT 1 FROM sessions WHERE user_id = ?").bind(u.id).first()).toBeNull();
+    expect(await env.DB.prepare("SELECT 1 FROM sessions WHERE user_id = ?").bind(live.id).first()).not.toBeNull();
   });
 
   it("scheduled() runs the cron; schedule is every 30 minutes", async () => {

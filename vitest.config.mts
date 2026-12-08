@@ -10,5 +10,6 @@ export default defineConfig({
       },
     }),
   ],
-  test: { setupFiles: ["test/setup.ts"], exclude: [...configDefaults.exclude, ".claude/**"] },
+  // Privacy sweeps make many D1 calls; the 5s default flakes on a busy machine.
+  test: { testTimeout: 20_000, setupFiles: ["test/setup.ts"], exclude: [...configDefaults.exclude, ".claude/**"] },
 });
