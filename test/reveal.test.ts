@@ -86,6 +86,14 @@ describe("/my-santa", () => {
     expect((await mySanta(t, 3)).body).toEqual({ santa: who(t.u[2]) });
   });
 
+  it("private: a keep-secret Santa who leaves after reveal stays hidden", async () => {
+    const t = await drawn(3);
+    await secret(t, 1); // u1 (non-admin) is Santa of u2
+    await reveal(t);
+    expect((await api(t.u[1], "DELETE", `/api/groups/${t.id}/members/me`, undefined, deps)).status).toBe(200);
+    expect((await mySanta(t, 2)).body).toEqual({ santa: null, hidden: "santa" });
+  });
+
   it("none: no Santa after reveal, except by a correct guess (even with keep-secret)", async () => {
     const t = await drawn(3, "none");
     await secret(t, 0);

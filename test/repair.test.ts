@@ -182,7 +182,7 @@ describe("leave a group", () => {
     await sql("UPDATE groups SET draw_state = 'revealed' WHERE id = ?", id).run();
     expect((await leave(u[2], id)).status).toBe(200);
     expect((await one("SELECT count(*) n FROM assignments WHERE group_id = ?", id)).n).toBe(5);
-    expect((await api(u[3], "GET", `/api/groups/${id}/my-santa`, undefined, deps)).body).toEqual({ santa: { id: u[2].id, name: u[2].name } });
+    expect((await api(u[3], "GET", `/api/groups/${id}/my-santa`, undefined, deps)).body).toEqual({ santa: null, hidden: "santa" }); // a departed Santa is always hidden, like the wall
   });
 
   it("last admin gets 409 last_admin", async () => {

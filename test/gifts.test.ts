@@ -160,7 +160,7 @@ describe("reveal, my-santa, leaderboard", () => {
     expect((await api(d.admin, "POST", `/api/groups/${d.id}/reveal`, undefined, deps)).status).toBe(200);
     expect((await api(d.giftee, "GET", `/api/groups/${d.id}/my-santa`, undefined, deps)).body).toEqual({ santa: { id: d.santa.id, name: d.santa.name } });
     await env.DB.prepare("DELETE FROM users WHERE id = ?").bind(d.santa.id).run();
-    expect((await api(d.giftee, "GET", `/api/groups/${d.id}/my-santa`, undefined, deps)).body).toEqual({ santa: null });
+    expect((await api(d.giftee, "GET", `/api/groups/${d.id}/my-santa`, undefined, deps)).body).toEqual({ santa: null, hidden: "santa" });
   });
 
   it("a correct guess shows the Santa before reveal", async () => {

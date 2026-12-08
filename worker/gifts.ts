@@ -90,7 +90,7 @@ gifts.post("/api/groups/:id/reveal", async (c) => {
 
 gifts.get("/api/groups/:id/my-santa", async (c) => {
   const a = await c.env.DB.prepare(
-    "SELECT a.guessed_correct_at, g.draw_state, g.reveal_mode, sm.keep_secret, u.id, u.name FROM assignments a JOIN groups g ON g.id = a.group_id " +
+    "SELECT a.guessed_correct_at, g.draw_state, g.reveal_mode, COALESCE(sm.keep_secret, 1) keep_secret, u.id, u.name FROM assignments a JOIN groups g ON g.id = a.group_id " +
     "LEFT JOIN users u ON u.id = a.santa_id LEFT JOIN group_members sm ON sm.group_id = a.group_id AND sm.user_id = a.santa_id WHERE a.group_id = ? AND a.giftee_id = ?",
   ).bind(c.req.param("id"), c.var.user.id).first<any>();
   if (!a) return notFound(c);
