@@ -1,5 +1,6 @@
 import { Hono, type Context } from "hono";
 import type { AppEnv } from "./env";
+import { isOverdue } from "./gifts";
 import { fail } from "./http";
 import { repairStatements } from "./repair";
 import { revealAtUtc } from "./time";
@@ -80,7 +81,7 @@ groups.use("/api/join/:code", async (c, next) =>
   (await c.env.JOIN_RL.limit({ key: `${c.req.method}:${c.var.user.id}` })).success ? next() : fail(c, 429, "rate_limited", "Too many tries. Wait a minute and try again."));
 
 const byCode = (c: Context<G>) =>
-  c.env.DB.prepare("SELECT id, name, budget_min budgetMin, budget_max budgetMax, exchange_date exchangeDate, draw_state drawState, (SELECT count(*) FROM group_members WHERE group_id = groups.id) memberCount FROM groups WHERE code = ?")
+  c.env.DB.prepare("SELECT id, name, budget_min budgetMin, budget_max budgetMax, exchange_date exchangeDate, draw_state drawState, reveal_at revealAt, (SELECT count(*) FROM group_members WHERE group_id = groups.id) memberCount FROM groups WHERE code = ?")
     .bind(c.req.param("code")!.toUpperCase()).first<any>();
 
 groups.get("/api/join/:code", async (c) => {
@@ -95,16 +96,53 @@ groups.post("/api/join/:code", async (c) => {
   const g = await byCode(c);
   if (!g) return fail(c, 404, "not_found", "No group with that code");
   const uid = c.var.user.id;
-  if (await c.env.DB.prepare("SELECT 1 x FROM group_members WHERE group_id = ? AND user_id = ?").bind(g.id, uid).first()) return c.json({ id: g.id });
+  const member = () => c.env.DB.prepare("SELECT 1 x FROM group_members WHERE group_id = ? AND user_id = ?").bind(g.id, uid).first();
+  if (await member()) return c.json({ id: g.id });
+  if (g.drawState === "drawn" || g.drawState === "locked") return lateJoin(c, g.id, g.revealAt, member);
   // One statement, so two racing joins cannot both squeeze past the cap.
   const r = await c.env.DB.prepare(
     "INSERT OR IGNORE INTO group_members (group_id, user_id, role, joined_at) SELECT id, ?, 'member', ? FROM groups WHERE id = ? AND draw_state = 'open' AND (SELECT count(*) FROM group_members WHERE group_id = ?) < ?",
   ).bind(uid, c.var.deps.now().toISOString(), g.id, g.id, CAP).run();
   if (r.meta.changes) return c.json({ id: g.id });
   // A racing join by this same user may have won; that still counts as joined.
-  if (await c.env.DB.prepare("SELECT 1 x FROM group_members WHERE group_id = ? AND user_id = ?").bind(g.id, uid).first()) return c.json({ id: g.id });
+  if (await member()) return c.json({ id: g.id });
   return g.drawState !== "open" ? fail(c, 409, "group_locked", "The draw has happened; this group is closed") : fail(c, 409, "group_full", "This group is full");
 });
+
+/** Join after the draw (spec 5.3): splice N into a random unopened, unsettled, message-free pair A->B, giving A->N and N->B. */
+async function lateJoin(c: Context<G>, gid: string, revealAt: string, member: () => Promise<unknown>) {
+  const [DB, uid, now] = [c.env.DB, c.var.user.id, c.var.deps.now()];
+  if (isOverdue(revealAt, null, now)) return fail(c, 409, "group_locked", "It's too close to the exchange to join.");
+  const { results } = await DB.prepare(
+    "SELECT a.id, a.santa_id s, a.giftee_id g FROM assignments a JOIN group_members m ON m.group_id = a.group_id AND m.user_id = a.santa_id " +
+    "WHERE a.group_id = ? AND m.opened_match_at IS NULL AND a.sent_at IS NULL AND a.received_at IS NULL AND NOT EXISTS (SELECT 1 FROM messages WHERE assignment_id = a.id)",
+  ).bind(gid).all<{ id: string; s: string; g: string }>();
+  if (!results.length) return fail(c, 409, "group_locked", "Everyone has opened their match, so this group can't take new people.");
+  const p = results[Math.floor(c.var.deps.rng() * results.length)];
+  const s = (sql: string, ...a: unknown[]) => DB.prepare(sql).bind(...a);
+  const isMember = "EXISTS (SELECT 1 FROM group_members WHERE group_id = ?2 AND user_id = ?1)";
+  // If the membership insert is refused (cap, state) everything else no-ops. If the pair changed since the read, A->B survives,
+  // giftee_id is NULL and the NOT NULL constraint rolls the whole batch back.
+  const pairGone = `CASE WHEN NOT EXISTS (SELECT 1 FROM assignments WHERE id = ?3) THEN`;
+  try {
+    await DB.batch([
+      s("INSERT OR IGNORE INTO group_members (group_id, user_id, role, joined_at) SELECT id, ?, 'member', ? FROM groups WHERE id = ? AND draw_state IN ('drawn', 'locked') AND (SELECT count(*) FROM group_members WHERE group_id = ?) < ?",
+        uid, now.toISOString(), gid, gid, CAP),
+      s(`DELETE FROM assignments WHERE id = ?3 AND santa_id = ?4 AND sent_at IS NULL AND received_at IS NULL AND NOT EXISTS (SELECT 1 FROM messages WHERE assignment_id = ?3) ` +
+        `AND EXISTS (SELECT 1 FROM group_members WHERE group_id = ?2 AND user_id = ?4 AND opened_match_at IS NULL) AND ${isMember}`, uid, gid, p.id, p.s),
+      s(`INSERT INTO assignments (id, group_id, santa_id, giftee_id) SELECT ?5, ?2, ?4, ${pairGone} ?1 END WHERE ${isMember}`, uid, gid, p.id, p.s, crypto.randomUUID()),
+      s(`INSERT INTO assignments (id, group_id, santa_id, giftee_id) SELECT ?5, ?2, ?1, ${pairGone} ?4 END WHERE ${isMember}`, uid, gid, p.id, p.g, crypto.randomUUID()),
+      s("UPDATE groups SET participants_at_draw = participants_at_draw + 1 WHERE id = ?2 AND EXISTS (SELECT 1 FROM assignments WHERE group_id = ?2 AND santa_id = ?1)", uid, gid),
+    ]);
+  } catch (e) {
+    if (!/(NOT NULL|UNIQUE) constraint failed/.test(String(e))) throw e;
+    if (await member()) return c.json({ id: gid }); // a racing join by this same user won
+    return fail(c, 409, "conflict", "Something changed in the group while you were joining. Try again.");
+  }
+  if (await member()) return c.json({ id: gid });
+  const d = await DB.prepare("SELECT draw_state d FROM groups WHERE id = ?").bind(gid).first<{ d: string }>();
+  return d?.d === "drawn" || d?.d === "locked" ? fail(c, 409, "group_full", "This group is full") : fail(c, 409, "group_locked", "The draw has happened; this group is closed");
+}
 
 // -- everything below needs membership of :id (non-members get 404); index.ts registers mustBeMember --
 
