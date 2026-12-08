@@ -137,6 +137,29 @@ describe("thread", () => {
     expect(code(await hint(g.santa, g.id))).toEqual([409, "game_off"]);
   });
 
+  // The 1st deps.now() is auth; the 2nd runs between the pair() check and the INSERT batch, so it hooks the race.
+  const racing = (sql: string, ...args: string[]) => { let n = 0; return { now: () => { if (++n === 2) void env.DB.prepare(sql).bind(...args).run(); return new Date("2026-12-01T00:00:00Z"); } }; };
+
+  it("game turned off between the check and the insert records nothing", async () => {
+    const g = await drawn(6);
+    const r = await api(g.giftee, "POST", `/api/groups/${g.id}/thread`, { as: "giftee", kind: "question", body: "Hi?" }, racing("UPDATE groups SET game_on = 0 WHERE id = ?", g.id));
+    expect(code(r)).toEqual([409, "game_off"]);
+    expect(await count(g.aid)).toBe(0);
+  });
+
+  it("giftee opt-out between the check and the insert records nothing", async () => {
+    const g = await drawn(6);
+    const r = await api(g.santa, "POST", `/api/groups/${g.id}/thread`, { as: "santa", kind: "hint", body: "Tea" }, racing("UPDATE group_members SET game_opt_out = 1 WHERE group_id = ? AND user_id = ?", g.id, g.giftee.id));
+    expect(code(r)).toEqual([409, "game_off"]);
+    expect(await count(g.aid)).toBe(0);
+  });
+
+  it("left.guesses never exceeds left.mine", async () => {
+    const g = await drawn(6);
+    for (let i = 0; i < 10; i++) await send(g.giftee, g.id, { as: "giftee", kind: "question", body: `Q${i}?` });
+    expect((await view(g.giftee, g.id, "giftee")).body.left).toEqual({ mine: 0, guesses: 0 });
+  });
+
   it("roles: Santa can't guess or ask, giftee can't hint; bodies are validated", async () => {
     const g = await drawn(6);
     expect(code(await send(g.santa, g.id, { as: "santa", kind: "guess", guessMemberId: g.giftee.id }))).toEqual([400, "invalid_input"]);

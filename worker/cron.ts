@@ -11,7 +11,8 @@ export async function runCron(env: Env, now: Date) {
     env.DB.prepare("UPDATE groups SET draw_state = 'revealed', revealed_at = ? WHERE reveal_at <= ? AND draw_state IN ('drawn','locked')").bind(iso, iso),
     env.DB.prepare("UPDATE member_cards SET address = NULL WHERE address IS NOT NULL AND group_id IN (SELECT id FROM groups WHERE revealed_at <= ?)").bind(ago(30).toISOString()),
     env.DB.prepare("DELETE FROM groups WHERE revealed_at <= ? RETURNING id").bind(ago(60).toISOString()),
-    env.DB.prepare("DELETE FROM groups WHERE draw_state = 'open' AND exchange_date <= ? RETURNING id").bind(ago(60).toISOString().slice(0, 10)),
+    // reveal_at is 09:00 local on exchange_date, so this follows the group's timezone.
+    env.DB.prepare("DELETE FROM groups WHERE draw_state = 'open' AND reveal_at <= ? RETURNING id").bind(ago(60).toISOString()),
     env.DB.prepare("DELETE FROM sessions WHERE expires_at <= ?").bind(iso),
   ]);
   return {

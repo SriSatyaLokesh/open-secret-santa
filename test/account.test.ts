@@ -59,6 +59,13 @@ describe("DELETE /api/me", () => {
     expect((await env.DB.prepare("SELECT COUNT(*) n FROM assignments WHERE group_id = ? AND backup_needed = 1").bind(g.id).first<any>()).n).toBe(0);
   });
 
+  it("a non-admin deleting promotes nobody", async () => {
+    const g = await group(3);
+    expect((await api(g.members[1], "DELETE", "/api/me")).status).toBe(200);
+    expect(await role(g.id, g.admin.id)).toBe("admin");
+    expect(await role(g.id, g.members[2].id)).toBe("member");
+  });
+
   it("sole admin deleting promotes the earliest-joined member; an admin alone deletes the group", async () => {
     const g = await group(3);
     await env.DB.prepare("UPDATE group_members SET joined_at = ? WHERE group_id = ? AND user_id = ?").bind("2026-01-02", g.id, g.members[1].id).run();
