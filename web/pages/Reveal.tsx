@@ -124,7 +124,7 @@ export default function Reveal() {
   return shell(
     <>
       <div>
-        <div className="env env--open" aria-hidden="true"><span className="small text-ink">Opened</span></div>
+        <div className="env env--open" aria-hidden="true"><span className="small text-ink justify-self-start">Opened</span></div>
         {/* The tag swings out of the envelope; under reduced motion it simply appears (styles.css). */}
         <GiftTag variant="swing" className="gift-tag--coral relative z-1 -mt-6 text-center justify-items-center gap-2 d:px-16">
           <p>Your Santa was</p>

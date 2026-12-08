@@ -164,7 +164,7 @@
   .env > * { position: relative; }
   .env--open { padding: var(--space-md) var(--space-lg) var(--space-xl); }
   .env--open::before { inset: auto 0 0 0; clip-path: polygon(0 100%, 100% 100%, 50% 0); }
-  .big { font-size: clamp(2.6rem, 14vw, 4.4rem); line-height: .98; max-width: none; overflow-wrap: anywhere; }
+  .big { font-size: clamp(2.6rem, 14vw, 4.4rem); line-height: .98; max-width: none; hyphens: auto; }
   @media (min-width: 900px) { .env { padding: var(--space-2xl); } .big { font-size: clamp(3.6rem, 6vw, 6rem); } }
 
   /* group page: section tabs (links, deep-linkable) */

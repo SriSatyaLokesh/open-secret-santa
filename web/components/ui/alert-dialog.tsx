@@ -29,7 +29,7 @@ function AlertDialogFooter({ className, ...props }: React.ComponentProps<"div">)
   return (
     <div
       data-slot="alert-dialog-footer"
-      className={cn("flex flex-wrap justify-end gap-3", className)}
+      className={cn("flex flex-wrap justify-end gap-3 *:flex-1 d:*:flex-none", className)}
       {...props}
     />
   )
