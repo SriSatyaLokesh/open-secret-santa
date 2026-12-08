@@ -80,7 +80,7 @@ What makes it different, in order:
 ## 6. Users and roles
 
 - **Member:** signed-in person in a group.
-- **Admin:** the group's creator. Same as a member, plus: group settings, run draw, hide messages, end a thread, see counts and flags. **Never sees pairs or Santa identities** [owner].
+- **Admin:** the group's creator, plus up to two co-admins they choose `[owner, 2026-12-08]`. Same as a member, plus: group settings, run draw, hide messages, end a thread, see counts and flags. **Never sees pairs or Santa identities** [owner].
 - A person can be in many groups.
 
 ## 6a. Screens and look [owner, 2026-12-04]

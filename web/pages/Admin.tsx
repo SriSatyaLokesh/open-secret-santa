@@ -1,7 +1,10 @@
 import { useEffect, useState, type FormEvent } from "react";
-import { api, ApiError, loadTrouble, fmtDate } from "../api";
+import { api, ApiError, capMessage, loadTrouble, fmtDate, type Me } from "../api";
 import { GiftTag } from "../components/GiftTag";
 import { Alert } from "@/components/ui/alert";
+import {
+  AlertDialog, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogTitle, AlertDialogTrigger,
+} from "@/components/ui/alert-dialog";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -203,6 +206,7 @@ export function Admin({ group, reload }: TabProps) {
         </section>
       )}
 
+      <Admins group={group} reload={reload} />
       <Settings group={group} reload={reload} />
 
       {(group.drawState === "drawn" || group.drawState === "locked") && (
@@ -259,5 +263,75 @@ function Settings({ group, reload }: TabProps) {
         <Button variant="secondary" className="justify-self-start" type="submit">Save settings</Button>
       </form>
     </details>
+  );
+}
+
+type Person = { id: string; name: string; role: "admin" | "member" };
+
+function Admins({ group, reload }: TabProps) {
+  const gid = group.id;
+  const [people, setPeople] = useState<Person[] | null>(null);
+  const [me, setMe] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const load = () => {
+    Promise.all([api<Person[]>("GET", `/api/groups/${gid}/members`), api<Me>("GET", "/api/me")])
+      .then(([p, m]) => { setPeople(p); setMe(m.id); }, () => setError("We couldn't load the admins. Try again."));
+  };
+  useEffect(load, [gid]);
+  const run = async (method: "POST" | "DELETE", path: string, body: unknown, done: () => void) => {
+    setBusy(true);
+    setError("");
+    try { await api(method, `/api/groups/${gid}/${path}`, body); done(); }
+    catch (e) { setError(capMessage(e) || (e instanceof ApiError && e.code === "last_admin" ? e.message : "That didn't go through. Try again.")); }
+    setBusy(false);
+  };
+  if (!people) return error ? <p className="err-text span-all" role="alert">{error}</p> : null;
+  const admins = people.filter((p) => p.role === "admin");
+  const stepDown = admins.length > 1 && admins.some((a) => a.id === me);
+  return (
+    <section className="grid gap-2 span-all content-start" aria-labelledby="ad-h">
+      <h2 id="ad-h">Admins</h2>
+      <p className="small">Up to 3 people can organise this group. Admins can change settings, run the draw and moderate. None of them can see who has whom.</p>
+      <ul className="rows">
+        {people.map((p) => (
+          <li key={p.id} className="row">
+            <span className="font-semibold [overflow-wrap:anywhere]">{p.name}{p.id === me ? " (you)" : ""}</span>
+            {p.role === "admin" ? (
+              <span className="flex flex-wrap gap-2 items-center">
+                <Badge>Admin</Badge>
+                {p.id === me && stepDown && (
+                  <AlertDialog onOpenChange={() => setError("")}>
+                    <AlertDialogTrigger asChild><Button variant="secondary" size="sm" type="button">Step down</Button></AlertDialogTrigger>
+                    <AlertDialogContent>
+                      <AlertDialogTitle>Step down as admin?</AlertDialogTitle>
+                      <AlertDialogDescription>You'll stay in the group, but you won't be able to change settings, run the draw or moderate.</AlertDialogDescription>
+                      {error && <p className="err-text" role="alert">{error}</p>}
+                      <AlertDialogFooter>
+                        <AlertDialogCancel>Not yet</AlertDialogCancel>
+                        <Button type="button" disabled={busy} onClick={() => run("DELETE", "admins/me", undefined, reload)}>Yes, step down</Button>
+                      </AlertDialogFooter>
+                    </AlertDialogContent>
+                  </AlertDialog>
+                )}
+              </span>
+            ) : (
+              <AlertDialog onOpenChange={() => setError("")}>
+                <AlertDialogTrigger asChild><Button variant="secondary" size="sm" type="button" aria-label={`Make ${p.name} a co-admin`}>Make co-admin</Button></AlertDialogTrigger>
+                <AlertDialogContent>
+                  <AlertDialogTitle>Make {p.name} a co-admin?</AlertDialogTitle>
+                  <AlertDialogDescription>They'll be able to change settings, run the draw and moderate. They still won't see who has whom.</AlertDialogDescription>
+                  {error && <p className="err-text" role="alert">{error}</p>}
+                  <AlertDialogFooter>
+                    <AlertDialogCancel>Not yet</AlertDialogCancel>
+                    <Button type="button" disabled={busy} onClick={() => run("POST", "admins", { userId: p.id }, load)}>Make co-admin</Button>
+                  </AlertDialogFooter>
+                </AlertDialogContent>
+              </AlertDialog>
+            )}
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }

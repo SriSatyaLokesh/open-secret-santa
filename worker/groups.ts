@@ -137,10 +137,40 @@ groups.patch("/api/groups/:id", async (c) => {
   return c.json({ ok: true });
 });
 
-// Names only: the never-pair and guess pickers need nothing more.
+// Names and roles: who organises a group isn't secret, and the never-pair and guess pickers need nothing more.
 groups.get("/api/groups/:id/members", async (c) => {
-  const { results } = await c.env.DB.prepare("SELECT u.id, u.name FROM group_members m JOIN users u ON u.id = m.user_id WHERE m.group_id = ? ORDER BY u.name").bind(c.req.param("id")).all();
+  const { results } = await c.env.DB.prepare("SELECT u.id, u.name, m.role FROM group_members m JOIN users u ON u.id = m.user_id WHERE m.group_id = ? ORDER BY u.name").bind(c.req.param("id")).all();
   return c.json(results);
+});
+
+// Admin changes are single guarded statements, so racing requests can't exceed 3 admins or remove the last one.
+groups.post("/api/groups/:id/admins", async (c) => {
+  if (c.var.role !== "admin") return fail(c, 403, "forbidden", "Only an admin can do this");
+  const target = (await body(c)).userId;
+  const gid = c.req.param("id");
+  if (typeof target !== "string") return bad(c, "userId is required");
+  const m = await c.env.DB.prepare("SELECT role FROM group_members WHERE group_id = ? AND user_id = ?").bind(gid, target).first<{ role: string }>();
+  if (!m) return fail(c, 404, "not_found", "Not found");
+  if (m.role === "admin") return c.json({ ok: true });
+  const r = await c.env.DB.prepare(
+    "UPDATE group_members SET role = 'admin' WHERE group_id = ?1 AND user_id = ?2 AND role = 'member' AND (SELECT count(*) FROM group_members WHERE group_id = ?1 AND role = 'admin') < 3 AND (SELECT count(*) FROM group_members WHERE user_id = ?2 AND role = 'admin') < 20",
+  ).bind(gid, target).run();
+  if (r.meta.changes) return c.json({ ok: true });
+  const [n, theirs] = await Promise.all([
+    c.env.DB.prepare("SELECT count(*) n FROM group_members WHERE group_id = ? AND role = 'admin'").bind(gid).first<{ n: number }>(),
+    c.env.DB.prepare("SELECT count(*) n FROM group_members WHERE user_id = ? AND role = 'admin'").bind(target).first<{ n: number }>(),
+  ]);
+  if (n!.n >= 3) return fail(c, 409, "limit_reached", "A group can have up to 3 admins.");
+  if (theirs!.n >= 20) return fail(c, 409, "limit_reached", "They're already organising 20 groups.");
+  return c.json({ ok: true }); // a racing request already made them admin
+});
+
+groups.delete("/api/groups/:id/admins/me", async (c) => {
+  if (c.var.role !== "admin") return fail(c, 403, "forbidden", "Only an admin can do this");
+  const r = await c.env.DB.prepare(
+    "UPDATE group_members SET role = 'member' WHERE group_id = ?1 AND user_id = ?2 AND role = 'admin' AND (SELECT count(*) FROM group_members WHERE group_id = ?1 AND role = 'admin') > 1",
+  ).bind(c.req.param("id"), c.var.user.id).run();
+  return r.meta.changes ? c.json({ ok: true }) : fail(c, 409, "last_admin", "Make someone else an admin before you step down.");
 });
 
 groups.get("/api/groups/:id/projects", async (c) => {

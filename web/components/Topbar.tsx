@@ -46,7 +46,7 @@ export function DeleteAccount() {
         <AlertDialogDescription asChild>
           <ul className="grid gap-2 m-0 pl-5 list-disc">
             <li>You leave every group you're in.</li>
-            <li>If you run a group, the person who joined it earliest takes over. A group with only you in it is deleted.</li>
+            <li>If you're the only admin of a group, the person who joined it earliest takes over. A group with only you in it is deleted.</li>
             <li>If you're a Santa and the reveal hasn't happened, your giftee is flagged to the organizer for a backup gift.</li>
             <li>This can't be undone.</li>
           </ul>

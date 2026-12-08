@@ -17,11 +17,12 @@ account.delete("/api/me", async (c) => {
   const mine = "SELECT group_id FROM group_members WHERE user_id = ? AND role = 'admin'";
   await c.env.DB.batch([
     c.env.DB.prepare("UPDATE assignments SET backup_needed = 1 WHERE santa_id = ? AND received_at IS NULL AND group_id IN (SELECT id FROM groups WHERE draw_state <> 'revealed')").bind(me),
-    // Hand admin to the earliest-joined other member; the IN is false for NULL, so groups with nobody else are untouched.
+    // Where I'm the only admin, hand admin to the earliest-joined other member (and only if they're under the 20-group cap);
+    // the IN is false for NULL, so groups with nobody else are untouched.
     c.env.DB.prepare(
       "UPDATE group_members SET role = 'admin' WHERE (group_id, user_id) IN (SELECT m.group_id, (SELECT o.user_id FROM group_members o " +
-        "WHERE o.group_id = m.group_id AND o.user_id <> ? ORDER BY o.joined_at, o.user_id LIMIT 1) FROM group_members m WHERE m.user_id = ? AND m.role = 'admin')",
-    ).bind(me, me),
+        "WHERE o.group_id = m.group_id AND o.user_id <> ? ORDER BY o.joined_at, o.user_id LIMIT 1) FROM group_members m WHERE m.user_id = ? AND m.role = 'admin' AND NOT EXISTS (SELECT 1 FROM group_members a WHERE a.group_id = m.group_id AND a.role = 'admin' AND a.user_id <> ?))",
+    ).bind(me, me, me),
     c.env.DB.prepare(`DELETE FROM groups WHERE id IN (${mine}) AND NOT EXISTS (SELECT 1 FROM group_members o WHERE o.group_id = groups.id AND o.user_id <> ?)`).bind(me, me),
     c.env.DB.prepare("DELETE FROM users WHERE id = ?").bind(me),
   ]);
