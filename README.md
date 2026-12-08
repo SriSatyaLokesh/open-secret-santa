@@ -71,7 +71,7 @@ npm test
 npm run typecheck
 ```
 
-**Skip Google locally:** `npm run dev` builds the app and starts the Worker with `DEV_LOGIN=1`. "Sign in with Google" then opens a local form: enter any email to sign in as that user (an existing one, or a new one is created). It only works on a localhost / 127.0.0.1 address, and `DEV_LOGIN` is never set in `wrangler.jsonc`, so production always uses Google.
+**Skip Google locally:** `npm run dev` (build + Worker) and `npm run dev:api` both start the Worker with `DEV_LOGIN=1`. "Sign in with Google" then opens a local form: enter any email to sign in as that user (an existing one, or a new one is created). It only works on a localhost / 127.0.0.1 address, and `DEV_LOGIN` is never set in `wrangler.jsonc`, so production always uses Google.
 
 For hot reload of the web app, run `npm run dev:web` alongside `npm run dev:api`; Vite proxies `/api/` and `/auth/` to the Worker. For local sign-in, add `http://localhost:8787/auth/google/callback` as a redirect URI on your Google OAuth client.
 

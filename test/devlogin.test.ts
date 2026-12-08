@@ -25,7 +25,9 @@ describe("local dev sign-in", () => {
     const res = await call(`http://localhost/auth/dev?email=${u.email}&next=//evil.com`, on);
     expect(res.status).toBe(302);
     expect(res.headers.get("location")).toBe("/groups");
-    const token = res.headers.getSetCookie().find((c) => c.startsWith("ss_session="))!.split(";")[0];
+    const set = res.headers.getSetCookie().find((c) => c.startsWith("ss_session="))!;
+    expect(set).not.toMatch(/;\s*Secure/i);
+    const token = set.split(";")[0];
     const me = await makeApp().request("http://localhost/api/me", { headers: { cookie: token } }, env);
     expect(((await me.json()) as any).id).toBe(u.id);
   });

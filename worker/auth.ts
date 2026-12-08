@@ -63,7 +63,8 @@ auth.get("/auth/dev", async (c) => {
   const token = randHex();
   await c.env.DB.prepare("INSERT INTO sessions (id, user_id, expires_at) VALUES (?, ?, ?)")
     .bind(hex(await sha256(token)), user!.id, new Date(now.getTime() + SESSION_MS).toISOString()).run();
-  setCookie(c, "ss_session", token, { ...cookieBase, path: "/", maxAge: SESSION_MS / 1000 });
+  // Plain http on localhost: a Secure cookie is dropped by some browsers (Safari), leaving you signed out.
+  setCookie(c, "ss_session", token, { ...cookieBase, secure: new URL(c.req.url).protocol === "https:", path: "/", maxAge: SESSION_MS / 1000 });
   return c.redirect(next);
 });
 
