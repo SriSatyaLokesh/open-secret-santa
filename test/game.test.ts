@@ -20,4 +20,8 @@ describe("bodyAllowed", () => {
     expect(bodyAllowed("http://x")).toBe(false);
     expect(bodyAllowed("WWW.foo")).toBe(false);
   });
+  it("rejects bare domains but not ordinary dots", () => {
+    for (const t of ["see amazon.in/xyz", "bit.ly/abc", "try Shop.COM", "goo.gl/x"]) expect(bodyAllowed(t), t).toBe(false);
+    for (const t of ["I like Mr. Bean", "3.5 stars", "I like it. Really", "a.company"]) expect(bodyAllowed(t), t).toBe(true);
+  });
 });

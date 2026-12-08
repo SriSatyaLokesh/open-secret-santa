@@ -1,4 +1,5 @@
 import { Hono } from "hono";
+import { secureHeaders } from "hono/secure-headers";
 import { account } from "./account";
 import { runCron } from "./cron";
 import { auth, requireTerms, requireUser } from "./auth";
@@ -15,6 +16,8 @@ export function makeApp(deps: Partial<AppDeps> = {}) {
     c.set("deps", { googleFetch: fetch.bind(globalThis), now: () => new Date(), rng: cryptoRng, ...deps });
     await next();
   });
+  app.use("/api/*", secureHeaders({ xFrameOptions: "DENY" }));
+  app.use("/auth/*", secureHeaders({ xFrameOptions: "DENY" }));
   app.get("/api/health", (c) => c.json({ ok: true }));
   app.route("/", auth);
   // Everything under /api needs a session; routes registered below this line also need accepted terms.

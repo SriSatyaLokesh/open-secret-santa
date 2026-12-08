@@ -88,7 +88,7 @@ const groupPaths = ["", "/members", "/projects", "/me", "/giftee", "/my-gift", "
 const paths = (d: D, gid = d.gid) => ["/api/groups", `/api/join/${d.code}`, ...groupPaths.map((p) => `/api/groups/${gid}${p}`)];
 async function collect(user: U, d: D, gid = d.gid) {
   const out: Record<string, { status: number; body: any }> = {};
-  for (const p of paths(d, gid)) out[p] = await api(user, "GET", p, undefined, deps);
+  for (const p of paths(d, gid)) out[p] = await api(user, p.endsWith("/giftee") ? "POST" : "GET", p, undefined, deps);
   return out;
 }
 /** Every G1 member and the outsider, before and after reveal, in world A. `c` is the caller's index (7 = outsider, 8 = sitter). */
@@ -136,7 +136,7 @@ describe("privacy sweep (spec §8)", () => {
 
   it("differential: before reveal, an unguessed viewer can't tell who their own Santa is", async () => {
     const d = await seed();
-    const probe = () => api(d.u[5], "GET", `/api/groups/${d.gid}/giftee`, undefined, deps); // U5 drew U6 in A, U0 in C(0)
+    const probe = () => api(d.u[5], "POST", `/api/groups/${d.gid}/giftee`, undefined, deps); // U5 drew U6 in A, U0 in C(0)
     const a = [await collect(d.u[0], d), await probe()];
     await world(d, C(0));
     const c = [await collect(d.u[0], d), await probe()];
@@ -167,7 +167,7 @@ describe("privacy sweep (spec §8)", () => {
     // Claim vs no claim on the owner's item: nothing the owner can fetch changes.
     for (const [v, x] of d.u.entries()) {
       await world(d, A);
-      const santaView = () => api(d.u[d.santa[v]], "GET", `/api/groups/${d.gid}/giftee`, undefined, deps);
+      const santaView = () => api(d.u[d.santa[v]], "POST", `/api/groups/${d.gid}/giftee`, undefined, deps);
       const before = [await collect(x, d), await santaView()];
       await s("DELETE FROM claims WHERE item_id = ?", `${x.id}-w`).run();
       const after = [await collect(x, d), await santaView()];
@@ -207,7 +207,7 @@ describe("privacy sweep (spec §8)", () => {
     }
     // Outsider admins G2 but sat out: no pair of their own anywhere.
     for (const p of ["/giftee", "/my-gift", "/my-santa", "/thread?as=santa", "/thread?as=giftee"])
-      expect([p, (await api(d.out, "GET", `/api/groups/${d.g2}${p}`, undefined, deps)).status]).toEqual([p, 404]);
+      expect([p, (await api(d.out, p === "/giftee" ? "POST" : "GET", `/api/groups/${d.g2}${p}`, undefined, deps)).status]).toEqual([p, 404]);
     const g1msg = `${d.gid}-${d.u[2].id}-1`; // U1 -> U2 thread, admin U0 not in it
     const tries: [U, string][] = [
       [d.u[0], `/api/groups/${d.gid}/admin/messages/${d.g2}-m/hide`],

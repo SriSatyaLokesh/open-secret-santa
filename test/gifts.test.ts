@@ -74,7 +74,7 @@ describe("gift status", () => {
     const near = at(47);
     const mg = await api(d.giftee, "GET", `/api/groups/${d.id}/my-gift`, undefined, near);
     expect(mg.body).toMatchObject({ overdue: true, canRequestBackup: true });
-    expect((await api(d.santa, "GET", `/api/groups/${d.id}/giftee`, undefined, near)).body.gift.overdue).toBe(true);
+    expect((await api(d.santa, "POST", `/api/groups/${d.id}/giftee`, undefined, near)).body.gift.overdue).toBe(true);
     expect((await api(d.giftee, "POST", `/api/groups/${d.id}/backup-request`, undefined, near)).status).toBe(200);
     const board = await api(d.admin, "GET", `/api/groups/${d.id}/board`, undefined, near);
     expect(board.body.needsBackup).toEqual([{ id: d.giftee.id, name: d.giftee.name }]);
@@ -82,7 +82,7 @@ describe("gift status", () => {
 
     const far = at(49);
     expect((await api(d.giftee, "GET", `/api/groups/${d.id}/my-gift`, undefined, far)).body).toMatchObject({ overdue: false, canRequestBackup: false });
-    expect((await api(d.santa, "GET", `/api/groups/${d.id}/giftee`, undefined, far)).body.gift.overdue).toBe(false);
+    expect((await api(d.santa, "POST", `/api/groups/${d.id}/giftee`, undefined, far)).body.gift.overdue).toBe(false);
     const other = d.by(d.rows[1].giftee_id);
     const no = await api(other, "POST", `/api/groups/${d.id}/backup-request`, undefined, far);
     expect([no.status, no.body.error.code]).toEqual([409, "not_overdue"]);
