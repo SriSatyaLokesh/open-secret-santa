@@ -1,5 +1,5 @@
 // Same rule as the server's bodyAllowed: links are not allowed in free text.
-export const hasLink = (s: string) => /https?:\/\/|www\./i.test(s) || /\b[A-Za-z0-9-]+\.(com|in|net|org|io|co|me|ly|gl|app|dev|xyz|shop)\b/.test(s);
+export const hasLink = (s: string) => /https?:\/\/|www\./i.test(s) || /\b[A-Za-z0-9-]+\.(com|in|net|org|io|co|me|ly|gl|app|dev|xyz|shop|be|to|ai|store|link|site|info)\b/.test(s);
 
 export class ApiError extends Error {
   constructor(public status: number, public code: string, message: string) {

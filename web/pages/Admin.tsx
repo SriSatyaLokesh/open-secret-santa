@@ -151,7 +151,7 @@ export function Admin({ group, reload }: TabProps) {
           {hidden ? (
             <>
               <p className="font-semibold">{waiting} {waiting === 1 ? "person hasn't" : "people haven't"} opened their match.</p>
-              <p className="small">Names are hidden close to the swap so nobody can work out a Santa.</p>
+              <p className="small">{Date.now() >= Date.parse(group.revealAt) - 48 * 36e5 ? "Names are hidden close to the swap so nobody can work out a Santa." : "Names show only while 3 or more people are still to open."}</p>
             </>
           ) : <p className="small">A nudge never says who they drew.</p>}
           {hidden ? null : board.notOpened.length ? (

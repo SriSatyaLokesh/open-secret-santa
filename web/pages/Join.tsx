@@ -199,8 +199,8 @@ function ProjectsStep({ id, heading, onDone }: StepProps & { onDone: () => void 
     try {
       await api("PUT", `/api/groups/${id}/me`, { projects: picked });
       onDone();
-    } catch {
-      setError("Your projects didn't save. Try again, or skip for now.");
+    } catch (e) {
+      setError(capMessage(e) ?? "Your projects didn't save. Try again, or skip for now.");
       setBusy(false);
     }
   };

@@ -1,3 +1,4 @@
+import { env } from "cloudflare:workers";
 import { describe, expect, it } from "vitest";
 import { api, createUser } from "./helpers";
 
@@ -50,6 +51,22 @@ describe("write limits", () => {
     const id = (await api(u, "POST", "/api/groups", grp(), deps)).body.id;
     for (let i = 0; i < 50; i++) expect((await api(u, "POST", `/api/groups/${id}/wishlist`, { title: `T${i}` })).status).toBe(200);
     expect(await api(u, "POST", `/api/groups/${id}/wishlist`, { title: "one more" })).toEqual(limit);
+  });
+
+  it("a group already past its caps still reads, deletes and re-adds, but refuses new inserts", async () => {
+    const u = await createUser("Over");
+    const id = (await api(u, "POST", "/api/groups", grp(), deps)).body.id;
+    const db = env.DB;
+    await db.batch([
+      ...Array.from({ length: 55 }, (_, i) => db.prepare("INSERT INTO projects (id, group_id, name, added_by) VALUES (?, ?, ?, ?)").bind(`op${i}`, id, `Old${i}`, i < 12 ? u.id : null)),
+      ...Array.from({ length: 55 }, (_, i) => db.prepare("INSERT INTO wishlist_items (id, group_id, user_id, title, created_at) VALUES (?, ?, ?, ?, ?)").bind(`ow${i}`, id, u.id, `W${i}`, "2026-12-01T00:00:00Z")),
+    ]);
+    expect((await api(u, "GET", `/api/groups/${id}/projects`)).body).toHaveLength(55);
+    expect((await api(u, "GET", `/api/groups/${id}/me`)).status).toBe(200);
+    expect((await api(u, "DELETE", `/api/groups/${id}/wishlist/ow0`)).status).toBe(200);
+    expect(await api(u, "POST", `/api/groups/${id}/projects`, { name: "old0" })).toEqual({ status: 200, body: { id: "op0", name: "Old0" } });
+    expect(await api(u, "POST", `/api/groups/${id}/projects`, { name: "Brand new" })).toEqual(limit);
+    expect(await api(u, "POST", `/api/groups/${id}/wishlist`, { title: "Brand new" })).toEqual(limit);
   });
 
   it("exchangeDate more than 366 days ahead is rejected", async () => {
