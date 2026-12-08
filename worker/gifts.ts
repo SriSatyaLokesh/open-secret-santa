@@ -70,13 +70,16 @@ gifts.get("/api/groups/:id/board", async (c) => {
   const [m, a, notOpened, needsBackup] = await DB.batch<any>([
     DB.prepare("SELECT count(*) joined, coalesce(sum(sat_out), 0) sittingOut, coalesce(sum(sat_out = 0 AND opened_match_at IS NOT NULL), 0) opened FROM group_members WHERE group_id = ?").bind(gid),
     DB.prepare("SELECT coalesce(sum(sent_at IS NOT NULL), 0) sent, coalesce(sum(received_at IS NOT NULL), 0) received, coalesce(sum(sent_at IS NOT NULL AND received_at IS NOT NULL), 0) confirmed, coalesce(sum(received_at IS NULL), 0) unreceived FROM assignments WHERE group_id = ?").bind(gid),
-    DB.prepare("SELECT u.id, u.name FROM group_members m JOIN users u ON u.id = m.user_id WHERE m.group_id = ? AND m.sat_out = 0 AND m.opened_match_at IS NULL ORDER BY u.name").bind(gid),
+    DB.prepare("SELECT u.id, u.name FROM group_members m JOIN users u ON u.id = m.user_id WHERE m.group_id = ? AND m.opened_match_at IS NULL ORDER BY u.name").bind(gid),
     DB.prepare("SELECT u.id, u.name FROM assignments a JOIN users u ON u.id = a.giftee_id WHERE a.group_id = ? AND a.backup_needed = 1 AND a.received_at IS NULL AND a.giftee_id <> ? ORDER BY u.name").bind(gid, c.var.user.id),
   ]);
   const { unreceived, ...counts } = a.results[0];
   const windowOpen = isOverdue(g.reveal_at, null, c.var.deps.now());
+  const { joined, sittingOut, opened } = m.results[0];
+  // Sitters never open, so they never leave the list; as players drop off, the survivors would single out the last few. With sitters, hide names once fewer than 3 players still wait.
+  const tooFew = sittingOut > 0 && joined - sittingOut - opened < 3;
   // Near the swap, "who hasn't opened" plus the backup list could single out a Santa; only the count (joined - sittingOut - opened) stays.
-  return c.json({ ...m.results[0], ...counts, overdue: windowOpen ? unreceived : 0, notOpened: windowOpen ? [] : notOpened.results, needsBackup: needsBackup.results });
+  return c.json({ ...m.results[0], ...counts, overdue: windowOpen ? unreceived : 0, notOpened: windowOpen || tooFew ? [] : notOpened.results, needsBackup: needsBackup.results });
 });
 
 gifts.post("/api/groups/:id/reveal", async (c) => {

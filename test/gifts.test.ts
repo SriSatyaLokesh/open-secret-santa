@@ -99,7 +99,7 @@ describe("board", () => {
     await outsider(d);
     const b = await api(d.admin, "GET", `/api/groups/${d.id}/board`, undefined, deps);
     expect(b.body).toMatchObject({ joined: 6, sittingOut: 1, opened: 0, sent: 1, received: 1, confirmed: 1, overdue: 0 });
-    expect(b.body.notOpened).toHaveLength(5);
+    expect(b.body.notOpened).toHaveLength(6); // the sitter is listed too
     expect(keys(b.body).filter((k) => /santa/i.test(k))).toEqual([]);
   });
 
@@ -108,6 +108,38 @@ describe("board", () => {
     expect((await api(d.admin, "GET", `/api/groups/${d.id}/board`, undefined, at(49))).body.notOpened).toHaveLength(5);
     const b = (await api(d.admin, "GET", `/api/groups/${d.id}/board`, undefined, at(47))).body;
     expect(b).toMatchObject({ joined: 5, sittingOut: 0, opened: 0, notOpened: [] });
+  });
+});
+
+describe("board sit-out privacy", () => {
+  const get = (d: Awaited<ReturnType<typeof drawn>>) => api(d.admin, "GET", `/api/groups/${d.id}/board`, undefined, deps).then((r) => r.body);
+  const open = (d: Awaited<ReturnType<typeof drawn>>, n: number) =>
+    env.DB.prepare("UPDATE group_members SET opened_match_at = 'x' WHERE group_id = ? AND user_id IN (SELECT user_id FROM group_members WHERE group_id = ? AND sat_out = 0 ORDER BY user_id LIMIT ?)").bind(d.id, d.id, n).run();
+
+  it("with sitters, names show while 3+ wait (sitters included) and hide below that", async () => {
+    const d = await drawn();
+    const o1 = await outsider(d);
+    const o2 = await outsider(d);
+    let b = await get(d);
+    expect(b.notOpened.map((n: any) => n.id)).toEqual(expect.arrayContaining([o1.id, o2.id]));
+    expect(b.notOpened).toHaveLength(7);
+    await open(d, 2); // waiting = 3
+    b = await get(d);
+    expect(b).toMatchObject({ opened: 2, sittingOut: 2 });
+    expect(b.notOpened).toHaveLength(5);
+    expect(b.notOpened.map((n: any) => n.id)).toEqual(expect.arrayContaining([o1.id, o2.id]));
+    await open(d, 3); // waiting = 2
+    expect((await get(d)).notOpened).toEqual([]);
+    await open(d, 5); // waiting = 0
+    expect(await get(d)).toMatchObject({ joined: 7, sittingOut: 2, opened: 5, notOpened: [] });
+  });
+
+  it("with no sitters, names still show at waiting = 1", async () => {
+    const d = await drawn();
+    await open(d, 4);
+    const b = await get(d);
+    expect(b).toMatchObject({ sittingOut: 0, opened: 4 });
+    expect(b.notOpened).toHaveLength(1);
   });
 });
 
