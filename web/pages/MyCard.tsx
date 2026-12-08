@@ -69,6 +69,7 @@ function CardForm({ me, mine, projects: allProjects, members, gift, group, locke
   const [projectList, setProjectList] = useState(allProjects);
   const [never, setNever] = useState(mine.neverPair);
   const [flags, setFlags] = useState({ sitOut: mine.sitOut, gameOptOut: mine.gameOptOut, leaderboardOptIn: mine.leaderboardOptIn });
+  const [satOut, setSatOut] = useState(mine.sitOut); // as saved, for the note under the heading
   const [wish, setWish] = useState(mine.wishlist);
   const [open, setOpen] = useState("projects");
   const [status, setStatus] = useState<"" | "dirty" | "saving" | "saved" | "error">("");
@@ -88,6 +89,7 @@ function CardForm({ me, mine, projects: allProjects, members, gift, group, locke
         // Locked after the draw; sending them would be refused.
         ...(!locked && { projects, neverPair: never, sitOut: flags.sitOut }),
       });
+      if (!locked) setSatOut(flags.sitOut);
       setStatus("saved");
     } catch (e) {
       if (e instanceof ApiError && e.code === "group_locked") {
@@ -127,8 +129,11 @@ function CardForm({ me, mine, projects: allProjects, members, gift, group, locke
   const flag = (k: keyof typeof flags) => ({ checked: flags[k], onChange: (e: { currentTarget: { checked: boolean } }) => dirty(setFlags)({ ...flags, [k]: e.currentTarget.checked }) });
   const choices = (
     <div>
-      <label className="sw"><span className="sw__t">Sit this one out<small>{locked ? LOCK_WHY : "You stay in the group but are left out of the draw."}</small></span>
-        <input type="checkbox" role="switch" {...flag("sitOut")} disabled={locked} /></label>
+      {/* After the draw sitting out can't change; the note under the heading says if you did. */}
+      {!locked && (
+        <label className="sw"><span className="sw__t">Sit this one out<small>You stay in the group but are left out of the draw.</small></span>
+          <input type="checkbox" role="switch" {...flag("sitOut")} /></label>
+      )}
       {group.gameOn && (
         <label className="sw"><span className="sw__t">Skip the guessing game<small>No hints or guesses for you. You still get a gift.</small></span>
           <input type="checkbox" role="switch" {...flag("gameOptOut")} /></label>
@@ -137,8 +142,11 @@ function CardForm({ me, mine, projects: allProjects, members, gift, group, locke
         <input type="checkbox" role="switch" {...flag("leaderboardOptIn")} /></label>
     </div>
   );
-  const all: [string, string, Who, ReactNode, boolean | null][] = [...parts, ["choices", "My choices", "me", choices, null]];
+  // No "who sees this" on the choices: the leaderboard publishes your name.
+  const all: [string, string, Who | null, ReactNode, boolean | null][] = [...parts, ["choices", locked ? "Game and leaderboard" : "Draw, game and leaderboard", null, choices, null]];
   const short: Record<Who, string> = { santa: "Your Santa", group: "Group", me: "Only you", addr: "Your Santa" };
+  const side = (k: string, who: Who | null) => (locked && (k === "projects" || k === "never") ? "Locked" : who ? short[who] : "");
+  const railName = (k: string, t: string) => (k === "about" ? "About me" : t);
   const goTo = (k: string) => { setOpen(k); document.getElementById(`sec-${k}`)?.scrollIntoView({ block: "start" });
     requestAnimationFrame(() => document.querySelector<HTMLElement>(`#sec-${k} > summary`)?.focus());
   };
@@ -150,13 +158,14 @@ function CardForm({ me, mine, projects: allProjects, members, gift, group, locke
         <ul>
           {all.map(([k, t, who, , ok]) => (
             <li key={k}><button type="button" onClick={() => goTo(k)} aria-current={open === k ? "true" : undefined}>
-              <Tick on={!!ok} /><span>{t}<small>{short[who]}</small>{ok !== null && <span className="sr-only">{ok ? ", filled in" : ", not filled in"}</span>}</span>
+              <Tick on={ok} /><span>{railName(k, t)}{side(k, who) && <small>{side(k, who)}</small>}{ok !== null && <span className="sr-only">{ok ? ", filled in" : ", not filled in"}</span>}</span>
             </button></li>
           ))}
         </ul>
       </nav>
       <div className="head grid gap-2">
         <h1>My card</h1>
+        {satOut && <p className="lock" role="note">{locked ? "You sat this one out, so you're not in the draw." : "You're sitting this one out. You won't be in the draw."}</p>}
         <p className="muted">{done} of {parts.length} parts filled in. All are optional.</p>
         <div className="meter" role="progressbar" aria-valuemin={0} aria-valuemax={parts.length} aria-valuenow={done} aria-label="Card progress">
           <i style={{ transform: `scaleX(${done / parts.length})` }} />
@@ -173,8 +182,8 @@ function CardForm({ me, mine, projects: allProjects, members, gift, group, locke
           {all.map(([k, t, who, body, ok]) => (
             <details key={k} id={`sec-${k}`} className="acc" open={open === k}
               onToggle={(e) => { const o = e.currentTarget.open; setOpen((cur) => (o ? k : cur === k ? "" : cur)); }}>
-              <summary>{ok !== null && <Tick on={ok} />}<h2>{t}</h2>{ok !== null && <span className="sr-only">{ok ? "Filled in" : "Not filled in"}</span>}<small>{short[who]}</small></summary>
-              <div className="acc__body"><p className={`priv ${who === "me" ? "priv--me" : ""}`}>{SEES[who]}</p>{body}</div>
+              <summary><Tick on={ok} /><h2>{t}</h2>{ok !== null && <span className="sr-only">{ok ? "Filled in" : "Not filled in"}</span>}{side(k, who) && <small>{side(k, who)}</small>}</summary>
+              <div className="acc__body">{who && <p className={`priv ${who === "me" ? "priv--me" : ""}`}>{SEES[who]}</p>}{body}</div>
             </details>
           ))}
         </div>
@@ -187,8 +196,9 @@ function CardForm({ me, mine, projects: allProjects, members, gift, group, locke
   );
 }
 
-const Tick = ({ on }: { on: boolean }) => (
-  <span className={`tick ${on ? "tick--on" : ""}`} aria-hidden="true">{on && "✓"}</span>
+/** null: a part with nothing to fill in; an invisible tick keeps its title in line with the rest. */
+const Tick = ({ on }: { on: boolean | null }) => (
+  <span className={`tick ${on ? "tick--on" : ""} ${on === null ? "invisible" : ""}`} aria-hidden="true">{on && "✓"}</span>
 );
 
 /** The still tag my Santa reads. Never the address. */
@@ -235,8 +245,8 @@ function Projects({ gid, locked, list, setList, picked, setPicked }:
       ) : <p className="muted">No projects yet. Add the one you work on.</p>}
       {locked ? <Lock /> : (
         <form className="grid gap-2" onSubmit={add}>
-          <div className="flex gap-3 items-end">
-            <div className="grid gap-1 min-w-0 flex-1"><Label htmlFor="np">Not listed? Add a project</Label><Input id="np" name="name" maxLength={60} placeholder="Project name" /></div>
+          <div className="flex flex-wrap gap-3 items-end">
+            <div className="grid gap-1 min-w-0 flex-1 basis-[14rem]"><Label htmlFor="np">Not listed? Add a project</Label><Input id="np" name="name" maxLength={60} placeholder="Project name" /></div>
             <Button variant="secondary" size="sm" type="submit">+ Add project</Button>
           </div>
           <p className="small">New projects are added to the list for everyone.</p>

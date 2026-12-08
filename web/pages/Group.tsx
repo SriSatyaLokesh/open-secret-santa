@@ -19,7 +19,29 @@ export type Group = {
 /** What every tab gets: the group, and a way to re-read it after a change (draw, settings, reveal). */
 export type TabProps = { group: Group; reload: () => Promise<unknown> | void };
 
-const LABELS: Record<string, string> = { card: "My card", giftee: "My giftee", game: "Hint & Guess", admin: "Admin" };
+const LABELS: Record<string, string> = { card: "My card", giftee: "My giftee", game: "Hint & Guess", reveal: "Reveal", admin: "Admin" };
+
+/** The group's sections. Reveal is its own route (/g/:id/reveal), so it shares this bar. */
+const tabsFor = (g: Pick<Group, "drawState" | "role">) => [
+  "card",
+  ...(g.drawState !== "open" ? ["giftee", "game", "reveal"] : []),
+  ...(g.role === "admin" ? ["admin"] : []),
+];
+
+export function GroupTabs({ group, current }: { group: Pick<Group, "id" | "drawState" | "role">; current: string }) {
+  return (
+    <nav className="tabbar" aria-label="Group sections">
+      {tabsFor(group).map((k) => (
+        <Link key={k} to={k === "card" ? `/g/${group.id}` : `/g/${group.id}/${k}`} aria-current={k === current ? "page" : undefined}>{LABELS[k]}</Link>
+      ))}
+    </nav>
+  );
+}
+
+/** The group's name in the top bar, after the wordmark. Wraps rather than truncates (WCAG 1.4.10). */
+export const GroupLink = ({ id, name }: { id: string; name: string }) => (
+  <Link className="inline-flex items-center min-w-0 min-h-11 text-sm min-[520px]:text-base font-medium text-muted leading-tight no-underline hover:underline hover:text-ink [overflow-wrap:anywhere]" to={`/g/${id}`}>{name}</Link>
+);
 
 export function Group() {
   const { id = "", tab } = useParams();
@@ -61,25 +83,15 @@ export function Group() {
       </div>
     );
 
-  const drawn = group.drawState !== "open";
-  const tabs: [string, string][] = [
-    ["card", LABELS.card],
-    ...(drawn ? [["giftee", LABELS.giftee], ["game", LABELS.game]] as [string, string][] : []),
-    ...(group.role === "admin" ? [["admin", LABELS.admin]] as [string, string][] : []),
-  ];
   const current = tab ?? "card";
-  if (!tabs.some(([k]) => k === current)) return <Navigate to={`/g/${id}`} replace />;
+  if (!tabsFor(group).includes(current)) return <Navigate to={`/g/${id}`} replace />;
   const props = { group, reload: load };
 
   return (
     <div className="app">
-      <Topbar><Link className="inline-flex items-center min-w-0 min-h-11 text-sm min-[520px]:text-base font-medium text-muted leading-tight no-underline hover:underline hover:text-ink [overflow-wrap:anywhere]" to={`/g/${id}`}>{group.name}</Link></Topbar>
+      <Topbar><GroupLink id={id} name={group.name} /></Topbar>
       <main id="main" tabIndex={-1} className="grid gap-(--space-lg) min-w-0">
-        <nav className="tabbar" aria-label="Group sections">
-          {tabs.map(([k, label]) => (
-            <Link key={k} to={k === "card" ? `/g/${id}` : `/g/${id}/${k}`} aria-current={k === current ? "page" : undefined}>{label}</Link>
-          ))}
-        </nav>
+        <GroupTabs group={group} current={current} />
         {current === "card" ? <MyCard key={id} {...props} />
           : current === "giftee" ? <Giftee key={id} {...props} />
           : current === "admin" ? <Admin key={id} {...props} />

@@ -134,13 +134,16 @@ function Board({ as, url, data, people, draft, setDraft, reload }: {
   return (
     <div className="grid gap-4 d:gap-6 d:grid-cols-[minmax(0,1fr)_340px] items-start">
       <aside className="grid gap-4 d:col-start-2 d:row-start-1 d:sticky d:top-4">
-        <section className={`${tagClass("still")} gap-3 pt-10 d:pt-16`} aria-label="What you have left">
-          <p role="status" aria-atomic="true">
-            <strong>{data.left.mine} of 10</strong> messages left
-            {data.left.guesses !== null && !found && <> · <strong>{data.left.guesses} of {guessCap}</strong> guesses left</>}
-          </p>
-          <Segs left={data.left.mine} total={10} />
-          {data.left.guesses !== null && !found && guessCap > 0 && <Segs left={data.left.guesses} total={guessCap} />}
+        <section className={`${tagClass("still")} gap-3 pt-10 d:pt-16 d:mt-0`} aria-label="What you have left">
+          {/* each count sits right above its own bar */}
+          <div className="grid gap-2" role="status" aria-atomic="true">
+            <p><strong>{data.left.mine} of 10</strong> messages left</p>
+            <Segs left={data.left.mine} total={10} />
+            {data.left.guesses !== null && !found && <>
+              <p className="mt-2"><strong>{data.left.guesses} of {guessCap}</strong> guesses left</p>
+              {guessCap > 0 && <Segs left={data.left.guesses} total={guessCap} />}
+            </>}
+          </div>
         </section>
         {data.closed && <Alert variant="notice" role="status">This thread is closed.</Alert>}
       </aside>
