@@ -53,3 +53,5 @@
 .kind:not(.kind--hint, .kind--answer) { @variant dark { background: color-mix(in oklab, var(--color-ink) 7%, var(--color-card)); } }
 /* a disabled primary button is flat paper; in dark that paper sits just above the card, not sunk into it */
 [data-slot="button"][data-variant="default"]:is(:disabled, [aria-disabled="true"]) { @variant dark { background-color: color-mix(in oklab, var(--color-ink) 7%, var(--color-card)); } }
+/* empty progress tracks: paper-3 is a black hole on the card; rule reads as an empty groove */
+:is(.bar, .meter) { @variant dark { background: var(--color-rule); } }
