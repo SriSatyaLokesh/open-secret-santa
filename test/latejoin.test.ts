@@ -1,0 +1,111 @@
+import { env } from "cloudflare:workers";
+import { describe, expect, it } from "vitest";
+import { api, createUser } from "./helpers";
+
+const deps = { now: () => new Date("2026-12-01T00:00:00Z") };
+const sql = (q: string, ...a: unknown[]) => env.DB.prepare(q).bind(...a);
+const one = (q: string, ...a: unknown[]) => sql(q, ...a).first<any>();
+const rows = async (gid: string) => (await sql("SELECT id, santa_id s, giftee_id g, handed_on_at h FROM assignments WHERE group_id = ? ORDER BY id", gid).all<any>()).results;
+
+/** A drawn group of 3 with a known cycle u0->u1->u2->u0; row ids are `${gid}-${i}` (keyed by Santa index). */
+async function drawn() {
+  const admin = await createUser("Admin");
+  const r = await api(admin, "POST", "/api/groups", { name: "T", budgetMin: 1, budgetMax: 2, exchangeDate: "2026-12-24" }, deps);
+  const u = [admin];
+  for (let i = 1; i < 3; i++) {
+    const m = await createUser(`M${i}`);
+    await api(m, "POST", `/api/join/${r.body.code}`, undefined, deps);
+    u.push(m);
+  }
+  const id = r.body.id as string;
+  await env.DB.batch([
+    ...u.map((s, i) => sql("INSERT INTO assignments (id, group_id, santa_id, giftee_id) VALUES (?, ?, ?, ?)", `${id}-${i}`, id, s.id, u[(i + 1) % 3].id)),
+    sql("UPDATE groups SET draw_state = 'drawn', participants_at_draw = 3 WHERE id = ?", id),
+  ]);
+  return { id, code: r.body.code as string, u };
+}
+const opened = (gid: string, uid: string) => sql("UPDATE group_members SET opened_match_at = 'x' WHERE group_id = ? AND user_id = ?", gid, uid).run();
+const join = async (code: string, d: object = deps) => {
+  const n = await createUser("New");
+  return { n, r: await api(n, "POST", `/api/join/${code}`, undefined, d) };
+};
+
+describe("join after the draw", () => {
+  it("late join splices into an unopened, message-free pair", async () => {
+    const { id, code, u } = await drawn();
+    await opened(id, u[0].id);
+    await opened(id, u[1].id); // only u2->u0 is splice-able
+    const { n, r } = await join(code);
+    expect(r).toEqual({ status: 200, body: { id } });
+    const a = await rows(id);
+    expect(a.map((x: any) => [x.s, x.g, x.h])).toEqual(expect.arrayContaining([[u[2].id, n.id, null], [n.id, u[0].id, null]]));
+    expect(a.find((x: any) => x.s === u[2].id && x.g === u[0].id)).toBeUndefined();
+    expect(a).toHaveLength(4);
+    expect((await one("SELECT participants_at_draw p FROM groups WHERE id = ?", id)).p).toBe(4);
+    const g = await api(u[2], "POST", `/api/groups/${id}/giftee`, undefined, deps);
+    expect([g.body.giftee.id, g.body.handedOn]).toEqual([n.id, false]);
+    expect((await api(n, "POST", `/api/groups/${id}/giftee`, undefined, deps)).body.giftee.id).toBe(u[0].id);
+  });
+
+  it("works in a locked group", async () => {
+    const { id, code } = await drawn();
+    await sql("UPDATE groups SET draw_state = 'locked' WHERE id = ?", id).run();
+    expect((await join(code)).r).toEqual({ status: 200, body: { id } });
+    expect(await rows(id)).toHaveLength(4);
+  });
+
+  it("skips pairs with messages", async () => {
+    const { id, code, u } = await drawn();
+    await opened(id, u[0].id);
+    await sql("INSERT INTO messages (id, assignment_id, sender_role, kind, body, created_at) VALUES ('m', ?, 'santa', 'hint', 'hi', 'x')", `${id}-2`).run();
+    const { n, r } = await join(code);
+    expect(r.status).toBe(200);
+    const a = await rows(id);
+    expect(a.find((x: any) => x.id === `${id}-2`)).toMatchObject({ s: u[2].id, g: u[0].id });
+    expect(a.map((x: any) => [x.s, x.g])).toEqual(expect.arrayContaining([[u[1].id, n.id], [n.id, u[2].id]]));
+  });
+
+  it("refuses when every Santa has opened", async () => {
+    const { id, code, u } = await drawn();
+    for (const m of u) await opened(id, m.id);
+    const { n, r } = await join(code);
+    expect(r).toEqual({ status: 409, body: { error: { code: "group_locked", message: "Everyone has opened their match, so this group can't take new people." } } });
+    expect(await one("SELECT 1 x FROM group_members WHERE group_id = ? AND user_id = ?", id, n.id)).toBeNull();
+  });
+
+  it("refuses inside the 48h window", async () => {
+    const { id, code } = await drawn();
+    const { revealAt } = await one("SELECT reveal_at revealAt FROM groups WHERE id = ?", id);
+    const { r } = await join(code, { now: () => new Date(Date.parse(revealAt) - 36e5) });
+    expect(r).toEqual({ status: 409, body: { error: { code: "group_locked", message: "It's too close to the exchange to join." } } });
+    expect(await rows(id)).toHaveLength(3);
+  });
+
+  it("refuses after reveal", async () => {
+    const { id, code } = await drawn();
+    await sql("UPDATE groups SET draw_state = 'revealed' WHERE id = ?", id).run();
+    const { r } = await join(code);
+    expect([r.status, r.body.error.code]).toEqual([409, "group_locked"]);
+  });
+
+  it("full group -> group_full, assignments unchanged", async () => {
+    const { id, code } = await drawn();
+    const ids = Array.from({ length: 97 }, () => crypto.randomUUID());
+    await env.DB.batch(ids.flatMap((uid) => [
+      sql("INSERT INTO users (id, google_sub, email, name, created_at) VALUES (?, ?, 'f@x', 'F', 'x')", uid, `sub-${uid}`),
+      sql("INSERT INTO group_members (group_id, user_id, role, joined_at) VALUES (?, ?, 'member', 'x')", id, uid),
+    ]));
+    const before = await rows(id);
+    const { r } = await join(code);
+    expect([r.status, r.body.error.code]).toEqual([409, "group_full"]);
+    expect(await rows(id)).toEqual(before);
+    expect((await one("SELECT count(*) n FROM group_members WHERE group_id = ?", id)).n).toBe(100);
+    expect((await one("SELECT participants_at_draw p FROM groups WHERE id = ?", id)).p).toBe(3);
+  });
+
+  it("already a member -> { id }", async () => {
+    const { id, code, u } = await drawn();
+    expect(await api(u[1], "POST", `/api/join/${code}`, undefined, deps)).toEqual({ status: 200, body: { id } });
+    expect(await rows(id)).toHaveLength(3);
+  });
+});
