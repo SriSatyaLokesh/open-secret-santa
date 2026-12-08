@@ -250,7 +250,7 @@ function Settings({ group, reload }: TabProps) {
           <div className="grid gap-1 min-w-0"><Label htmlFor="s-max">Budget up to (₹)</Label><Input id="s-max" name="budgetMax" type="number" inputMode="numeric" required min={1} step={1} defaultValue={group.budgetMax} /></div>
         </div>
         <div className="grid gap-1 min-w-0"><Label htmlFor="s-rules">House rules</Label><Textarea id="s-rules" name="houseRules" maxLength={1000} defaultValue={group.houseRules} /></div>
-        <div className="grid gap-1 min-w-0"><Label htmlFor="s-date">Exchange date</Label><Input id="s-date" name="exchangeDate" type="date" required defaultValue={group.exchangeDate} /></div>
+        <div className="grid gap-1 min-w-0"><Label htmlFor="s-date">Exchange date</Label><Input id="s-date" name="exchangeDate" type="date" required readOnly={group.drawState !== "open"} defaultValue={group.exchangeDate} /></div>
         <Label className="flex gap-3 items-start min-h-11 cursor-pointer text-base text-ink">
           <Checkbox name="gameOn" defaultChecked={group.gameOn} />
           <span><b className="block font-semibold">Hint &amp; Guess</b><span className="small">Anonymous hints and guessing between each Santa and giftee.</span></span>
