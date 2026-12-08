@@ -27,14 +27,12 @@ describe("DELETE /api/me", () => {
     const rows = await draw(g);
     const pair = rows.find((r) => r.santa_id !== g.admin.id && r.giftee_id !== g.admin.id)!; // board hides the viewer's own backup flag
     const santa = g.members.find((m) => m.id === pair.santa_id)!;
-    const giftee = g.members.find((m) => m.id === pair.giftee_id)!;
     const del = await (await import("../worker/index")).makeApp(deps).request("/api/me", { method: "DELETE", headers: { cookie: santa.cookie } }, env);
     expect(del.status).toBe(200);
     expect(await del.json()).toEqual({ ok: true });
     expect(del.headers.get("set-cookie")).toMatch(/ss_session=;/);
     expect((await api(santa, "GET", "/api/me")).status).toBe(401);
     expect((await env.DB.prepare("SELECT COUNT(*) n FROM assignments WHERE santa_id = ? OR giftee_id = ?").bind(santa.id, santa.id).first<any>()).n).toBe(0);
-    void giftee;
   });
 
   // Owner decision 2026-12-08: the flag is set at deletion but only surfaces at the normal overdue time, so the admin can't tie it to the deletion.
@@ -72,10 +70,25 @@ describe("DELETE /api/me", () => {
     expect(r.body.giftee.id).toBe(gg.id);
   });
 
-  it("deleting falls back to backup when S already sends to G's Santa target", async () => {
+  const flagged = (gid: string, gifteeId: string) => env.DB.prepare("SELECT santa_id, backup_needed FROM assignments WHERE group_id = ? AND giftee_id = ?").bind(gid, gifteeId).first<any>();
+  const later = { now: () => new Date("2026-12-19T00:00:00Z") };
+
+  it("deleting falls back to backup when S already sent to X; the flag surfaces only inside the window", async () => {
+    const g = await cycle(5);
+    const [s, x, gg] = [g.members[1], g.members[2], g.members[3]];
+    await env.DB.prepare("UPDATE assignments SET sent_at = 's' WHERE id = ?").bind(`${g.id}-1`).run();
+    expect((await api(x, "DELETE", "/api/me", undefined, later)).status).toBe(200);
+    expect(await flagged(g.id, gg.id)).toEqual({ santa_id: null, backup_needed: 1 });
+    expect((await giftee(s, g.id)).body).toMatchObject({ giftee: null, reason: "giftee_left" });
+    expect((await boardAt(g, "2026-12-19T00:00:00Z")).body.needsBackup).toEqual([]);
+    expect((await boardAt(g, "2026-12-23T00:00:00Z")).body.needsBackup).toEqual([{ id: gg.id, name: gg.name }]);
+  });
+
+  it("deleting falls back to backup when hand-on would repeat a pair (3-cycle)", async () => {
     const g = await cycle(3); // A->B->C->A; B leaves: A->C would pair with C->A
     expect((await api(g.members[1], "DELETE", "/api/me", undefined, deps)).status).toBe(200);
     expect((await giftee(g.members[0], g.id)).body).toMatchObject({ giftee: null, reason: "giftee_left" });
+    expect(await flagged(g.id, g.members[2].id)).toEqual({ santa_id: null, backup_needed: 1 });
   });
 
   it("a Santa whose gift was already received, or in a revealed group, is not flagged", async () => {
