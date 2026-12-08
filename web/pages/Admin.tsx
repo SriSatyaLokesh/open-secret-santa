@@ -340,7 +340,7 @@ function BudgetPoll({ group, reload }: TabProps) {
       setMsg([ok, true]);
       if (path === "/apply") await reload();
     } catch (e) {
-      setMsg([e instanceof ApiError && e.code === "invalid_input" && !path ? "Each option needs whole rupees above 0, with the first amount no more than the second." : said(e), false]);
+      setMsg([e instanceof ApiError && e.code === "invalid_input" && method === "PUT" ? "Each option needs whole rupees above 0, with the first amount no more than the second." : said(e), false]);
       if (e instanceof ApiError && e.code === "group_locked") reload();
     }
     await load();
@@ -353,7 +353,7 @@ function BudgetPoll({ group, reload }: TabProps) {
   const opts = poll.options;
   return (
     <section className="grid gap-3 d:max-w-[640px] border-t border-rule pt-4 mt-4" aria-labelledby="poll-h">
-      <h2 id="poll-h" tabIndex={-1} className="text-md">{opts ? "Budget poll" : "Ask the group about the budget"}</h2>
+      <h3 id="poll-h" tabIndex={-1} className="text-md">{opts ? "Budget poll" : "Ask the group about the budget"}</h3>
       <p className="small">Votes are anonymous. You see totals only, never who picked what.</p>
       {opts ? (
         <>

@@ -46,6 +46,12 @@ export const loadTrouble = (e: unknown) =>
   e instanceof ApiError && e.code !== "network" ? "Something went wrong on our side. Try again." : "Your connection may have dropped. Nothing was lost.";
 
 export type Poll = { options: [number, number][] | null; myVote: number | null; counts: number[] | null; voted: number };
-export const range = ([a, b]: [number, number]) => `${inr(a)}–${b.toLocaleString("en-IN")}`;
-/** A refusal the server explained (400/409) reads better than a generic retry. */
-export const said = (e: unknown) => (e instanceof ApiError && e.status >= 400 && e.status < 500 ? e.message : "That didn't go through. Try again.");
+export const range = ([a, b]: [number, number]) => `${inr(a)} to ${inr(b)}`;
+const POLL_ERR: Record<string, string> = {
+  no_poll: "The poll has closed.",
+  group_locked: "Names have been drawn, so the poll is closed.",
+  forbidden: "Only an admin can do that.",
+  invalid_input: "That option isn't in the poll any more. Reload and try again.",
+};
+/** Poll refusals as sentences; anything else is a plain retry. */
+export const said = (e: unknown) => (e instanceof ApiError && POLL_ERR[e.code]) || "That didn't go through. Try again.";

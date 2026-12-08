@@ -370,8 +370,10 @@ function BudgetPoll({ gid, reloadGroup }: { gid: string; reloadGroup: () => void
   const load = () => api<Poll>("GET", url).then((p) => { setPoll(p); setPick(p.myVote); });
   // A poll is optional extra; if it can't load, the card page works without it.
   useEffect(() => { load().catch(() => {}); }, [url]);
-  if (!poll?.options) return null;
-  const opts = poll.options;
+  // A poll that closed under you keeps the card just long enough to say so.
+  if (!poll?.options && !error) return null;
+  const opts = poll?.options;
+  const focusHead = () => requestAnimationFrame(() => document.getElementById("bp-h")?.focus());
   const vote = async (e: FormEvent) => {
     e.preventDefault();
     setBusy(true);
@@ -385,28 +387,29 @@ function BudgetPoll({ gid, reloadGroup }: { gid: string; reloadGroup: () => void
     } catch (err) {
       setError(said(err));
       if (err instanceof ApiError && err.code === "group_locked") reloadGroup();
+      if (err instanceof ApiError && err.code === "no_poll") load().catch(() => {}); // drops the dead form; the card keeps just the message
     }
     setBusy(false);
-    requestAnimationFrame(() => document.getElementById("bp-h")?.focus()); // the form is replaced, or Vote was disabled while busy
+    focusHead(); // the form is replaced, or Vote was disabled while busy
   };
-  const n = (i: number) => poll.counts?.[i] ?? 0;
+  const n = (i: number) => poll?.counts?.[i] ?? 0;
   return (
     <Card asChild className="grid gap-3"><section aria-labelledby="bp-h">
       <div className="grid gap-1">
         <h2 id="bp-h" tabIndex={-1}>Budget poll</h2>
         <p className="muted">Your organiser is asking what everyone would like to spend. Your vote is anonymous: nobody, the organiser included, sees who picked what.</p>
       </div>
-      {poll.myVote != null && !changing ? (
+      {!opts ? null : poll!.myVote != null && !changing ? (
         <>
           <ul className="rows">
             {opts.map((o, i) => (
               <li key={i} className="row">
-                <span className="flex flex-wrap items-center gap-2"><span className="font-semibold tabular-nums">{range(o)}</span>{i === poll.myVote && <Badge variant="mint">Your vote</Badge>}</span>
+                <span className="flex flex-wrap items-center gap-2"><span className="font-semibold tabular-nums">{range(o)}</span>{i === poll!.myVote && <Badge variant="mint">Your vote</Badge>}</span>
                 <span className="small tabular-nums">{n(i)} {n(i) === 1 ? "vote" : "votes"}</span>
               </li>
             ))}
           </ul>
-          <p className="small tabular-nums">{poll.voted} voted so far. The organiser sets the budget.</p>
+          <p className="small tabular-nums">{poll!.voted} voted so far. The organiser sets the budget.</p>
           <Button variant="secondary" size="sm" className="justify-self-start" type="button" onClick={() => { setSaved(""); setChanging(true); }}>Change vote</Button>
         </>
       ) : (
@@ -420,7 +423,10 @@ function BudgetPoll({ gid, reloadGroup }: { gid: string; reloadGroup: () => void
               </label>
             ))}
           </fieldset>
-          <Button className="justify-self-start" type="submit" disabled={busy}>Vote</Button>
+          <div className="flex flex-wrap gap-2">
+            <Button type="submit" disabled={busy}>Vote</Button>
+            {changing && <Button variant="secondary" type="button" onClick={() => { setChanging(false); setPick(poll!.myVote); setError(""); focusHead(); }}>Keep my vote</Button>}
+          </div>
         </form>
       )}
       <p className="text-sm text-mint-deep" role="status">{saved}</p>
