@@ -31,7 +31,7 @@ describe("draw", () => {
     expect((await api(admin, "POST", `/api/groups/${id}/draw`, undefined, deps)).status).toBe(200);
     expect(await rows(id)).toHaveLength(5);
 
-    expect((await api(members[1], "GET", `/api/groups/${id}/giftee`, undefined, deps)).status).toBe(200);
+    expect((await api(members[1], "POST", `/api/groups/${id}/giftee`, undefined, deps)).status).toBe(200);
     const before = await rows(id);
     const again = await api(admin, "POST", `/api/groups/${id}/draw`, undefined, deps);
     expect([again.status, again.body.error.code]).toEqual([409, "group_locked"]);
@@ -69,7 +69,7 @@ describe("draw", () => {
     const r = await api(members[1], "POST", `/api/groups/${id}/draw`, undefined, deps);
     expect([r.status, r.body.error.code]).toEqual([403, "forbidden"]);
     const out = await createUser("Out");
-    for (const [m, p, b] of [["POST", "draw"], ["GET", "giftee"], ["POST", "claims", { itemId: "x" }], ["DELETE", "claims/x"]] as any) {
+    for (const [m, p, b] of [["POST", "draw"], ["POST", "giftee"], ["POST", "claims", { itemId: "x" }], ["DELETE", "claims/x"]] as any) {
       const x = await api(out, m, `/api/groups/${id}/${p}`, b, deps);
       expect([p, x.status, x.body.error.code]).toEqual([p, 404, "not_found"]);
     }
@@ -77,13 +77,13 @@ describe("draw", () => {
 
   it("sat-out members are not drawn; they get 404 on /giftee; undrawn gets 409", async () => {
     const { id, admin, members } = await team(5);
-    expect((await api(members[1], "GET", `/api/groups/${id}/giftee`)).body.error.code).toBe("not_ready");
+    expect((await api(members[1], "POST", `/api/groups/${id}/giftee`)).body.error.code).toBe("not_ready");
     const extra = await createUser("Sit");
     const code = (await env.DB.prepare("SELECT code FROM groups WHERE id = ?").bind(id).first<any>()).code;
     await api(extra, "POST", `/api/join/${code}`);
     await api(extra, "PUT", `/api/groups/${id}/me`, { sitOut: true });
     expect((await api(admin, "POST", `/api/groups/${id}/draw`, undefined, deps)).body).toEqual({ participants: 5 });
-    expect((await api(extra, "GET", `/api/groups/${id}/giftee`)).status).toBe(404);
+    expect((await api(extra, "POST", `/api/groups/${id}/giftee`)).status).toBe(404);
   });
 });
 
@@ -103,7 +103,7 @@ describe("giftee view and claims", () => {
     const t = await drawn();
     await env.DB.prepare("INSERT OR IGNORE INTO member_cards (group_id, user_id, address) VALUES (?, ?, 'Giftee St')").bind(t.id, t.giftee.id).run();
     await env.DB.prepare("UPDATE member_cards SET address = 'Giftee St' WHERE group_id = ? AND user_id = ?").bind(t.id, t.giftee.id).run();
-    const r = await api(t.santa, "GET", `/api/groups/${t.id}/giftee`, undefined, deps);
+    const r = await api(t.santa, "POST", `/api/groups/${t.id}/giftee`, undefined, deps);
     expect(r.status).toBe(200);
     expect(r.body.giftee).toMatchObject({ id: t.giftee.id, name: t.giftee.name, card: { address: "Giftee St" } });
     expect(r.body.giftee.wishlist).toEqual([{ id: t.item.id, title: "Mug", link: null, price: null, notes: "", buyingByMe: false }]);
@@ -119,7 +119,7 @@ describe("giftee view and claims", () => {
 
   it("giftee route opens and locks for the caller; a sat-out caller locks nothing", async () => {
     const t = await drawn();
-    const r = await api(t.santa, "GET", `/api/groups/${t.id}/giftee`, undefined, deps);
+    const r = await api(t.santa, "POST", `/api/groups/${t.id}/giftee`, undefined, deps);
     expect(r.body.giftee.id).toBe(t.pair.giftee_id);
     expect((await api(t.admin, "GET", `/api/groups/${t.id}`)).body.drawState).toBe("locked");
     const s = await team(5);
@@ -127,7 +127,7 @@ describe("giftee view and claims", () => {
     await api(x, "POST", `/api/join/${(await env.DB.prepare("SELECT code FROM groups WHERE id = ?").bind(s.id).first<any>()).code}`);
     await api(x, "PUT", `/api/groups/${s.id}/me`, { sitOut: true });
     await api(s.admin, "POST", `/api/groups/${s.id}/draw`, undefined, deps);
-    expect((await api(x, "GET", `/api/groups/${s.id}/giftee`)).status).toBe(404);
+    expect((await api(x, "POST", `/api/groups/${s.id}/giftee`)).status).toBe(404);
     expect((await api(s.admin, "GET", `/api/groups/${s.id}`)).body.drawState).toBe("drawn");
     const o = await env.DB.prepare("SELECT opened_match_at o FROM group_members WHERE group_id = ? AND user_id = ?").bind(s.id, x.id).first<any>();
     expect(o.o).toBeNull();
@@ -145,7 +145,7 @@ describe("giftee view and claims", () => {
   it("giftee with no card gets empty card; owner's wishlist has no claim fields", async () => {
     const t = await drawn();
     await env.DB.prepare("DELETE FROM member_cards WHERE group_id = ? AND user_id = ?").bind(t.id, t.giftee.id).run();
-    const r = await api(t.santa, "GET", `/api/groups/${t.id}/giftee`, undefined, deps);
+    const r = await api(t.santa, "POST", `/api/groups/${t.id}/giftee`, undefined, deps);
     expect(r.body.giftee.card).toEqual({ about: "", allergies: "", pleaseNo: "", address: null });
     await api(t.santa, "POST", `/api/groups/${t.id}/claims`, { itemId: t.item.id });
     const me = await api(t.giftee, "GET", `/api/groups/${t.id}/me`);
@@ -158,7 +158,7 @@ describe("giftee view and claims", () => {
     expect((await api(t.santa, "POST", url, { itemId: t.item.id })).status).toBe(201);
     expect((await api(t.santa, "POST", url, { itemId: t.item.id })).status).toBe(200);
     expect((await env.DB.prepare("SELECT count(*) n FROM claims WHERE item_id = ?").bind(t.item.id).first<any>()).n).toBe(1);
-    expect((await api(t.santa, "GET", `/api/groups/${t.id}/giftee`, undefined, deps)).body.giftee.wishlist[0].buyingByMe).toBe(true);
+    expect((await api(t.santa, "POST", `/api/groups/${t.id}/giftee`, undefined, deps)).body.giftee.wishlist[0].buyingByMe).toBe(true);
     const other = t.members.find((m) => m.id !== t.santa.id && m.id !== t.giftee.id)!;
     const theirs = await api(other, "POST", `/api/groups/${t.id}/wishlist`, { title: "Pen" });
     expect((await api(t.santa, "POST", url, { itemId: theirs.body.id })).status).toBe(404);
@@ -170,7 +170,7 @@ describe("giftee view and claims", () => {
   it("derives gift state and overdue from reveal_at - 48h", async () => {
     const t = await drawn();
     const at = (h: number) => ({ now: () => new Date(REVEAL - h * 36e5) });
-    const get = (h: number) => api(t.santa, "GET", `/api/groups/${t.id}/giftee`, undefined, at(h));
+    const get = (h: number) => api(t.santa, "POST", `/api/groups/${t.id}/giftee`, undefined, at(h));
     expect((await get(47)).body.gift.overdue).toBe(true);
     expect((await get(49)).body.gift.overdue).toBe(false);
     const set = (sql: string) => env.DB.prepare(`UPDATE assignments SET ${sql} WHERE group_id = ? AND santa_id = ?`).bind(t.id, t.santa.id).run();

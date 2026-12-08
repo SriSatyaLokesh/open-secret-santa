@@ -30,7 +30,8 @@ drawRoutes.post("/api/groups/:id/draw", async (c) => {
   return out[out.length - 1].meta.changes ? c.json({ participants: participants.length }) : locked();
 });
 
-drawRoutes.get("/api/groups/:id/giftee", async (c) => {
+// POST: opening records opened_match_at and locks the draw, so it must not be a GET (prefetch, link previews, CSRF).
+drawRoutes.post("/api/groups/:id/giftee", async (c) => {
   const [gid, uid, DB] = [c.req.param("id"), c.var.user.id, c.env.DB];
   const g = (await DB.prepare("SELECT draw_state s, reveal_at r FROM groups WHERE id = ?").bind(gid).first<{ s: string; r: string }>())!;
   if (g.s === "open") return fail(c, 409, "not_ready", "The draw has not happened yet");

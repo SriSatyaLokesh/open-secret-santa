@@ -30,7 +30,7 @@ export function Giftee({ group }: TabProps) {
   const [tab, setTab] = useState<Tab>("read");
   const [sheetOpen, setSheetOpen] = useState(false);
   const [claimErr, setClaimErr] = useState("");
-  const load = () => { setError(null); api<Data>("GET", `/api/groups/${group.id}/giftee`).then(setData, setError); };
+  const load = () => { setError(null); api<Data>("POST", `/api/groups/${group.id}/giftee`).then(setData, setError); };
   useEffect(load, [group.id]);
 
   if (error?.status === 404)
