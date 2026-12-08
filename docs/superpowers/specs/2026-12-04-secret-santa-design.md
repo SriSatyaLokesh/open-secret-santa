@@ -162,7 +162,7 @@ Counts only, never names tied to pairs: joined, sitting out, opened match, sent,
 At 9:00 on the exchange date in the group's time zone (default IST) via cron, or earlier when the admin presses Reveal, every member sees **their own Santa only**. Nobody — including the admin — ever sees the full list of pairs, before or after reveal [call]. The leaderboard shows only names that opted in. Reveal modes (party/private/none) are post-launch.
 
 ### 7.8 Account and data
-- Delete my account: allowed at any time; removes the person from all groups. If they were a Santa in a drawn, unrevealed group, their giftee's missing-gift flag is raised to the admin **immediately and without needing the giftee's opt-in** ("Priya needs a backup gift"), so nobody is left out. Full repair flow is post-launch [call].
+- Delete my account: allowed at any time; removes the person from all groups. If they were a Santa in a drawn, unrevealed group, their giftee's missing-gift flag is flagged without needing the giftee's opt-in, but the flag reaches the admin only at the normal overdue time (the 48h window before reveal), so the admin can't tie it to the deletion ("Priya needs a backup gift") `[owner, 2026-12-08]`. Full repair flow is post-launch [call].
 - Addresses purged 30 days after reveal; all group data 60 days after reveal [call: default, owner hasn't decided].
 - Privacy notice and 18+ confirmation at first sign-in.
 

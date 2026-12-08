@@ -226,7 +226,10 @@ describe("privacy sweep (spec §8)", () => {
     const b = await api(d.u[0], "GET", `/api/groups/${d.gid}/board`, undefined, deps);
     const name = (i: number) => ({ id: d.u[i].id, name: d.u[i].name });
     // One sitter and only one player still waiting: names hide so the survivors don't single anyone out.
-    expect(b.body).toEqual({ joined: 8, sittingOut: 1, opened: 6, sent: 2, received: 1, confirmed: 1, overdue: 0, notOpened: [], needsBackup: [name(5)] });
+    // needsBackup stays empty until the overdue window opens (owner decision 2026-12-08, so a deleted Santa's flag can't be tied to the deletion).
+    expect(b.body).toEqual({ joined: 8, sittingOut: 1, opened: 6, sent: 2, received: 1, confirmed: 1, overdue: 0, notOpened: [], needsBackup: [] });
+    const inWindow = await api(d.u[0], "GET", `/api/groups/${d.gid}/board`, undefined, { now: () => new Date("2026-12-23T00:00:00Z") });
+    expect(inWindow.body.needsBackup).toEqual([name(5)]);
     expect((await api(d.u[3], "GET", `/api/groups/${d.gid}/board`, undefined, deps)).status).toBe(403);
   });
 

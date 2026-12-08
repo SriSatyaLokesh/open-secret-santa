@@ -33,10 +33,29 @@ describe("DELETE /api/me", () => {
     expect(await del.json()).toEqual({ ok: true });
     expect(del.headers.get("set-cookie")).toMatch(/ss_session=;/);
     expect((await api(santa, "GET", "/api/me")).status).toBe(401);
-    const board = await api(g.admin, "GET", `/api/groups/${g.id}/board`, undefined, deps);
-    expect(board.body.needsBackup).toEqual([{ id: giftee.id, name: giftee.name }]);
     await api(g.admin, "POST", `/api/groups/${g.id}/reveal`, undefined, deps);
     expect((await api(giftee, "GET", `/api/groups/${g.id}/my-santa`, undefined, deps)).body).toEqual({ santa: null });
+  });
+
+  // Owner decision 2026-12-08: the flag is set at deletion but only surfaces at the normal overdue time, so the admin can't tie it to the deletion.
+  const deleteOne = async () => {
+    const g = await group(5);
+    const rows = await draw(g);
+    const pair = rows.find((r) => r.santa_id !== g.admin.id && r.giftee_id !== g.admin.id)!;
+    const giftee = g.members.find((m) => m.id === pair.giftee_id)!;
+    await api(g.members.find((m) => m.id === pair.santa_id)!, "DELETE", "/api/me", undefined, { now: () => new Date("2026-12-19T00:00:00Z") });
+    return { g, giftee };
+  };
+  const boardAt = (g: Awaited<ReturnType<typeof group>>, now: string) => api(g.admin, "GET", `/api/groups/${g.id}/board`, undefined, { now: () => new Date(now) });
+
+  it("deleted Santa: board shows no backup need before the overdue window", async () => {
+    const { g } = await deleteOne();
+    expect((await boardAt(g, "2026-12-19T00:00:00Z")).body.needsBackup).toEqual([]);
+  });
+
+  it("deleted Santa: board shows the giftee once the overdue window opens", async () => {
+    const { g, giftee } = await deleteOne();
+    expect((await boardAt(g, "2026-12-23T00:00:00Z")).body.needsBackup).toEqual([{ id: giftee.id, name: giftee.name }]);
   });
 
   it("a Santa whose gift was already received, or in a revealed group, is not flagged", async () => {
