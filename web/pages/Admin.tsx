@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent } from "react";
-import { api, ApiError, fmtDate } from "../api";
+import { api, ApiError, loadTrouble, fmtDate } from "../api";
 import { GiftTag } from "../components/GiftTag";
 import { Alert } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
@@ -26,14 +26,14 @@ export function Admin({ group, reload }: TabProps) {
   const gid = group.id;
   const [board, setBoard] = useState<Board | null>(null);
   const [reports, setReports] = useState<(Report & { closed?: boolean })[]>([]);
-  const [failed, setFailed] = useState(false);
+  const [failed, setFailed] = useState<unknown>(false);
   const [confirm, setConfirm] = useState<"" | "draw" | "reveal">("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState({ at: "", msg: "" });
   const load = () => {
     setFailed(false);
     Promise.all([api<Board>("GET", `/api/groups/${gid}/board`), api<Report[]>("GET", `/api/groups/${gid}/admin/reports`)])
-      .then(([b, r]) => { setBoard(b); setReports(r); }, () => setFailed(true));
+      .then(([b, r]) => { setBoard(b); setReports(r); }, (e) => setFailed(e));
   };
   useEffect(load, [gid, group.drawState]);
 
@@ -57,7 +57,7 @@ export function Admin({ group, reload }: TabProps) {
     return (
       <Alert variant="error" role="alert" className="d:max-w-[62ch]">
         <h1 className="text-xl max-w-none">We couldn't load the board</h1>
-        <p className="muted">Your connection may have dropped. Nothing was lost.</p>
+        <p className="muted">{loadTrouble(failed)}</p>
         <Button type="button" onClick={load}>Try again</Button>
       </Alert>
     );

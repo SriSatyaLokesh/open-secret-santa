@@ -1,6 +1,6 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { api, fmtDate, type Me } from "../api";
+import { api, fmtDate, loadTrouble, type Me } from "../api";
 import { Countdown } from "../components/Countdown";
 import { tagClass } from "../components/GiftTag";
 import { DeleteAccount, signOut, Topbar } from "../components/Topbar";
@@ -74,13 +74,13 @@ function GroupTag({ g }: { g: Group }) {
 
 export function Groups() {
   const [data, setData] = useState<Data | null>(null);
-  const [failed, setFailed] = useState(false);
+  const [failed, setFailed] = useState<unknown>(false);
   const load = () => {
     setFailed(false);
     setData(null);
     Promise.all([api<Me>("GET", "/api/me"), api<Group[]>("GET", "/api/groups")]).then(
       ([me, groups]) => setData({ me, groups }),
-      () => setFailed(true),
+      (e) => setFailed(e),
     );
   };
   useEffect(load, []);
@@ -103,7 +103,7 @@ export function Groups() {
         {top}
         <Alert variant="error" role="alert" className="d:max-w-[62ch]">
           <h1 className="text-xl max-w-none">We couldn't load your groups</h1>
-          <p className="muted">Your connection may have dropped. Nothing was lost.</p>
+          <p className="muted">{loadTrouble(failed)}</p>
           <Button type="button" onClick={load}>Try again</Button>
         </Alert>
       </main>

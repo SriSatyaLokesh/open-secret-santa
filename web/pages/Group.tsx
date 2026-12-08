@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Link, Navigate, useParams } from "react-router-dom";
-import { api, ApiError } from "../api";
+import { api, ApiError, loadTrouble } from "../api";
 import { Topbar } from "../components/Topbar";
 import { Alert } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
@@ -35,7 +35,7 @@ export function Group() {
         <Topbar />
         <Alert variant="error" role="alert" className="d:max-w-[62ch]">
           <h1 className="text-xl max-w-none">{error.status === 404 ? "This group isn't here" : "We couldn't load this group"}</h1>
-          <p className="muted">{error.status === 404 ? "It may have been deleted, or you aren't a member." : "Your connection may have dropped. Nothing was lost."}</p>
+          <p className="muted">{error.status === 404 ? "It may have been deleted, or you aren't a member." : loadTrouble(error)}</p>
           {error.status === 404
             ? <Button asChild><Link to="/groups">Back to my groups</Link></Button>
             : <Button type="button" onClick={load}>Try again</Button>}

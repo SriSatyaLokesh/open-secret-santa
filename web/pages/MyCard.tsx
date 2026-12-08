@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from "react";
-import { api, ApiError, inr, type Me } from "../api";
+import { api, ApiError, loadTrouble, inr, type Me } from "../api";
 import { GiftTag } from "../components/GiftTag";
 import type { TabProps } from "./Group";
 import { Alert } from "@/components/ui/alert";
@@ -28,7 +28,7 @@ export function MyCard({ group, reload }: TabProps) {
   const gid = group.id;
   const locked = group.drawState !== "open";
   const [data, setData] = useState<Loaded | null>(null);
-  const [failed, setFailed] = useState(false);
+  const [failed, setFailed] = useState<unknown>(false);
   const load = () => {
     setFailed(false);
     Promise.all([
@@ -38,7 +38,7 @@ export function MyCard({ group, reload }: TabProps) {
       api<Named[]>("GET", `/api/groups/${gid}/members`),
       // Only people in the draw have a gift to receive; 404 means "sat out".
       locked ? api<MyGift>("GET", `/api/groups/${gid}/my-gift`).catch((e) => (e instanceof ApiError && e.status === 404 ? null : Promise.reject(e))) : null,
-    ]).then(([me, mine, projects, members, gift]) => setData({ me, mine, projects, members, gift }), () => setFailed(true));
+    ]).then(([me, mine, projects, members, gift]) => setData({ me, mine, projects, members, gift }), (e) => setFailed(e));
   };
   useEffect(load, [gid, locked]);
 
@@ -46,7 +46,7 @@ export function MyCard({ group, reload }: TabProps) {
     return (
       <Alert variant="error" role="alert" className="d:max-w-[62ch]">
         <h1 className="text-xl max-w-none">We couldn't load your card</h1>
-        <p className="muted">Your connection may have dropped. Nothing was lost.</p>
+        <p className="muted">{loadTrouble(failed)}</p>
         <Button type="button" onClick={load}>Try again</Button>
       </Alert>
     );
@@ -92,7 +92,7 @@ function CardForm({ me, mine, projects: allProjects, members, gift, group, locke
       if (e instanceof ApiError && e.code === "group_locked") {
         setSaveError("The draw has run, so projects, never-pair and sitting out are now locked. Your other changes are still here, so save again to keep them.");
         reloadGroup();
-      } else setSaveError(e instanceof ApiError && e.code === "invalid_input" ? `Check your card: ${e.message}.` : "We couldn't reach the server. Nothing you typed is lost.");
+      } else setSaveError(e instanceof ApiError && e.code === "invalid_input" ? `Check your card: ${e.message}.` : e instanceof ApiError && e.code !== "network" ? "Something went wrong on our side. Nothing you typed is lost. Try again." : "We couldn't reach the server. Nothing you typed is lost.");
       setStatus("error");
     }
   };

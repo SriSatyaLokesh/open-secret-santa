@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
-import { api, ApiError, type Me } from "../api";
+import { api, ApiError, loadTrouble, type Me } from "../api";
 import { GiftTag } from "../components/GiftTag";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
@@ -26,6 +26,7 @@ export function Landing() {
   const navigate = useNavigate();
   const [view, setView] = useState<View>("loading");
   const [busy, setBusy] = useState(false);
+  const [loadErr, setLoadErr] = useState<unknown>();
   const [termsError, setTermsError] = useState("");
   const termsHeading = useRef<HTMLHeadingElement>(null);
 
@@ -33,7 +34,7 @@ export function Landing() {
     setView("loading");
     api<Me>("GET", "/api/me").then(
       (me) => (me.acceptedTermsAt ? navigate(next, { replace: true }) : setView("terms")),
-      (e) => setView(e instanceof ApiError && e.status === 401 ? "signin" : "error"),
+      (e) => { setLoadErr(e); setView(e instanceof ApiError && e.status === 401 ? "signin" : "error"); },
     );
   };
   useEffect(load, []);
@@ -94,7 +95,7 @@ export function Landing() {
                 {view === "error" && (
                   <Alert role="alert">
                     <AlertTitle>We couldn't check whether you're signed in.</AlertTitle>
-                    <AlertDescription>Your connection may have dropped. Nothing was lost.</AlertDescription>
+                    <AlertDescription>{loadTrouble(loadErr)}</AlertDescription>
                     <Button variant="secondary" size="sm" type="button" onClick={load}>Try again</Button>
                   </Alert>
                 )}

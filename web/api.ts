@@ -34,3 +34,7 @@ export async function api<T>(method: string, path: string, body?: unknown): Prom
 export const inr = (n: number) => "₹" + n.toLocaleString("en-IN");
 export const fmtDate = (iso: string) =>
   new Date(iso + "T00:00:00").toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" });
+
+/** Body copy for a failed load: only a dropped request blames the connection; anything the server answered is on us. */
+export const loadTrouble = (e: unknown) =>
+  e instanceof ApiError && e.code !== "network" ? "Something went wrong on our side. Try again." : "Your connection may have dropped. Nothing was lost.";

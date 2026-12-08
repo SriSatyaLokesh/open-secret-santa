@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { api, ApiError, type Me } from "../api";
+import { api, ApiError, loadTrouble, type Me } from "../api";
 import { GiftTag, tagClass } from "../components/GiftTag";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -87,7 +87,7 @@ export default function Thread({ groupId }: { groupId: string }) {
     const [title, text, retry] =
       fail.code === "not_ready" ? ["Names haven't been drawn yet", "Hint & Guess opens once the organizer draws names.", false]
       : fail.status === 404 ? ["There's no thread here for you", "You don't have a match on this side of the draw.", false]
-      : ["We couldn't load this thread", "Nothing you sent is lost. Check your connection and try again.", true];
+      : ["We couldn't load this thread", `Nothing you sent is lost. ${loadTrouble(fail)}`, true];
     const kids = (
       <>
         <h2 className="text-xl">{title}</h2>
