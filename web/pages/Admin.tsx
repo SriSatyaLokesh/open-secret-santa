@@ -58,7 +58,11 @@ export function Admin({ group, reload }: TabProps) {
         // The hidden row and its buttons are gone; land on the section heading.
         if (what === "hide") requestAnimationFrame(() => document.getElementById("rp-h")?.focus());
       },
-      () => setError({ at: "reports", msg: "That didn't go through. Try again." }),
+      () => {
+        setError({ at: "reports", msg: "That didn't go through. Try again." });
+        // The confirm box is gone; return to the row's Hide button, or the heading if the row went meanwhile.
+        if (what === "hide") requestAnimationFrame(() => (document.getElementById(`hide-${r.messageId}`) ?? document.getElementById("rp-h"))?.focus());
+      },
     );
 
   if (failed)
@@ -159,7 +163,7 @@ export function Admin({ group, reload }: TabProps) {
         <section className="grid gap-3 span-all" aria-labelledby="sb-h">
           <h2 id="sb-h">Board</h2>
           <dl className="stats">
-            {([["Opened match", board.opened], ["Sent", board.sent], ["Received", board.received], ["Confirmed", board.confirmed], ["Overdue", board.overdue]] as const).map(([l, v]) => (
+            {([["Opened", board.opened], ["Sent", board.sent], ["Received", board.received], ["Confirmed", board.confirmed], ["Overdue", board.overdue]] as const).map(([l, v]) => (
               <div key={l} className={`stat ${l === "Overdue" && v ? "stat--warn" : ""}`}><dt>{l}</dt><dd>{v}</dd></div>
             ))}
           </dl>
@@ -209,7 +213,7 @@ export function Admin({ group, reload }: TabProps) {
           <h2 id="rp-h" tabIndex={-1}>Reported messages</h2>
           <p className="small">Text only. You never see who wrote it.</p>
           {reports.length ? (
-            <ul className="rows">
+            <ul className="rows d:max-w-[640px]">
               {reports.map((r) => (
                 <li key={r.messageId} className="row">
                   <p className="basis-full [overflow-wrap:anywhere]">“{r.body}”</p>
@@ -254,7 +258,7 @@ export function Admin({ group, reload }: TabProps) {
 }
 
 // Native select in the Input look (no select component in components/ui).
-const SELECT = "w-full min-w-0 min-h-[52px] rounded-input border border-input bg-card px-4 py-3 text-base leading-[1.4] font-medium text-ink disabled:cursor-not-allowed";
+const SELECT = "w-full min-w-0 min-h-[52px] rounded-input border border-input bg-card pl-3 pr-2 py-3 text-base leading-[1.4] font-medium text-ink disabled:cursor-not-allowed disabled:text-ink-2";
 // Engines without supportedValuesOf still get the group's zone and the browser's.
 const ZONES: string[] = Intl.supportedValuesOf?.("timeZone") ?? [Intl.DateTimeFormat().resolvedOptions().timeZone];
 
@@ -270,11 +274,13 @@ function Settings({ group, reload }: TabProps) {
     try {
       await api("PATCH", `/api/groups/${group.id}`, {
         name: String(d.get("name")).trim(), budgetMin: Number(d.get("budgetMin")), budgetMax: Number(d.get("budgetMax")),
-        houseRules: String(d.get("houseRules")), exchangeDate: String(d.get("exchangeDate")), timezone: String(d.get("timezone") ?? group.timezone), gameOn: d.get("gameOn") === "on",
+        houseRules: String(d.get("houseRules")), exchangeDate: drawn ? group.exchangeDate : String(d.get("exchangeDate")), timezone: drawn ? group.timezone : String(d.get("timezone")), gameOn: d.get("gameOn") === "on",
       });
       setMsg(["Settings saved.", true]);
       reload();
     } catch (err) {
+      // A stale tab: another admin drew since this page loaded. Re-read so the date and zone lock.
+      if (err instanceof ApiError && err.code === "group_locked") { reload(); setMsg(["Names have been drawn, so the date and time zone are now fixed.", false]); return; }
       setMsg([err instanceof ApiError && err.code === "invalid_input" ? `Check the settings: ${err.message}.` : "We couldn't save. Your changes are still here.", false]);
     }
   };
@@ -289,10 +295,10 @@ function Settings({ group, reload }: TabProps) {
         </div>
         <div className="grid gap-1 min-w-0"><Label htmlFor="s-rules">House rules</Label><Textarea id="s-rules" name="houseRules" maxLength={1000} defaultValue={group.houseRules} /></div>
         <div className="grid gap-3 sm:grid-cols-2">
-          <div className="grid gap-1 min-w-0"><Label htmlFor="s-date">Exchange date</Label><Input id="s-date" name="exchangeDate" type="date" required readOnly={drawn} aria-describedby={drawn ? "s-date-help" : undefined} defaultValue={group.exchangeDate} /></div>
+          <div className="grid gap-1 min-w-0"><Label htmlFor="s-date">Exchange date</Label><Input key={String(drawn)} id="s-date" name="exchangeDate" type="date" required readOnly={drawn} aria-describedby={drawn ? "s-date-help" : undefined} defaultValue={group.exchangeDate} /></div>
           <div className="grid gap-1 min-w-0">
             <Label htmlFor="s-tz">Time zone</Label>
-            <select id="s-tz" name="timezone" className={SELECT} disabled={drawn} aria-describedby={drawn ? "s-date-help" : "s-tz-help"} defaultValue={group.timezone}>
+            <select key={String(drawn)} id="s-tz" name="timezone" className={SELECT} disabled={drawn} aria-describedby={drawn ? "s-date-help" : "s-tz-help"} defaultValue={group.timezone}>
               {zones.map((z) => <option key={z} value={z}>{z.replace(/_/g, " ")}</option>)}
             </select>
           </div>
@@ -348,10 +354,10 @@ function Admins({ group, reload }: TabProps) {
   const full = admins.length >= 3;
   const stepDown = admins.length > 1 && admins.some((a) => a.id === me);
   return (
-    <section className="grid gap-2 span-all content-start" aria-labelledby="ad-h">
+    <section className="grid gap-2 span-all content-start border-t border-rule pt-4" aria-labelledby="ad-h">
       <h2 id="ad-h" tabIndex={-1}>Admins</h2>
       <p className="small">Up to 3 people can organise this group. Admins can change settings, run the draw and moderate. None of them can see who has whom.</p>
-      <ul className="rows">
+      <ul className="rows d:max-w-[640px]">
         {admins.map((p) => (
           <li key={p.id} className="row">
             <span className="font-semibold [overflow-wrap:anywhere]">{p.name}{p.id === me ? " (you)" : ""}</span>
