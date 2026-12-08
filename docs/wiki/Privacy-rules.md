@@ -18,6 +18,7 @@ Repair additions:
 - Leave and join responses carry no pair data.
 - `handed_on_at` is returned only to the Santa of that row.
 - Repairs happen inside the leaver's or joiner's request; nothing about them is shown to the admin.
+- Budget poll votes: totals only, to the admin and to members who have voted; never who voted what, and the draw deletes them.
 
 ## When you add an endpoint
 

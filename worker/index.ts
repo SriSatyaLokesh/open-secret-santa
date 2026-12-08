@@ -7,6 +7,7 @@ import { cryptoRng, type AppDeps, type AppEnv } from "./env";
 import { drawRoutes } from "./drawRoutes";
 import { gifts } from "./gifts";
 import { groups, mustBeMember } from "./groups";
+import { poll } from "./poll";
 import { thread } from "./thread";
 import { fail } from "./http";
 
@@ -35,6 +36,7 @@ export function makeApp(deps: Partial<AppDeps> = {}) {
   app.route("/", drawRoutes);
   app.route("/", gifts);
   app.route("/", thread);
+  app.route("/", poll);
   app.onError((err, c) => (console.error(err), fail(c, 500, "internal", "Something went wrong")));
   app.notFound((c) => fail(c, 404, "not_found", "Not found"));
   return app;

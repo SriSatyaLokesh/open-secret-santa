@@ -84,7 +84,7 @@ async function world(d: { u: U[]; gid: string; santa: number[] }, order: number[
 
 const reveal = (d: D, on: boolean) => s("UPDATE groups SET draw_state = ?, revealed_at = ? WHERE id = ?", on ? "revealed" : "locked", on ? "x" : null, d.gid).run();
 
-const groupPaths = ["", "/members", "/projects", "/me", "/giftee", "/my-gift", "/board", "/my-santa", "/leaderboard", "/thread?as=santa", "/thread?as=giftee", "/admin/reports"];
+const groupPaths = ["", "/members", "/projects", "/me", "/giftee", "/my-gift", "/board", "/my-santa", "/leaderboard", "/thread?as=santa", "/thread?as=giftee", "/admin/reports", "/poll"];
 const paths = (d: D, gid = d.gid) => ["/api/groups", `/api/join/${d.code}`, ...groupPaths.map((p) => `/api/groups/${gid}${p}`)];
 async function collect(user: U, d: D, gid = d.gid) {
   const out: Record<string, { status: number; body: any }> = {};

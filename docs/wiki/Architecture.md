@@ -15,6 +15,7 @@ One Cloudflare Worker serves the API (Hono) and the built React app (static asse
 | `repair.ts` | repair writes when someone leaves a drawn group |
 | `gifts.ts` | two-sided gift status, overdue logic |
 | `thread.ts` | Hint & Guess thread |
+| `poll.ts` | anonymous budget poll (counts only) |
 | `game.ts` | guess cap and message checks |
 | `account.ts` | account deletion |
 | `cron.ts` | scheduled reveal and purges |
