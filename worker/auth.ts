@@ -37,7 +37,35 @@ export const requireTerms = createMiddleware<AppEnv>(async (c, next) => {
 
 export const auth = new Hono<AppEnv>();
 
+/**
+ * Local-only sign-in that skips Google. Needs BOTH the DEV_LOGIN=1 var (passed only by `npm run dev`,
+ * never in wrangler.jsonc) and a loopback host, so it can't switch on in production.
+ */
+const devLogin = (c: Context<AppEnv>) =>
+  c.env.DEV_LOGIN === "1" && ["localhost", "127.0.0.1", "[::1]"].includes(new URL(c.req.url).hostname);
+
+auth.get("/auth/dev", async (c) => {
+  if (!devLogin(c)) return c.notFound();
+  const email = (c.req.query("email") ?? "").trim().toLowerCase();
+  const next = safeNext(c.req.query("next"));
+  if (!/^[^\s@]+@[^\s@]+$/.test(email)) {
+    // The form itself is a page of the web app, so it looks like the rest of it.
+    return c.redirect(`/dev-sign-in?next=${encodeURIComponent(next)}${email ? "&error=email" : ""}`);
+  }
+  const now = c.var.deps.now();
+  const user = (await c.env.DB.prepare("SELECT id FROM users WHERE email = ? ORDER BY created_at LIMIT 1").bind(email).first<{ id: string }>())
+    ?? await c.env.DB.prepare("INSERT INTO users (id, google_sub, email, name, created_at) VALUES (?, ?, ?, ?, ?) RETURNING id")
+      .bind(crypto.randomUUID(), `dev:${email}`, email, c.req.query("name")?.trim() || email.split("@")[0], now.toISOString()).first<{ id: string }>();
+  const token = randHex();
+  await c.env.DB.prepare("INSERT INTO sessions (id, user_id, expires_at) VALUES (?, ?, ?)")
+    .bind(hex(await sha256(token)), user!.id, new Date(now.getTime() + SESSION_MS).toISOString()).run();
+  // Plain http on localhost: a Secure cookie is dropped by some browsers (Safari), leaving you signed out.
+  setCookie(c, "ss_session", token, { ...cookieBase, secure: new URL(c.req.url).protocol === "https:", path: "/", maxAge: SESSION_MS / 1000 });
+  return c.redirect(next);
+});
+
 auth.get("/auth/google/start", async (c) => {
+  if (devLogin(c)) return c.redirect(`/dev-sign-in?next=${encodeURIComponent(safeNext(c.req.query("next")))}`);
   const state = randHex();
   const verifier = randHex();
   setCookie(c, "ss_oauth", `${state}.${verifier}.${safeNext(c.req.query("next"))}`, { ...cookieBase, path: "/auth", maxAge: 600 });
