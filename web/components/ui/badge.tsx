@@ -8,7 +8,7 @@ const badgeVariants = cva(
   {
     variants: {
       variant: {
-        default: "bg-paper-3 text-ink-2",
+        default: "bg-paper-3 text-ink-2 dark:bg-rule",
         mint: "bg-mint text-ink",
         coral: "bg-accent-3 text-ink",
       },

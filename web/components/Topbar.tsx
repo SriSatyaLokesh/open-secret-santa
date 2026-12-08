@@ -1,19 +1,65 @@
-import { useState, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { Link } from "react-router-dom";
-import { api } from "../api";
+import { api, type Me } from "../api";
 import { ThemeToggle } from "./ThemeToggle";
 import { Button } from "@/components/ui/button";
 import {
-  AlertDialog, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogTitle, AlertDialogTrigger,
+  AlertDialog, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 
+// Who is signed in, once per page load. Plain fetch, not api(): a signed-out visitor
+// on the privacy page must not be sent to the landing page. Failures aren't cached.
+let mePromise: Promise<Me | null> | undefined;
+const getMe = () =>
+  (mePromise ??= fetch("/api/me").then((r) => (r.ok ? r.json() : null)).catch(() => { mePromise = undefined; return null; }));
+
+/** Wordmark, an optional context (group name, back link), then theme and account. One row at every width. */
 export function Topbar({ home = "/groups", children }: { home?: string; children?: ReactNode }) {
+  const [me, setMe] = useState<Me | null | undefined>();
+  useEffect(() => { getMe().then(setMe); }, []);
   return (
     <header className="topbar">
       <Link className="wordmark" to={home}>Secret Santa</Link>
+      <div className="flex-1 min-w-0 ps-1">{children}</div>
       <ThemeToggle />
-      {children}
+      {me === undefined ? <span className="size-11 shrink-0" aria-hidden="true" /> : me && <AccountMenu me={me} />}
     </header>
+  );
+}
+
+/** Disclosure, not an ARIA menu: Tab moves through it, Escape or a click outside closes it. */
+function AccountMenu({ me }: { me: Me }) {
+  const [open, setOpen] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+  const wrap = useRef<HTMLDivElement>(null);
+  const button = useRef<HTMLButtonElement>(null);
+  const id = useId();
+  useEffect(() => {
+    if (!open) return;
+    const away = (e: PointerEvent) => { if (!wrap.current?.contains(e.target as Node)) setOpen(false); };
+    document.addEventListener("pointerdown", away);
+    return () => document.removeEventListener("pointerdown", away);
+  }, [open]);
+  return (
+    <div ref={wrap} className="relative shrink-0"
+      onKeyDown={(e) => { if (e.key === "Escape" && open) { setOpen(false); button.current?.focus(); } }}
+      onBlur={(e) => { if (e.relatedTarget && !wrap.current?.contains(e.relatedTarget)) setOpen(false); }}>
+      <button ref={button} type="button" aria-expanded={open} aria-controls={id} onClick={() => setOpen(!open)}
+        className="inline-flex items-center justify-center gap-2 min-h-11 min-w-11 px-2 rounded-stock border-0 bg-transparent text-ink-2 font-semibold cursor-pointer hover:bg-paper-3 active:bg-rule">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          <circle cx="12" cy="8" r="4" /><path d="M4 21a8 8 0 0 1 16 0" />
+        </svg>
+        <span className="sr-only min-[520px]:not-sr-only">Account</span>
+      </button>
+      <div id={id} hidden={!open} className="card absolute end-0 top-full mt-2 z-20 w-72 max-w-[calc(100vw-2rem)] p-4 grid gap-3">
+        <p className="small">Signed in as <span className="text-ink font-semibold [overflow-wrap:anywhere]">{me.name}</span></p>
+        <Link className="min-h-11 inline-flex items-center justify-self-start" to="/privacy" onClick={() => setOpen(false)}>Privacy notice</Link>
+        <Button variant="secondary" size="sm" type="button" onClick={signOut}>Sign out</Button>
+        <Button variant="ghost" className="justify-self-start -ms-2 text-error" type="button"
+          onClick={() => { setOpen(false); setDeleting(true); }}>Delete my account</Button>
+      </div>
+      <DeleteAccount open={deleting} onOpenChange={setDeleting} onClosed={() => button.current?.focus()} />
+    </div>
   );
 }
 
@@ -22,7 +68,8 @@ export async function signOut() {
   location.assign("/");
 }
 
-export function DeleteAccount() {
+/** Opened from the account menu, which has closed by then: focus goes back to its button (onClosed). */
+function DeleteAccount({ open, onOpenChange, onClosed }: { open: boolean; onOpenChange: (o: boolean) => void; onClosed: () => void }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const remove = async () => {
@@ -37,11 +84,9 @@ export function DeleteAccount() {
     }
   };
   return (
-    <AlertDialog>
-      <AlertDialogTrigger asChild>
-        <Button variant="ghost">Delete my account</Button>
-      </AlertDialogTrigger>
-      <AlertDialogContent onEscapeKeyDown={(e) => busy && e.preventDefault()}>
+    <AlertDialog open={open} onOpenChange={(o) => !busy && onOpenChange(o)}>
+      <AlertDialogContent onEscapeKeyDown={(e) => busy && e.preventDefault()}
+        onCloseAutoFocus={(e) => { e.preventDefault(); onClosed(); }}>
         <AlertDialogTitle>Delete your account?</AlertDialogTitle>
         <AlertDialogDescription asChild>
           <ul className="grid gap-2 m-0 pl-5 list-disc">

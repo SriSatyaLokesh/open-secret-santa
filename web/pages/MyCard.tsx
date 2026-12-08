@@ -159,7 +159,7 @@ function CardForm({ me, mine, projects: allProjects, members, gift, group, locke
         <h1>My card</h1>
         <p className="muted">{done} of {parts.length} parts filled in. All are optional.</p>
         <div className="meter" role="progressbar" aria-valuemin={0} aria-valuemax={parts.length} aria-valuenow={done} aria-label="Card progress">
-          <i style={{ width: `${(done / parts.length) * 100}%` }} />
+          <i style={{ transform: `scaleX(${done / parts.length})` }} />
         </div>
       </div>
       <div className="tagcol"><Preview card={card} wish={wish} /></div>

@@ -18,7 +18,7 @@ export function Privacy() {
     <div className="app">
       <Topbar home="/" />
       <main id="main" tabIndex={-1} className="grid gap-(--space-lg) min-w-0">
-      <Card asChild className="grid gap-6 measure d:p-10"><article>
+      <Card asChild className="grid gap-6 w-full max-w-[640px] mx-auto"><article>
         <h1>Privacy notice</h1>
         <p className="lede">Secret Santa is for adults, 18 and over. It has no ads and no affiliate links, and we never sell or share your data.</p>
 
@@ -33,7 +33,7 @@ export function Privacy() {
             {SEES.map(([what, who]) => (
               <div key={what} className="grid gap-1">
                 <dt className="font-semibold">{what}</dt>
-                <dd className="m-0 muted">{who}</dd>
+                <dd className="m-0">{who}</dd>
               </div>
             ))}
           </dl>
@@ -42,7 +42,7 @@ export function Privacy() {
         <section className="grid gap-2">
           <h2>When it's deleted</h2>
           <p>Addresses are deleted 30 days after a group's reveal. Everything else about the group is deleted 60 days after the reveal.</p>
-          <p>You can delete your account any time with "Delete my account" at the top of your groups page.</p>
+          <p>You can delete your account any time: open "Account" at the top of any page and choose "Delete my account".</p>
         </section>
 
         <section className="grid gap-2">

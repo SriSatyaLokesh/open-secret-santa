@@ -70,7 +70,9 @@ export default function Reveal() {
 
   const top = (
     <Topbar>
-      <Button variant="ghost" asChild><Link className="inline-flex items-center" to={`/g/${id}`}>{data ? `Back to ${data.group.name}` : "Back to the group"}</Link></Button>
+      <Link className="inline-flex items-center min-h-11 text-sm min-[520px]:text-base font-semibold leading-tight no-underline hover:underline [overflow-wrap:anywhere]" to={`/g/${id}`}>
+        <span><span aria-hidden="true">← </span><span className="sr-only">Back to </span>{data ? data.group.name : "the group"}</span>
+      </Link>
     </Topbar>
   );
   const shell = (body: ReactNode) => <div className="app">{top}<main id="main" tabIndex={-1} className="grid gap-6 w-full max-w-[720px] mx-auto">{body}</main></div>;

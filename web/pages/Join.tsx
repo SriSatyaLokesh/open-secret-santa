@@ -39,14 +39,14 @@ function Shell({ step, children }: { step: number; children: ReactNode }) {
   return (
     <div className="app">
       {step === 1 || step === 2 ? (
-        <div className="topbar justify-start w-full max-w-[560px] mx-auto">
-          <Button variant="ghost" type="button" onClick={() => navigate(-1)}>Back</Button>
+        <div className="topbar justify-start w-full max-w-[640px] mx-auto">
+          <Button variant="ghost" className="-ms-2" type="button" onClick={() => navigate(-1)}>Back</Button>
           <ol className="steps flex-1" aria-hidden="true">
             {STEPS.map((s, i) => <li key={s} data-s={i < step ? "done" : i === step ? "now" : ""} />)}
           </ol>
         </div>
       ) : <Topbar />}
-      <main id="main" tabIndex={-1} className="grid w-full max-w-[560px] mx-auto">{children}</main>
+      <main id="main" tabIndex={-1} className="grid w-full max-w-[640px] mx-auto">{children}</main>
     </div>
   );
 }
@@ -79,7 +79,7 @@ export function Join() {
   if (s.step === 3 && s.id)
     return (
       <Shell step={3}>
-        <GiftTag variant="coral" className="mt-10 d:p-10">
+        <GiftTag variant="coral" className="mt-10">
           <Badge variant="mint">{s.sitOut ? "You are sitting out" : "You are in"}</Badge>
           <h1 ref={heading} tabIndex={-1} className="text-3xl [overflow-wrap:anywhere]">{s.sitOut ? "Maybe next year." : `Welcome to ${s.name}.`}</h1>
           <p className="lede">{s.sitOut
@@ -141,13 +141,13 @@ function InviteStep({ code, onJoined }: { code: string; onJoined: (id: string, n
     );
 
   return (
-    <GiftTag className="mt-10 d:p-10" aria-labelledby="inv-h">
+    <GiftTag className="mt-10" aria-labelledby="inv-h">
       <div className="grid gap-1">
         <p className="small">You're invited to</p>
         <h1 id="inv-h" className="text-3xl d:text-[3rem] [overflow-wrap:anywhere]">{g.name}</h1>
       </div>
       <dl className="facts">
-        <div><dt>Gift budget</dt><dd>{inr(g.budgetMin)} to {inr(g.budgetMax)}</dd></div>
+        <div className="max-[520px]:col-span-2"><dt>Gift budget</dt><dd>{inr(g.budgetMin)} to {inr(g.budgetMax)}</dd></div>
         <div><dt>Exchange date</dt><dd>{fmtDate(g.exchangeDate)}</dd><dd className="small font-medium">(<Countdown date={g.exchangeDate} />)</dd></div>
         <div className="col-span-2"><dt>Already in</dt><dd>{g.memberCount === 1 ? "1 person" : `${g.memberCount} people`}</dd></div>
       </dl>
@@ -209,7 +209,7 @@ function ProjectsStep({ id, heading, onDone }: StepProps & { onDone: () => void 
   };
 
   return (
-    <GiftTag variant="still" className="mt-10 d:p-10">
+    <GiftTag variant="still" className="mt-10">
       <form className="grid gap-4" onSubmit={submit}>
         <StepLabel n={1} />
         <h1 ref={heading} tabIndex={-1} className="text-3xl" aria-describedby="step-label">Who have you worked with?</h1>
@@ -272,7 +272,7 @@ function WishStep({ id, heading, onDone }: StepProps & { onDone: (sitOut: boolea
     }
   };
   return (
-    <GiftTag variant="still" className="mt-10 d:p-10">
+    <GiftTag variant="still" className="mt-10">
       <form className="grid gap-4" onSubmit={submit}>
         <StepLabel n={2} />
         <h1 ref={heading} tabIndex={-1} className="text-3xl" aria-describedby="step-label">Any wish to start?</h1>

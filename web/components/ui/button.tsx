@@ -17,8 +17,8 @@ const buttonVariants = cva(
         // .btn--primary: pear, deep edge, spring
         default: `${stock} bg-primary text-primary-foreground ease-spring shadow-[0_var(--edge)_0_0_var(--color-accent-deep),2px_calc(var(--edge)+4px)_10px_-3px_color-mix(in_oklab,var(--color-ink)_32%,transparent)]`,
         // .btn: card stock
-        secondary: `${stock} bg-card shadow-[inset_0_0_0_1px_var(--color-rule),0_var(--edge)_0_0_var(--color-edge)]`,
-        // .quiet: underlined text action (sizing in compoundVariants so it beats `size`)
+        secondary: `${stock} bg-secondary shadow-[inset_0_0_0_1px_var(--color-rule),0_var(--edge)_0_0_var(--color-edge)]`,
+        // .quiet: underlined text action, styled like a link (sizing in compoundVariants so it beats `size`)
         ghost: "",
       },
       size: {
@@ -27,7 +27,7 @@ const buttonVariants = cva(
       },
     },
     compoundVariants: [
-      { variant: "ghost", class: "min-h-11 min-w-11 px-2 text-base bg-transparent text-accent-2 underline" },
+      { variant: "ghost", class: "min-h-11 min-w-11 px-2 text-base bg-transparent text-ink underline decoration-(--link-line) underline-offset-[0.16em] hover:decoration-2 active:bg-paper-3" },
     ],
     defaultVariants: {
       variant: "default",

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { api, ApiError, loadTrouble, type Me } from "../api";
 import { GiftTag } from "../components/GiftTag";
+import { ThemeToggle } from "../components/ThemeToggle";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -59,15 +60,6 @@ export function Landing() {
 
   return (
     <main id="main" tabIndex={-1} className="app min-h-dvh content-center d:grid-cols-2 d:items-center d:gap-x-16">
-      <section className="how hidden d:grid gap-4 content-center" aria-labelledby="how-h">
-        <h2 id="how-h" className="text-display-s max-w-[14ch]">How it works</h2>
-        <ol>
-          <li>Join with an invite link.</li>
-          <li>Add your wishlist and hints.</li>
-          <li>Names are drawn. Guess who got you.</li>
-        </ol>
-      </section>
-
       <div className="grid gap-4 w-full d:max-w-[440px] d:justify-self-center">
         {view === "loading" ? (
           <GiftTag variant="still" aria-busy="true" aria-label="Loading">
@@ -90,7 +82,7 @@ export function Landing() {
               </div>
             ) : (
               <div className="grid gap-4" key="front">
-                <h1 className="text-display-s max-w-[14ch]">Secret Santa, without the spoilers.</h1>
+                <h1 className="text-2xl d:text-3xl max-w-[18ch]">Secret Santa, without the spoilers.</h1>
                 <p className="lede">{TAGLINE}</p>
                 {invited && <Badge variant="mint">You have an invite. Sign in to see it.</Badge>}
                 {view === "error" && (
@@ -111,8 +103,17 @@ export function Landing() {
             )}
           </GiftTag>
         )}
-        <p className="small text-center"><Link to="/privacy">Privacy notice</Link></p>
+        <div className="small flex items-center justify-center gap-2"><Link to="/privacy">Privacy notice</Link><ThemeToggle /></div>
       </div>
+
+      <section className="how grid gap-4 content-center d:order-first" aria-labelledby="how-h">
+        <h2 id="how-h" className="text-xl d:text-display-s max-w-[14ch]">How it works</h2>
+        <ol>
+          <li>Join with an invite link.</li>
+          <li>Add your wishlist and hints.</li>
+          <li>Names are drawn. Guess who got you.</li>
+        </ol>
+      </section>
     </main>
   );
 }
