@@ -1,6 +1,7 @@
 import { Hono, type Context } from "hono";
 import type { AppEnv } from "./env";
 import { fail } from "./http";
+import { repairStatements } from "./repair";
 import { revealAtUtc } from "./time";
 
 export type G = { Bindings: AppEnv["Bindings"]; Variables: AppEnv["Variables"] & { role: string } };
@@ -171,6 +172,29 @@ groups.delete("/api/groups/:id/admins/me", async (c) => {
     "UPDATE group_members SET role = 'member' WHERE group_id = ?1 AND user_id = ?2 AND role = 'admin' AND (SELECT count(*) FROM group_members WHERE group_id = ?1 AND role = 'admin') > 1",
   ).bind(c.req.param("id"), c.var.user.id).run();
   return r.meta.changes ? c.json({ ok: true }) : fail(c, 409, "last_admin", "Make someone else an admin before you step down.");
+});
+
+groups.delete("/api/groups/:id/members/me", async (c) => {
+  const [gid, uid, DB] = [c.req.param("id"), c.var.user.id, c.env.DB];
+  const n = (await DB.prepare("SELECT count(*) n, sum(role = 'admin') admins FROM group_members WHERE group_id = ?").bind(gid).first<{ n: number; admins: number }>())!;
+  if (n.n === 1) {
+    await DB.prepare("DELETE FROM groups WHERE id = ?").bind(gid).run();
+    return c.json({ ok: true });
+  }
+  if (c.var.role === "admin" && n.admins === 1) return fail(c, 409, "last_admin", "Make someone else an admin before you leave.");
+  try {
+    await DB.batch([
+      ...(await repairStatements(DB, gid, uid, c.var.deps.now())),
+      // Others' never-pair rows naming me and my claims on others' wishlists aren't tied to my membership, so they go explicitly.
+      DB.prepare("DELETE FROM never_pair WHERE group_id = ? AND other_id = ?").bind(gid, uid),
+      DB.prepare("DELETE FROM claims WHERE santa_id = ? AND item_id IN (SELECT id FROM wishlist_items WHERE group_id = ?)").bind(uid, gid),
+      DB.prepare("DELETE FROM group_members WHERE group_id = ? AND user_id = ?").bind(gid, uid),
+    ]);
+  } catch (e) {
+    if (!/(NOT NULL|UNIQUE) constraint failed/.test(String(e))) throw e;
+    return fail(c, 409, "conflict", "Something changed in the group while you were leaving. Try again.");
+  }
+  return c.json({ ok: true });
 });
 
 groups.get("/api/groups/:id/projects", async (c) => {
