@@ -18,7 +18,7 @@
 
 body { background: var(--grain), var(--fibre), var(--color-paper); font-size: 1.0625rem; font-weight: 500; }
 h1, h2, h3 { font-weight: var(--display-weight); }
-a { color: var(--color-accent-2); }
+a { color: var(--color-ink); text-decoration-color: var(--color-kraft); }
 
 .skip { position: absolute; left: var(--space-md); top: calc(-1 * var(--space-3xl)); z-index: var(--z-modal); background: var(--color-card); padding: var(--space-xs) var(--space-md); border-radius: var(--radius-stock); }
 .skip:focus-visible { top: var(--space-md); }
@@ -36,9 +36,13 @@ a { color: var(--color-accent-2); }
 .nav__row { display: flex; align-items: center; justify-content: space-between; gap: var(--space-lg); min-height: 76px; }
 .wordmark { font-size: var(--text-lg); font-weight: 600; color: var(--color-ink); text-decoration: none; letter-spacing: var(--tracking-display); }
 .nav nav { display: flex; align-items: center; gap: var(--space-lg); }
-.nav nav a:not(.btn) { color: var(--color-ink); text-decoration: none; }
-.nav nav a:not(.btn):hover { text-decoration: underline; text-decoration-color: var(--color-kraft); }
-.wordmark:focus-visible, .nav a:focus-visible, .footer a:focus-visible, summary:focus-visible { outline: 3px solid var(--color-focus); outline-offset: 3px; border-radius: var(--space-2xs); }
+.nav nav a:not(.btn), .footer nav a { color: var(--color-ink-2); font-weight: 600; text-decoration: none; }
+.nav nav a:not(.btn):hover, .footer nav a:hover { text-decoration: underline; text-decoration-color: var(--color-kraft); }
+.theme { display: inline-flex; align-items: center; justify-content: center; gap: var(--space-2xs); min-width: 44px; min-height: 44px; padding: 0 var(--space-xs); border: 0; border-radius: var(--radius-stock); background: transparent; color: var(--color-ink-2); font: inherit; font-size: var(--text-sm); font-weight: 600; text-transform: capitalize; cursor: pointer; }
+.theme[hidden], .theme svg { display: none; }
+.theme:hover { background: var(--color-paper-3); }
+.theme[data-mode="system"] .i-system, .theme[data-mode="light"] .i-light, .theme[data-mode="dark"] .i-dark { display: block; }
+.theme:focus-visible, .wordmark:focus-visible, .nav a:focus-visible, .footer a:focus-visible, summary:focus-visible { outline: 3px solid var(--color-focus); outline-offset: 3px; border-radius: var(--space-2xs); }
 
 /* hero: Stage, the text at its own width and the tags in the rest. A short head beside three real screens hung on kraft string, swaying */
 .hero { min-height: calc(100dvh - 76px); display: grid; align-items: center; padding-block: var(--space-lg) var(--space-2xl); }
@@ -148,7 +152,8 @@ details:not([open]) > p { display: none; }
   .pinned__shot { position: relative; top: auto; height: 520px; width: min(100%, 360px); }
 }
 @media (max-width: 40rem) {
-  .nav nav a:not(.btn) { display: none; }
+  .nav nav a:not(.btn), .theme span { display: none; }
+  .nav nav { gap: var(--space-xs); }
   .hero__tags { height: 440px; }
   .tag--back, .tag--front { width: 50%; }
   .tag--front { --top: 84px; }
@@ -168,3 +173,6 @@ details:not([open]) > p { display: none; }
 
 /* product captures are the app as it is: no photo treatment */
 [data-kind="product"] > img { filter: none; mix-blend-mode: normal; }
+/* Pear fills keep dark text in both themes, like the app (--color-accent-ink is never overridden). */
+.tile--pear, .close, .steps li::before { color: var(--color-accent-ink); }
+.close .btn--primary { color: var(--color-ink); }
