@@ -26,3 +26,29 @@
   --tracking-display: -0.03em; --display-weight: 600;
   --ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1); --ease-snap: cubic-bezier(0.22, 1, 0.36, 1);
 }
+
+/* Dark: the app's palette (web/dark.css). data-theme is the stored choice, set by theme.js; otherwise the system decides. */
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --color-paper: oklch(21% 0.012 70); --color-paper-2: oklch(19% 0.012 70); --color-paper-3: oklch(17% 0.012 70);
+  --color-card: oklch(26% 0.014 75); --color-rule: oklch(34% 0.014 75); --color-edge: oklch(13% 0.01 70);
+  --color-ink: oklch(93% 0.012 85); --color-ink-2: oklch(86% 0.012 85); --color-muted: oklch(70% 0.014 85);
+  --color-accent-deep: oklch(66% 0.15 92); --color-accent-2: oklch(76% 0.11 250); --color-focus: oklch(76% 0.11 250);
+  --color-accent-3: oklch(45% 0.14 25); --color-mint: oklch(41% 0.09 155); --color-kraft: oklch(58% 0.07 62);
+  --color-shot-line: oklch(0% 0 0 / 0.4);
+  --shadow-card: 0 1px 2px oklch(0% 0 0 / 0.35), 0 12px 28px -14px oklch(0% 0 0 / 0.7);
+  --grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='g'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 .97 0 0 0 0 .9 0 0 0 .035 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23g)'/%3E%3C/svg%3E");
+  --fibre: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='300' height='300'%3E%3Cfilter id='f'%3E%3CfeTurbulence type='turbulence' baseFrequency='.012 .2' numOctaves='2' seed='4'/%3E%3CfeColorMatrix values='0 0 0 0 .9 0 0 0 0 .8 0 0 0 0 .6 0 0 0 .015 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23f)'/%3E%3C/svg%3E");
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  color-scheme: dark;
+  --color-paper: oklch(21% 0.012 70); --color-paper-2: oklch(19% 0.012 70); --color-paper-3: oklch(17% 0.012 70);
+  --color-card: oklch(26% 0.014 75); --color-rule: oklch(34% 0.014 75); --color-edge: oklch(13% 0.01 70);
+  --color-ink: oklch(93% 0.012 85); --color-ink-2: oklch(86% 0.012 85); --color-muted: oklch(70% 0.014 85);
+  --color-accent-deep: oklch(66% 0.15 92); --color-accent-2: oklch(76% 0.11 250); --color-focus: oklch(76% 0.11 250);
+  --color-accent-3: oklch(45% 0.14 25); --color-mint: oklch(41% 0.09 155); --color-kraft: oklch(58% 0.07 62);
+  --color-shot-line: oklch(0% 0 0 / 0.4);
+  --shadow-card: 0 1px 2px oklch(0% 0 0 / 0.35), 0 12px 28px -14px oklch(0% 0 0 / 0.7);
+  --grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='g'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 .97 0 0 0 0 .9 0 0 0 .035 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23g)'/%3E%3C/svg%3E");
+  --fibre: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='300' height='300'%3E%3Cfilter id='f'%3E%3CfeTurbulence type='turbulence' baseFrequency='.012 .2' numOctaves='2' seed='4'/%3E%3CfeColorMatrix values='0 0 0 0 .9 0 0 0 0 .8 0 0 0 0 .6 0 0 0 .015 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23f)'/%3E%3C/svg%3E");
+} }

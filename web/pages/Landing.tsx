@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { api, ApiError, loadTrouble, type Me } from "../api";
 import { GiftTag } from "../components/GiftTag";
-import { ThemeToggle } from "../components/ThemeToggle";
+import { Topbar } from "../components/Topbar";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -59,7 +59,9 @@ export function Landing() {
   const invited = next.startsWith("/join/");
 
   return (
-    <main id="main" tabIndex={-1} className="app min-h-dvh content-center d:grid-cols-2 d:items-center d:gap-x-16">
+    <div className="app min-h-dvh grid-rows-[auto_1fr]">
+    <Topbar home="/" />
+    <main id="main" tabIndex={-1} className="grid gap-6 content-center d:grid-cols-2 d:items-center d:gap-x-16">
       <div className="grid gap-4 w-full d:max-w-[440px] d:justify-self-center">
         {view === "loading" ? (
           <GiftTag variant="still" aria-busy="true" aria-label="Loading">
@@ -103,7 +105,7 @@ export function Landing() {
             )}
           </GiftTag>
         )}
-        <div className="small flex items-center justify-center gap-2"><Link to="/privacy">Privacy notice</Link><ThemeToggle /></div>
+        <p className="small text-center"><Link to="/privacy">Privacy notice</Link></p>
       </div>
 
       <section className="how grid gap-4 content-center d:order-first" aria-labelledby="how-h">
@@ -115,5 +117,6 @@ export function Landing() {
         </ol>
       </section>
     </main>
+    </div>
   );
 }
