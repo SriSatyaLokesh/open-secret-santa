@@ -261,7 +261,7 @@ export function Admin({ group, reload }: TabProps) {
 }
 
 // Native select in the Input look (no select component in components/ui).
-const SELECT = "w-full min-w-0 min-h-[52px] rounded-input border border-input bg-card pl-3 pr-2 py-3 text-base leading-[1.4] font-medium text-ink disabled:cursor-not-allowed disabled:text-ink-2";
+export const SELECT = "w-full min-w-0 min-h-[52px] rounded-input border border-input bg-card pl-3 pr-2 py-3 text-base leading-[1.4] font-medium text-ink disabled:cursor-not-allowed disabled:text-ink-2";
 // Engines without supportedValuesOf still get the group's zone and the browser's.
 const ZONES: string[] = Intl.supportedValuesOf?.("timeZone") ?? [Intl.DateTimeFormat().resolvedOptions().timeZone];
 

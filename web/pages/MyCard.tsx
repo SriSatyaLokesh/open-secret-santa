@@ -2,6 +2,7 @@ import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { useNavigate } from "react-router-dom";
 import { api, ApiError, capMessage, loadTrouble, inr, range, said, type Me, type Poll } from "../api";
 import { GiftTag } from "../components/GiftTag";
+import { SELECT } from "./Admin";
 import type { TabProps } from "./Group";
 import { Alert } from "@/components/ui/alert";
 import {
@@ -141,15 +142,9 @@ function CardForm({ me, mine, projects: allProjects, members, gift, group, locke
           <p id="cs-help" className="text-sm text-muted">Your Santa always can. Project mates are members who picked one of your projects.</p>
         </fieldset></div>
     ), !!card.address],
-    ["never", "Never pair with", "me", (
-      <div key="n" className="grid gap-3">
-        <ToggleGroup type="multiple" variant="chip" aria-label="Never pair with" value={never} onValueChange={dirty(setNever)} disabled={locked}>
-          {members.filter((m) => m.id !== me.id).map((m) => <ToggleGroupItem key={m.id} value={m.id}>{m.name}</ToggleGroupItem>)}
-        </ToggleGroup>
-        {locked ? <Lock /> : <p className="small">The draw will never match you with anyone you pick, in either direction. They are never told.</p>}
-      </div>
-    ), never.length > 0],
   ];
+  const neverPart: [string, string, Who, ReactNode, null] = ["never", "Never pair with", "me",
+    <NeverPair key="n" others={members.filter((m) => m.id !== me.id)} picked={never} setPicked={dirty(setNever)} locked={locked} />, null];
   const done = parts.filter((p) => p[4]).length;
   const flag = (k: keyof typeof flags) => ({ checked: flags[k], onChange: (e: { currentTarget: { checked: boolean } }) => dirty(setFlags)({ ...flags, [k]: e.currentTarget.checked }) });
   const choices = (
@@ -172,7 +167,7 @@ function CardForm({ me, mine, projects: allProjects, members, gift, group, locke
     </div>
   );
   // No "who sees this" on the choices: the leaderboard publishes your name.
-  const all: [string, string, Who | null, ReactNode, boolean | null][] = [...parts, ["choices", locked ? "Game and leaderboard" : "Draw, game and leaderboard", null, choices, null]];
+  const all: [string, string, Who | null, ReactNode, boolean | null][] = [...parts, neverPart, ["choices", locked ? "Game and leaderboard" : "Draw, game and leaderboard", null, choices, null]];
   const short = { santa: SANTA_SEES[share][1], group: "Group", me: "Only you" };
   const sees = (w: Who) => (w === "santa" ? SANTA_SEES[share][0] : SEES[w]);
   const side = (k: string, who: Who | null) => (locked && (k === "projects" || k === "never") ? "Locked" : who ? short[who] : "");
@@ -277,9 +272,48 @@ function Leave({ group, members, satOut }: Pick<TabProps, "group"> & { members: 
 }
 
 /** null: a part with nothing to fill in; an invisible tick keeps its title in line with the rest. */
-const Tick = ({ on }: { on: boolean | null }) => (
-  <span className={`tick ${on ? "tick--on" : ""} ${on === null ? "invisible" : ""}`} aria-hidden="true">{on && "✓"}</span>
+/** Progress tick; null marks a setting, not a part of the card, with a sliders icon instead. */
+const Tick = ({ on }: { on: boolean | null }) => on === null ? (
+  <span className="tick tick--set" aria-hidden="true">
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="M4 7h10M18 7h2M4 17h4M12 17h8" /><circle cx="16" cy="7" r="2" /><circle cx="10" cy="17" r="2" /></svg>
+  </span>
+) : (
+  <span className={`tick ${on ? "tick--on" : ""}`} aria-hidden="true">{on && "✓"}</span>
 );
+
+/** Picked people as removable chips, and a select to add more: scales to a 100-person group, unlike one chip per member. */
+function NeverPair({ others, picked, setPicked, locked }: { others: Member[]; picked: string[]; setPicked: (p: string[]) => void; locked: boolean }) {
+  const name = new Map(others.map((m) => [m.id, m.name]));
+  const shown = picked.filter((id) => name.has(id)); // someone who left drops out of the list
+  const rest = others.filter((m) => !picked.includes(m.id));
+  return (
+    <div className="grid gap-3">
+      {shown.length > 0 ? (
+        <ul className="picked" aria-label="Never paired with">
+          {shown.map((id) => (
+            <li key={id}>{name.get(id)}
+              {!locked && <button type="button" aria-label={`Remove ${name.get(id)}`} onClick={() => setPicked(picked.filter((p) => p !== id))}>×</button>}
+            </li>
+          ))}
+        </ul>
+      ) : <p className="small text-muted">{locked ? "You didn't pick anyone." : "Nobody yet."}</p>}
+      {locked ? <Lock /> : (
+        <>
+          {rest.length > 0 && (
+            <div className="grid gap-1 min-w-0">
+              <Label htmlFor="never-add">Add someone</Label>
+              <select id="never-add" className={SELECT} value="" onChange={(e) => e.target.value && setPicked([...picked, e.target.value])}>
+                <option value="">Choose a member</option>
+                {rest.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
+              </select>
+            </div>
+          )}
+          <p className="small">The draw will never match you with anyone here, in either direction. They are never told.</p>
+        </>
+      )}
+    </div>
+  );
+}
 
 /** The still tag my Santa reads. Never the address. */
 function Preview({ card, wish }: { card: Card; wish: Item[] }) {
