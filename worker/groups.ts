@@ -271,7 +271,10 @@ groups.delete("/api/groups/:id/members/:userId", async (c) => {
     DB.prepare("DELETE FROM never_pair WHERE group_id = ?1 AND other_id = ?2 AND NOT EXISTS (SELECT 1 FROM group_members WHERE group_id = ?1 AND user_id = ?2)").bind(gid, target),
     DB.prepare("DELETE FROM claims WHERE santa_id = ?2 AND item_id IN (SELECT id FROM wishlist_items WHERE group_id = ?1) AND NOT EXISTS (SELECT 1 FROM group_members WHERE group_id = ?1 AND user_id = ?2)").bind(gid, target),
   ]);
-  return r.meta.changes ? c.json({ ok: true }) : locked();
+  if (r.meta.changes) return c.json({ ok: true });
+  // Lost a race: say what the row looks like now.
+  const now = await DB.prepare("SELECT role FROM group_members WHERE group_id = ? AND user_id = ?").bind(gid, target).first<{ role: string }>();
+  return !now ? fail(c, 404, "not_found", "Not found") : now.role === "admin" ? fail(c, 409, "is_admin", "Admins can't be removed. They can step down first.") : locked();
 });
 
 groups.get("/api/groups/:id/projects", async (c) => {

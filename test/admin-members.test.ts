@@ -72,6 +72,14 @@ describe("admin members", () => {
     expect((await list(t, inWindow)).body.map((x: any) => x.opened)).toEqual(Array(6).fill(null));
   });
 
+  it("opened is null when sitters exist and fewer than 3 players still wait", async () => {
+    const t = await setup(4);
+    await api(t.m[3], "PUT", `/api/groups/${t.id}/me`, { sitOut: true });
+    expect((await draw(t)).status).toBe(200);
+    for (const u of [t.m[0], t.m[1]]) await api(u, "POST", `/api/groups/${t.id}/giftee`, undefined, deps); // 4 players, 2 open, 2 wait
+    expect((await list(t)).body.map((x: any) => x.opened)).toEqual(Array(5).fill(null));
+  });
+
   it("admin removes a member before the draw", async () => {
     const t = await setup(2);
     const [a, b] = t.m;
