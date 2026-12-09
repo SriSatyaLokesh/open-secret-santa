@@ -106,10 +106,13 @@ export default function Reveal() {
 
   if (santa === "none")
     return shell(
+      <>
       <Card asChild className="grid gap-3"><section>
         <h1>There's no envelope for you here</h1>
         <p className="lede">Envelopes go to everyone in the draw once names are drawn.</p>
-      </section></Card>,
+      </section></Card>
+      {group.revealMode === "party" && group.drawState === "revealed" && <Wall pairs={data.wall} />}
+      </>,
     );
 
   if (santa === "sealed") {
@@ -124,11 +127,17 @@ export default function Reveal() {
 
   if (santa === "hidden-group" || santa === "hidden-santa")
     return shell(
+      <>
       <Card asChild className="grid gap-3"><section>
         <h1>{santa === "hidden-group" ? "This group doesn't reveal Santas" : "Your Santa is staying secret."}</h1>
         {santa === "hidden-group" && <p className="lede">Only a correct guess shows yours.</p>}
         {data.wall === null && group.revealMode === "party" && <p className="lede">Some Santas are staying secret, so everyone sees only their own.</p>}
-      </section></Card>,
+      </section></Card>
+      <div className="grid gap-6 d:grid-cols-2 items-start">
+        <ThankYou url={url} santa="your Santa" gift={data.gift} />
+        <Leaderboard url={url} board={data.board} optIn={data.optIn} reload={() => load()} />
+      </div>
+      </>,
     );
 
   if (santa === null)
