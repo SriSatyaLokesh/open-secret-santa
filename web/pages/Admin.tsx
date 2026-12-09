@@ -9,6 +9,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { RevealMode } from "../components/RevealMode";
+import { ThemePicker } from "../components/ThemePicker";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -277,7 +278,7 @@ function Settings({ group, reload }: TabProps) {
     try {
       await api("PATCH", `/api/groups/${group.id}`, {
         name: String(d.get("name")).trim(), budgetMin: Number(d.get("budgetMin")), budgetMax: Number(d.get("budgetMax")),
-        houseRules: String(d.get("houseRules")), exchangeDate: drawn ? group.exchangeDate : String(d.get("exchangeDate")), timezone: drawn ? group.timezone : String(d.get("timezone")), gameOn: d.get("gameOn") === "on", revealMode: String(d.get("revealMode") ?? group.revealMode),
+        houseRules: String(d.get("houseRules")), exchangeDate: drawn ? group.exchangeDate : String(d.get("exchangeDate")), timezone: drawn ? group.timezone : String(d.get("timezone")), gameOn: d.get("gameOn") === "on", revealMode: String(d.get("revealMode") ?? group.revealMode), theme: String(d.get("theme") ?? group.theme),
       });
       setMsg(["Settings saved.", true]);
       reload();
@@ -314,6 +315,7 @@ function Settings({ group, reload }: TabProps) {
           <span><b className="block font-semibold">Hint &amp; Guess</b><span className="small">Anonymous hints and guessing between each Santa and giftee.</span></span>
         </Label>
         <RevealMode key={`${group.revealMode}-${drawn}`} value={group.revealMode} drawn={drawn} />
+        <ThemePicker key={group.theme} value={group.theme} />
         <p className={msg[1] ? "text-sm text-mint-deep" : "err-text"} role="status">{msg[0]}</p>
         <Button variant="secondary" className="justify-self-start" type="submit">Save settings</Button>
       </form>
