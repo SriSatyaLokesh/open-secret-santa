@@ -20,7 +20,7 @@ const str = (v: unknown, max: number, min = 0) => {
   return t.length >= min && t.length <= max ? t : null;
 };
 
-type GroupFields = { name: string; budgetMin: number; budgetMax: number; houseRules: string; exchangeDate: string; timezone: string; gameOn: boolean; revealMode: string };
+type GroupFields = { name: string; budgetMin: number; budgetMax: number; houseRules: string; exchangeDate: string; timezone: string; gameOn: boolean; revealMode: string; theme: string };
 
 /** Merge `b` over `cur` and validate; returns the fields plus revealAt, or an error message. */
 function parseGroup(b: any, cur: Partial<GroupFields>, now: Date) {
@@ -32,6 +32,7 @@ function parseGroup(b: any, cur: Partial<GroupFields>, now: Date) {
   if (houseRules === null) return "houseRules must be at most 1000 characters";
   if (typeof g.gameOn !== "boolean") return "gameOn must be true or false";
   if (!["private", "party", "none"].includes(g.revealMode)) return "revealMode must be private, party or none";
+  if (typeof g.theme !== "string" || !["hum", "christmas", "diwali", "winter"].includes(g.theme)) return "theme must be hum, christmas, diwali or winter";
   if (typeof g.timezone !== "string") return "timezone must be a string";
   let today: string;
   try { today = new Intl.DateTimeFormat("en-CA", { timeZone: g.timezone }).format(now); } catch { return "unknown timezone"; }
@@ -42,12 +43,12 @@ function parseGroup(b: any, cur: Partial<GroupFields>, now: Date) {
     if (!real || d <= today) return "exchangeDate must be a real future date (YYYY-MM-DD)";
     if ((Date.parse(t) - Date.parse(`${today}T00:00:00Z`)) / 864e5 > 366) return "exchangeDate must be within a year from today";
   }
-  return { name, budgetMin: g.budgetMin, budgetMax: g.budgetMax, houseRules, exchangeDate: d, timezone: g.timezone, gameOn: g.gameOn, revealMode: g.revealMode, revealAt: revealAtUtc(d, g.timezone) };
+  return { name, budgetMin: g.budgetMin, budgetMax: g.budgetMax, houseRules, exchangeDate: d, timezone: g.timezone, gameOn: g.gameOn, revealMode: g.revealMode, theme: g.theme, revealAt: revealAtUtc(d, g.timezone) };
 }
 
 groups.post("/api/groups", async (c) => {
   const now = c.var.deps.now();
-  const g = parseGroup(await body(c), { houseRules: "", timezone: "Asia/Kolkata", gameOn: true, revealMode: "private" }, now);
+  const g = parseGroup(await body(c), { houseRules: "", timezone: "Asia/Kolkata", gameOn: true, revealMode: "private", theme: "hum" }, now);
   if (typeof g === "string") return bad(c, g);
   const id = crypto.randomUUID();
   for (let attempt = 0; attempt < 5; attempt++) {
@@ -55,8 +56,8 @@ groups.post("/api/groups", async (c) => {
     try {
       // The cap check is part of the insert, so racing creates can't both slip past 20.
       const [made] = await c.env.DB.batch([
-        c.env.DB.prepare("INSERT INTO groups (id, name, code, budget_min, budget_max, house_rules, exchange_date, timezone, reveal_at, game_on, reveal_mode, created_at) SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ? WHERE (SELECT count(*) FROM group_members WHERE user_id = ? AND role = 'admin') < 20")
-          .bind(id, g.name, code, g.budgetMin, g.budgetMax, g.houseRules, g.exchangeDate, g.timezone, g.revealAt, +g.gameOn, g.revealMode, now.toISOString(), c.var.user.id),
+        c.env.DB.prepare("INSERT INTO groups (id, name, code, budget_min, budget_max, house_rules, exchange_date, timezone, reveal_at, game_on, reveal_mode, theme, created_at) SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ? WHERE (SELECT count(*) FROM group_members WHERE user_id = ? AND role = 'admin') < 20")
+          .bind(id, g.name, code, g.budgetMin, g.budgetMax, g.houseRules, g.exchangeDate, g.timezone, g.revealAt, +g.gameOn, g.revealMode, g.theme, now.toISOString(), c.var.user.id),
         c.env.DB.prepare("INSERT INTO group_members (group_id, user_id, role, joined_at) SELECT id, ?, 'admin', ? FROM groups WHERE id = ?").bind(c.var.user.id, now.toISOString(), id),
       ]);
       if (!made.meta.changes) return fail(c, 409, "limit_reached", "You can be the organiser of up to 20 groups.");
@@ -158,7 +159,7 @@ const draw = (c: Context<G>) => c.env.DB.prepare("SELECT draw_state s FROM group
 
 groups.get("/api/groups/:id", async (c) => {
   const g = await c.env.DB.prepare(
-    "SELECT id, name, code, budget_min budgetMin, budget_max budgetMax, house_rules houseRules, exchange_date exchangeDate, timezone, reveal_at revealAt, game_on gameOn, reveal_mode revealMode, draw_state drawState, participants_at_draw p, (SELECT count(*) FROM group_members WHERE group_id = groups.id) memberCount FROM groups WHERE id = ?",
+    "SELECT id, name, code, budget_min budgetMin, budget_max budgetMax, house_rules houseRules, exchange_date exchangeDate, timezone, reveal_at revealAt, game_on gameOn, reveal_mode revealMode, theme, draw_state drawState, participants_at_draw p, (SELECT count(*) FROM group_members WHERE group_id = groups.id) memberCount FROM groups WHERE id = ?",
   ).bind(c.req.param("id")).first<any>();
   const { p, gameOn, ...rest } = g;
   return c.json({ ...rest, gameOn: !!gameOn, role: c.var.role, certificate: p == null ? null : { participants: p } });
@@ -166,7 +167,7 @@ groups.get("/api/groups/:id", async (c) => {
 
 groups.patch("/api/groups/:id", async (c) => {
   if (c.var.role !== "admin") return fail(c, 403, "forbidden", "Only an admin can change the group");
-  const cur = await c.env.DB.prepare("SELECT name, budget_min budgetMin, budget_max budgetMax, house_rules houseRules, exchange_date exchangeDate, timezone, game_on gameOn, reveal_mode revealMode, draw_state drawState FROM groups WHERE id = ?")
+  const cur = await c.env.DB.prepare("SELECT name, budget_min budgetMin, budget_max budgetMax, house_rules houseRules, exchange_date exchangeDate, timezone, game_on gameOn, reveal_mode revealMode, theme, draw_state drawState FROM groups WHERE id = ?")
     .bind(c.req.param("id")).first<any>();
   const g = parseGroup(await body(c), { ...cur, gameOn: !!cur.gameOn }, c.var.deps.now());
   if (typeof g === "string") return bad(c, g);
@@ -175,8 +176,8 @@ groups.patch("/api/groups/:id", async (c) => {
   // party -> private only reduces exposure, so it stays allowed.
   if (cur.drawState !== "open" && g.revealMode !== cur.revealMode && !(cur.revealMode === "party" && g.revealMode === "private"))
     return fail(c, 409, "group_locked", "The reveal mode can't change after names are drawn");
-  await c.env.DB.prepare("UPDATE groups SET name = ?, budget_min = ?, budget_max = ?, house_rules = ?, exchange_date = ?, timezone = ?, reveal_at = ?, game_on = ?, reveal_mode = ? WHERE id = ?")
-    .bind(g.name, g.budgetMin, g.budgetMax, g.houseRules, g.exchangeDate, g.timezone, g.revealAt, +g.gameOn, g.revealMode, c.req.param("id")).run();
+  await c.env.DB.prepare("UPDATE groups SET name = ?, budget_min = ?, budget_max = ?, house_rules = ?, exchange_date = ?, timezone = ?, reveal_at = ?, game_on = ?, reveal_mode = ?, theme = ? WHERE id = ?")
+    .bind(g.name, g.budgetMin, g.budgetMax, g.houseRules, g.exchangeDate, g.timezone, g.revealAt, +g.gameOn, g.revealMode, g.theme, c.req.param("id")).run();
   return c.json({ ok: true });
 });
 
