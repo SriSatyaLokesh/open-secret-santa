@@ -1,4 +1,5 @@
 import { Hono } from "hono";
+import { getCookie } from "hono/cookie";
 import { secureHeaders } from "hono/secure-headers";
 import { account } from "./account";
 import { runCron } from "./cron";
@@ -19,6 +20,8 @@ export function makeApp(deps: Partial<AppDeps> = {}) {
   });
   app.use("/api/*", secureHeaders({ xFrameOptions: "DENY" }));
   app.use("/auth/*", secureHeaders({ xFrameOptions: "DENY" }));
+  // Signed-out visitors get the marketing page; anyone signed in, or carrying ?next/?error, gets the app (its sign-in lives at /start).
+  app.get("/", (c) => c.env.ASSETS.fetch(new URL(getCookie(c, "ss_session") || new URL(c.req.url).search ? "/start" : "/landing/", c.req.url)));
   app.get("/api/health", (c) => c.json({ ok: true }));
   app.route("/", auth);
   // Everything under /api needs a session; routes registered below this line also need accepted terms.

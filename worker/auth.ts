@@ -15,7 +15,7 @@ const safeNext = (n?: string) => (n && /^\/(?![\/\\])[^\x00-\x20\x7f\\]*$/.test(
 const SESSION_MS = 30 * 864e5;
 /** Failed sign-in: back to the landing page's error state, keeping a next only if it was valid. */
 const signinFailed = (c: Context, next?: string) =>
-  c.redirect(`/?error=signin${next && safeNext(next) === next ? `&next=${encodeURIComponent(next)}` : ""}`);
+  c.redirect(`/start?error=signin${next && safeNext(next) === next ? `&next=${encodeURIComponent(next)}` : ""}`);
 const cookieBase = { httpOnly: true, secure: true, sameSite: "Lax" } as const;
 
 export const requireUser = createMiddleware<AppEnv>(async (c, next) => {

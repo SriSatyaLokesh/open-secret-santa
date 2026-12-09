@@ -51,6 +51,7 @@ const router = createBrowserRouter([
     element: <Layout />,
     children: [
       { path: "/", element: <Landing /> },
+      { path: "/start", element: <Landing /> },
       { path: "/privacy", element: <Privacy /> },
       // The Worker's /auth/dev only answers on a loopback host with DEV_LOGIN set; elsewhere this page doesn't exist.
       { path: "/dev-sign-in", element: ["localhost", "127.0.0.1", "[::1]"].includes(location.hostname) ? <DevSignIn /> : <Notice title="This page isn't here." /> },

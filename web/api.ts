@@ -13,7 +13,7 @@ export const capMessage = (e: unknown) => (e instanceof ApiError && (e.code === 
 export type Me = { id: string; email: string; name: string; acceptedTermsAt: string | null };
 
 /** Back to the front door, which signs in or shows the terms, then returns to `next`. */
-const toLanding = () => location.assign(`/?next=${encodeURIComponent(location.pathname + location.search)}`);
+const toLanding = () => location.assign(`/start?next=${encodeURIComponent(location.pathname + location.search)}`);
 
 export async function api<T>(method: string, path: string, body?: unknown): Promise<T> {
   let res: Response;
@@ -30,7 +30,7 @@ export async function api<T>(method: string, path: string, body?: unknown): Prom
   if (res.ok) return data as T;
   const code: string = data?.error?.code ?? "internal";
   // The landing page handles 401/terms itself; everywhere else hand over to it and stay pending.
-  if (location.pathname !== "/" && (res.status === 401 || code === "terms_required")) {
+  if (!["/", "/start"].includes(location.pathname) && (res.status === 401 || code === "terms_required")) {
     toLanding();
     return new Promise<T>(() => {});
   }
