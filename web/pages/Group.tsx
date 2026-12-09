@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Link, Navigate, useParams } from "react-router-dom";
 import { api, ApiError, loadTrouble } from "../api";
 import { Topbar } from "../components/Topbar";
+import { useGroupTheme, type ThemeValue } from "../components/ThemePicker";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -13,7 +14,7 @@ import Thread from "./Thread";
 
 export type Group = {
   id: string; name: string; code: string; budgetMin: number; budgetMax: number; houseRules: string;
-  exchangeDate: string; timezone: string; revealAt: string; gameOn: boolean; revealMode: "private" | "party" | "none";
+  exchangeDate: string; timezone: string; revealAt: string; gameOn: boolean; revealMode: "private" | "party" | "none"; theme: ThemeValue;
   drawState: "open" | "drawn" | "locked" | "revealed"; memberCount: number; role: "admin" | "member";
   certificate: { participants: number } | null;
 };
@@ -49,6 +50,7 @@ export function Group() {
   const { id = "", tab } = useParams();
   const [group, setGroup] = useState<Group | null>(null);
   const [error, setError] = useState<ApiError | null>(null);
+  useGroupTheme(group?.theme);
   const load = () => api<Group>("GET", `/api/groups/${id}`).then((g) => (setGroup(g), setError(null)), setError);
   useEffect(() => { setGroup(null); load(); }, [id]);
   // Opening a match can lock the draw server-side; re-read quietly on every tab switch.

@@ -3,6 +3,7 @@ import { useParams } from "react-router-dom";
 import { api, ApiError, hasLink, loadTrouble } from "../api";
 import { GiftTag } from "../components/GiftTag";
 import { Topbar } from "../components/Topbar";
+import { useGroupTheme } from "../components/ThemePicker";
 import { GroupLink, GroupTabs, type Group as FullGroup } from "./Group";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -12,7 +13,7 @@ import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Textarea } from "@/components/ui/textarea";
 
-type Group = Pick<FullGroup, "id" | "name" | "revealAt" | "timezone" | "drawState" | "role" | "revealMode">;
+type Group = Pick<FullGroup, "id" | "name" | "revealAt" | "timezone" | "drawState" | "role" | "revealMode" | "theme">;
 type Santa = { id: string; name: string } | null;
 type Pair = { santa: { id: string; name: string }; giftee: { id: string; name: string } };
 type Detective = { name: string; guesses: number };
@@ -35,6 +36,7 @@ export default function Reveal() {
   const [head, setHead] = useState<Group | null>(null); // the group alone, so the tabs show before the rest loads
   const [failed, setFailed] = useState<unknown>(false);
   const [opened, setOpened] = useState(false);
+  useGroupTheme(head?.theme);
   const [, tick] = useState(0);
   const nameRef = useRef<HTMLHeadingElement>(null);
 

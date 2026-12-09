@@ -3,6 +3,7 @@
    utilities like bg-paper, text-muted, rounded-card, d:grid-cols-2 work. */
 @import "tailwindcss";
 @import "./dark.css";
+@import "./themes.css";
 
 @font-face { font-family: "Chillax"; src: url("/fonts/chillax-500.woff2") format("woff2"); font-weight: 500; font-display: swap; }
 @font-face { font-family: "Chillax"; src: url("/fonts/chillax-600.woff2") format("woff2"); font-weight: 600; font-display: swap; }
@@ -109,11 +110,11 @@
 
 
   /* signature: the gift tag. Hole-punched card stock on a kraft string. */
-  .gift-tag { position: relative; display: grid; gap: var(--space-md); align-content: start; margin-top: 28px; padding-top: var(--space-2xl); transform: rotate(-1.2deg); transform-origin: top center; animation: gift-swing 900ms var(--ease-spring) both; }
+  .gift-tag { background: var(--motif, none) top 20px right 20px / 28px no-repeat, var(--grain), var(--fibre), var(--color-card); position: relative; display: grid; gap: var(--space-md); align-content: start; margin-top: 28px; padding-top: var(--space-2xl); transform: rotate(-1.2deg); transform-origin: top center; animation: gift-swing 900ms var(--ease-spring) both; }
   .gift-tag::before { content: ""; position: absolute; top: 18px; left: 50%; translate: -50% 0; width: 22px; height: 22px; border-radius: var(--radius-pill); background: var(--color-paper); box-shadow: inset 0 2px 3px color-mix(in oklab, var(--color-ink) 30%, transparent); }
   .gift-tag::after { content: ""; position: absolute; bottom: calc(100% - 28px); left: 50%; width: 2px; height: 70px; background: var(--color-kraft); translate: -50% 0; transform: rotate(8deg); transform-origin: bottom; }
   .gift-tag--still { animation: none; transform: rotate(-0.6deg); }
-  .gift-tag--coral { background: var(--grain), var(--fibre), var(--color-accent-3); }
+  .gift-tag--coral { background: var(--motif, none) top 20px right 20px / 28px no-repeat, var(--grain), var(--fibre), var(--color-accent-3); }
   /* flipping a tag to its back (landing terms) */
   .tag-face { display: grid; gap: var(--space-md); animation: tag-flip var(--dur-long) var(--ease-out) both; }
 
