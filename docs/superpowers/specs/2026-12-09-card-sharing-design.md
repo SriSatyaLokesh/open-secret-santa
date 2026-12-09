@@ -8,10 +8,10 @@ Small extra gifts to colleagues you actually work with, outside the draw. Purely
 ## Decided (owner)
 - Each member picks who can see their card: **Only my Santa** (default) / **My project mates** / **Everyone in the group**.
 - "Card" = address, about me, allergies, please-no, and wishlist items (title, link, price, notes).
-- Shown on the group dashboard (approach A), not a separate page.
+- Shown as a Group tab, "Shared", always shown; empty state "Nobody has shared their card with you yet." (ruling 2026-12-09). Not a separate page.
 
 ## Calls I made (correctable)
-- Project mates = shares at least one project with that member in this group.
+- Project mates = shares at least one project with that member in this group. Self-declared: anyone can pick a project, so this is not verified membership. Admitted viewers also see the sharer's project names.
 - Not shared: hints, thread messages, gift sent/received state, and wishlist claims ("someone is buying this") — those belong to the Santa game and claims could hint at who the Santa is. Shared view is read-only; only the Santa can claim.
 - Default "Only my Santa" for everyone, existing members included (migration default).
 - People who don't share show nothing — no "hidden" marker, no count.
@@ -21,7 +21,7 @@ Small extra gifts to colleagues you actually work with, outside the draw. Purely
 - My Santa still sees my card through the giftee page as today, whatever I choose.
 
 ## Approaches
-- A (picked): dashboard section "Shared with you" on Group.tsx — name + projects, tap to open card (address with copy, about, allergies, please-no, wishlist).
+- A (picked): Group tab "Shared" (always shown; empty state "Nobody has shared their card with you yet.") — name + projects, tap to open card (address with copy, about, allergies, please-no, wishlist).
 - B: separate page — rejected: a directory of home addresses, one more place to find.
 
 ## Shape

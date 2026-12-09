@@ -4,8 +4,8 @@ import { Card } from "@/components/ui/card";
 
 const SEES: [string, string][] = [
   ["Who drew whom", "Nobody until the reveal. Your Santa knows you are their giftee. After the reveal you see your own Santa, never the full list. The organizer never sees pairs."],
-  ["Your wishlist, about me and allergies", "You and your Santa."],
-  ["Your address", "You and your Santa only."],
+  ["Your wishlist, about me and allergies", "You and your Santa, plus your project mates or the whole group if you choose to share your card."],
+  ["Your address", "You and your Santa, plus your project mates or the whole group if you choose to share your card."],
   ["Who is buying something on your wishlist", "Only the Santa buying it. Never you."],
   ["Sitting out, and people you'd rather not draw", "Only you."],
   ["Projects you've worked on", "Everyone in the group, because names are drawn with them."],
