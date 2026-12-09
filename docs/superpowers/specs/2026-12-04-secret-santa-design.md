@@ -172,7 +172,7 @@ Every API response is built per viewer. Never send a field and hide it in the UI
 
 | Data | Who can read it |
 |---|---|
-| Who drew whom | Nobody until reveal, except: the Santa sees their own giftee; a giftee who guessed correctly sees their own Santa. After reveal: each giftee their own Santa (unless that Santa keeps secret, or mode `none`); in `party` mode every member sees all pairs only when no Santa keeps secret. The admin learns nothing before reveal |
+| Who drew whom | Nobody until reveal, except: the Santa sees their own giftee; a giftee who guessed correctly sees their own Santa. After reveal: each giftee their own Santa (unless that Santa keeps secret or has left, or mode `none`); in `party` mode every member sees all pairs only when no Santa keeps secret. The admin learns nothing before reveal |
 | Wishlist, About me, allergies | The member, their Santa [call: About me is Santa-only, not the whole group] |
 | Address | The member and their Santa only |
 | Claims on a wishlist | The Santa who claimed; never the wishlist owner |

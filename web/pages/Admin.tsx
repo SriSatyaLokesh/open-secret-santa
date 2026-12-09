@@ -283,7 +283,7 @@ function Settings({ group, reload }: TabProps) {
       reload();
     } catch (err) {
       // A stale tab: another admin drew since this page loaded. Re-read so the date and zone lock.
-      if (err instanceof ApiError && err.code === "group_locked") { reload(); setMsg(["Names have been drawn, so the date and time zone are now fixed.", false]); return; }
+      if (err instanceof ApiError && err.code === "group_locked") { reload(); setMsg(["Names have been drawn, so the date, time zone and reveal mode are now fixed.", false]); return; }
       setMsg([err instanceof ApiError && err.code === "invalid_input" ? `Check the settings: ${err.message}.` : "We couldn't save. Your changes are still here.", false]);
     }
   };
@@ -313,7 +313,7 @@ function Settings({ group, reload }: TabProps) {
           <Checkbox name="gameOn" defaultChecked={group.gameOn} onCheckedChange={clear} />
           <span><b className="block font-semibold">Hint &amp; Guess</b><span className="small">Anonymous hints and guessing between each Santa and giftee.</span></span>
         </Label>
-        <RevealMode key={group.revealMode} value={group.revealMode} drawn={drawn} />
+        <RevealMode key={`${group.revealMode}-${drawn}`} value={group.revealMode} drawn={drawn} />
         <p className={msg[1] ? "text-sm text-mint-deep" : "err-text"} role="status">{msg[0]}</p>
         <Button variant="secondary" className="justify-self-start" type="submit">Save settings</Button>
       </form>

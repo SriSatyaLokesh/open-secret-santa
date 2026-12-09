@@ -18,7 +18,7 @@ A row is settled if it has `sent_at` or `received_at`.
 2. Otherwise, if S to X is not settled, S is not G, G is not S's Santa, and S and G are not a never-pair: hand on. Delete both rows and create S to G, fresh (no messages, guesses or sent state). `handed_on_at` is set only if S had already opened their match (so S gets the "your giftee changed" note); a Santa who never opened just sees G.
 3. Otherwise: delete S to X; X to G gets no Santa and `backup_needed = 1`, and the admin sees it under the existing 48-hour rule.
 
-Before the draw, leaving just removes the membership. A sole member leaving deletes the group. After the reveal, assignments are left alone. A row left without a Santa turns off the party reveal wall for the whole group (`{ pairs: null }`). The last admin cannot leave while others remain (`409 last_admin`). Account deletion runs the same repair for each drawn, unrevealed group.
+Before the draw, leaving just removes the membership. A sole member leaving deletes the group. After the reveal, assignments are left alone. A row left without a Santa turns off the party reveal wall for the whole group (`{ pairs: null }`). Leaving the group or deleting your account after the reveal also turns the wall off (the Santa is treated as hidden). The last admin cannot leave while others remain (`409 last_admin`). Account deletion runs the same repair for each drawn, unrevealed group.
 
 ## Joining after the draw
 

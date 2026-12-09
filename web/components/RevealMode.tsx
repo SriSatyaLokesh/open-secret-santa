@@ -11,7 +11,7 @@ const TITLE: Record<RevealModeValue, string> = { private: "Private", party: "Par
 export function RevealMode({ value = "private", drawn = false }: { value?: RevealModeValue; drawn?: boolean }) {
   const allowed = (m: RevealModeValue) => !drawn || (value === "party" && m === "private") || m === value;
   return (
-    <fieldset className="grid gap-1 min-w-0 border-0 p-0 m-0" aria-describedby="rm-help">
+    <fieldset className="grid gap-1 min-w-0 border-0 p-0 m-0" aria-describedby={drawn ? "rm-help" : undefined}>
       <legend className="text-base font-semibold text-ink mb-1 p-0">How the reveal works</legend>
       {(Object.keys(TITLE) as RevealModeValue[]).map((m) => (
         <label key={m} className="flex gap-3 items-start min-h-11 py-1 cursor-pointer text-base text-ink has-disabled:cursor-not-allowed has-disabled:text-ink-2">

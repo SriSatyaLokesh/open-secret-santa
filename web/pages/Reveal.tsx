@@ -71,7 +71,7 @@ export default function Reveal() {
   const wasSealed = useRef(false);
   useEffect(() => {
     if (data?.santa === "sealed") wasSealed.current = true;
-    else if (wasSealed.current && data && typeof data.santa === "object") { wasSealed.current = false; document.getElementById("env-h")?.focus(); }
+    else if (wasSealed.current && data && (typeof data.santa === "object" || data.santa === "hidden-group" || data.santa === "hidden-santa")) { wasSealed.current = false; document.getElementById("env-h")?.focus(); }
   }, [data]);
 
   const shell = (body: ReactNode) => (
@@ -120,7 +120,7 @@ export default function Reveal() {
     return shell(
       <div className="env">
         <h1 className="tabular-nums">{toGo(group.revealAt)}</h1>
-        <p>Your Santa's name is sealed until {when}.</p>
+        <p>{group.revealMode === "none" ? "This group doesn't reveal Santas. Only a correct guess shows yours." : `Your Santa's name is sealed until ${when}.`}</p>
       </div>,
     );
   }
@@ -129,9 +129,9 @@ export default function Reveal() {
     return shell(
       <>
       <Card asChild className="grid gap-3"><section>
-        <h1>{santa === "hidden-group" ? "This group doesn't reveal Santas" : "Your Santa is staying secret."}</h1>
+        <h1 id="env-h" tabIndex={-1}>{santa === "hidden-group" ? "This group doesn't reveal Santas" : "Your Santa is staying secret."}</h1>
         {santa === "hidden-group" && <p className="lede">Only a correct guess shows yours.</p>}
-        {data.wall === null && group.revealMode === "party" && <p className="lede">Some Santas are staying secret, so everyone sees only their own.</p>}
+        {data.wall === null && group.revealMode === "party" && group.drawState === "revealed" && <p className="lede">Some Santas are staying secret, so everyone sees only their own.</p>}
       </section></Card>
       <div className="grid gap-6 d:grid-cols-2 items-start">
         <ThankYou url={url} santa="your Santa" gift={data.gift} />
@@ -152,7 +152,7 @@ export default function Reveal() {
     return shell(
       <div className="env">
         <h1 id="env-h" tabIndex={-1}>Your Santa has something to tell you</h1>
-        <p>Open it when you're ready. Nobody else can see this.</p>
+        <p>{group.revealMode === "party" ? "Open it when you're ready." : "Open it when you're ready. Nobody else can see this."}</p>
         <Button type="button" onClick={() => setOpened(true)}>Open it</Button>
       </div>,
     );
@@ -167,7 +167,7 @@ export default function Reveal() {
           <h1 ref={nameRef} tabIndex={-1} className="big" aria-describedby="santa-was">{santa.name}</h1>
         </GiftTag>
       </div>
-      {group.revealMode === "party" && <Wall pairs={data.wall} />}
+      {group.revealMode === "party" && group.drawState === "revealed" && <Wall pairs={data.wall} />}
       <div className="grid gap-6 d:grid-cols-2 items-start">
         <ThankYou url={url} santa={santa.name} gift={data.gift} />
         <Leaderboard url={url} board={data.board} optIn={data.optIn} reload={() => load()} />

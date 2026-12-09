@@ -92,8 +92,9 @@ function CardForm({ me, mine, projects: allProjects, members, gift, group, locke
     try {
       await api("PUT", `/api/groups/${gid}/me`, {
         card, gameOptOut: flags.gameOptOut, leaderboardOptIn: flags.leaderboardOptIn,
+        // Only when changed: after the reveal it is refused.
+        ...(flags.keepSecret !== mine.keepSecret && { keepSecret: flags.keepSecret }),
         // Locked after the draw; sending them would be refused.
-        ...(group.drawState !== "revealed" && group.revealMode !== "none" && { keepSecret: flags.keepSecret }),
         ...(!locked && { projects, neverPair: never, sitOut: flags.sitOut }),
       });
       if (!locked) setSatOut(flags.sitOut);
