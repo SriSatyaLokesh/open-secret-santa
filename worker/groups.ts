@@ -1,6 +1,6 @@
 import { Hono, type Context } from "hono";
 import type { AppEnv } from "./env";
-import { isOverdue } from "./gifts";
+import { isOverdue, namesHidden } from "./gifts";
 import { fail } from "./http";
 import { repairStatements } from "./repair";
 import { revealAtUtc } from "./time";
@@ -238,6 +238,40 @@ groups.delete("/api/groups/:id/members/me", async (c) => {
     return fail(c, 409, "conflict", "Something changed in the group while you were leaving. Try again.");
   }
   return c.json({ ok: true });
+});
+
+// Admin view: name, role, join date, card progress and (under the board's hiding rules) whether they opened. A sitter reads as a non-opener.
+groups.get("/api/groups/:id/admin/members", async (c) => {
+  if (c.var.role !== "admin") return fail(c, 403, "forbidden", "Admins only");
+  const [gid, DB] = [c.req.param("id"), c.env.DB];
+  const hidden = (await draw(c)) === "open" || (await namesHidden(DB, gid, c.var.deps.now()));
+  const { results } = await DB.prepare(
+    `SELECT u.id, u.name, m.role, m.joined_at joinedAt, m.opened_match_at IS NOT NULL opened,
+       EXISTS (SELECT 1 FROM member_projects p WHERE p.group_id = m.group_id AND p.user_id = m.user_id)
+       + EXISTS (SELECT 1 FROM wishlist_items w WHERE w.group_id = m.group_id AND w.user_id = m.user_id)
+       + EXISTS (SELECT 1 FROM member_cards k WHERE k.group_id = m.group_id AND k.user_id = m.user_id AND (k.about <> '' OR k.allergies <> '' OR k.please_no <> ''))
+       + EXISTS (SELECT 1 FROM member_cards k WHERE k.group_id = m.group_id AND k.user_id = m.user_id AND coalesce(k.address, '') <> '') cardParts
+     FROM group_members m JOIN users u ON u.id = m.user_id WHERE m.group_id = ? ORDER BY u.name`,
+  ).bind(gid).all<any>();
+  return c.json(results.map((r) => ({ ...r, opened: hidden ? null : !!r.opened })));
+});
+
+groups.delete("/api/groups/:id/members/:userId", async (c) => {
+  if (c.var.role !== "admin") return fail(c, 403, "forbidden", "Admins only");
+  const [gid, target, DB] = [c.req.param("id"), c.req.param("userId"), c.env.DB];
+  if (target === c.var.user.id) return bad(c, "Use Leave group to leave.");
+  const m = await DB.prepare("SELECT role FROM group_members WHERE group_id = ? AND user_id = ?").bind(gid, target).first<{ role: string }>();
+  if (!m) return fail(c, 404, "not_found", "Not found");
+  if (m.role === "admin") return fail(c, 409, "is_admin", "Admins can't be removed. They can step down first.");
+  const locked = () => fail(c, 409, "group_locked", "Members can only be removed before the draw.");
+  if ((await draw(c)) !== "open") return locked();
+  // The guarded member delete goes first; the follow-ups only run once the member is really gone (own rows cascade).
+  const [r] = await DB.batch([
+    DB.prepare("DELETE FROM group_members WHERE group_id = ?1 AND user_id = ?2 AND role = 'member' AND (SELECT draw_state FROM groups WHERE id = ?1) = 'open'").bind(gid, target),
+    DB.prepare("DELETE FROM never_pair WHERE group_id = ?1 AND other_id = ?2 AND NOT EXISTS (SELECT 1 FROM group_members WHERE group_id = ?1 AND user_id = ?2)").bind(gid, target),
+    DB.prepare("DELETE FROM claims WHERE santa_id = ?2 AND item_id IN (SELECT id FROM wishlist_items WHERE group_id = ?1) AND NOT EXISTS (SELECT 1 FROM group_members WHERE group_id = ?1 AND user_id = ?2)").bind(gid, target),
+  ]);
+  return r.meta.changes ? c.json({ ok: true }) : locked();
 });
 
 groups.get("/api/groups/:id/projects", async (c) => {

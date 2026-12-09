@@ -63,6 +63,12 @@ gifts.post("/api/groups/:id/backup-request", async (c) => {
   return c.json({ ok: true });
 });
 
+/** True when "who hasn't opened" must stay hidden: the reveal window is open, or sitters exist and fewer than 3 players still wait. Sitters never open, so as players drop off the survivors would be singled out. */
+export async function namesHidden(DB: D1Database, gid: string, now: Date): Promise<boolean> {
+  const r = (await DB.prepare("SELECT g.reveal_at, count(*) joined, coalesce(sum(m.sat_out), 0) sittingOut, coalesce(sum(m.sat_out = 0 AND m.opened_match_at IS NOT NULL), 0) opened FROM groups g JOIN group_members m ON m.group_id = g.id WHERE g.id = ?").bind(gid).first<any>())!;
+  return isOverdue(r.reveal_at, null, now) || (r.sittingOut > 0 && r.joined - r.sittingOut - r.opened < 3);
+}
+
 gifts.get("/api/groups/:id/board", async (c) => {
   if (c.var.role !== "admin") return fail(c, 403, "forbidden", "Admins only");
   const [gid, DB] = [c.req.param("id"), c.env.DB];
@@ -75,11 +81,9 @@ gifts.get("/api/groups/:id/board", async (c) => {
   ]);
   const { unreceived, ...counts } = a.results[0];
   const windowOpen = isOverdue(g.reveal_at, null, c.var.deps.now());
-  const { joined, sittingOut, opened } = m.results[0];
-  // Sitters never open, so they never leave the list; as players drop off, the survivors would single out the last few. With sitters, hide names once fewer than 3 players still wait.
-  const tooFew = sittingOut > 0 && joined - sittingOut - opened < 3;
+  const hidden = await namesHidden(DB, gid, c.var.deps.now());
   // Near the swap, "who hasn't opened" plus the backup list could single out a Santa; only the count (joined - sittingOut - opened) stays.
-  return c.json({ ...m.results[0], ...counts, overdue: windowOpen ? unreceived : 0, notOpened: windowOpen || tooFew ? [] : notOpened.results, needsBackup: windowOpen ? needsBackup.results : [] });
+  return c.json({ ...m.results[0], ...counts, overdue: windowOpen ? unreceived : 0, notOpened: hidden ? [] : notOpened.results, needsBackup: windowOpen ? needsBackup.results : [] });
 });
 
 gifts.post("/api/groups/:id/reveal", async (c) => {
