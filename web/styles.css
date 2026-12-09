@@ -207,12 +207,22 @@
   .acc { border-radius: var(--radius-card); background: var(--grain), var(--fibre), var(--color-card); box-shadow: var(--shadow-card); scroll-margin-top: var(--space-md); }
   .acc summary { list-style: none; display: flex; align-items: center; gap: var(--space-sm); min-height: 64px; padding: var(--space-sm) var(--space-md); cursor: pointer; border-radius: var(--radius-card); }
   .acc summary::-webkit-details-marker { display: none; }
+  /* chevron: shows the section opens; points up when open */
+  .acc summary::after { content: ""; flex: none; width: 9px; height: 9px; margin: 0 var(--space-2xs) 4px var(--space-xs); border: solid var(--color-muted); border-width: 0 2px 2px 0; rotate: 45deg; transition: rotate var(--dur-short) var(--ease-out); }
+  .acc[open] > summary::after { rotate: 225deg; margin-bottom: -4px; }
+  .picked { margin: 0; padding: 0; list-style: none; display: flex; flex-wrap: wrap; gap: var(--space-xs); }
+  .picked li { display: inline-flex; align-items: center; gap: var(--space-2xs); min-height: 44px; padding-inline: var(--space-md) var(--space-2xs); border-radius: var(--radius-stock); background: var(--color-ink); color: var(--color-paper); font-weight: 600; }
+  .picked li:not(:has(button)) { padding-inline-end: var(--space-md); }
+  .picked button { width: 36px; height: 36px; border: 0; border-radius: var(--radius-pill); background: transparent; color: inherit; font-size: 1.25rem; line-height: 1; cursor: pointer; }
+  .picked button:hover { background: color-mix(in oklab, var(--color-paper) 18%, transparent); }
+  .picked button:focus-visible { outline: 3px solid var(--color-focus); outline-offset: 1px; }
   .acc summary h2 { font-size: var(--text-title); flex: 1; min-width: 0; max-width: none; }
   .acc summary small { color: var(--color-muted); font-size: var(--text-sm); }
   .acc__body { padding: 0 var(--space-md) var(--space-lg); display: grid; gap: var(--space-md); }
   .priv { font-size: var(--text-sm); color: var(--color-muted); }
   .priv--me { color: var(--color-mint-deep); }
   .tick { width: 28px; height: 28px; flex: none; border-radius: 50%; border: 2px solid var(--color-muted); display: grid; place-items: center; font-size: var(--text-sm); font-weight: 600; }
+  .tick--set { border: 0; color: var(--color-muted); }
   .tick--on { background: var(--color-mint); border-color: var(--color-mint); color: var(--color-ink); }
   .meter { height: 8px; border-radius: var(--radius-pill); background: var(--color-paper-3); overflow: hidden; }
   .meter i { display: block; height: 100%; background: var(--color-mint-deep); border-radius: inherit; transform-origin: left; transition: transform var(--dur-short) var(--ease-out); }
