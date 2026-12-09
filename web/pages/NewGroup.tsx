@@ -10,6 +10,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
+import { RevealMode, type RevealModeValue } from "../components/RevealMode";
 
 const ymd = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 const tomorrow = () => { const d = new Date(); d.setDate(d.getDate() + 1); return ymd(d); };
@@ -77,6 +78,7 @@ export function NewGroup() {
         exchangeDate: String(d.get("exchangeDate")),
         timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
         gameOn: d.get("gameOn") === "on",
+        revealMode: d.get("revealMode") as RevealModeValue,
       });
       setCreated({ name, code });
     } catch (err) {
@@ -130,6 +132,7 @@ export function NewGroup() {
                 <Checkbox name="gameOn" defaultChecked />
                 <span><b className="block font-semibold">Hint &amp; Guess</b><span className="small">Giftees can send anonymous hints, and you can guess who your Santa is.</span></span>
               </Label>
+              <RevealMode />
               {error && <p className="err-text" role="alert">{error}</p>}
               <Button type="submit" disabled={busy}>{busy ? "Creating…" : "Create group"}</Button>
             </form></Card>
