@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { KeyRound, LayoutDashboard, Settings as SettingsIcon, ShieldAlert, Users } from "lucide-react";
 import { Admins } from "./admin/Admins";
+import { Members } from "./admin/Members";
 import { Moderation } from "./admin/Moderation";
 import { Overview } from "./admin/Overview";
 import { Settings } from "./admin/Settings";
@@ -138,7 +139,7 @@ export function Group({ admin = false }: { admin?: boolean }) {
                 </nav>
                 <div className="min-w-0">
                   {section === "overview" ? <Overview key={id} {...props} />
-                    : section === "members" ? <p className="empty">Members are coming in the next step.</p>
+                    : section === "members" ? <Members key={id} {...props} />
                     : section === "settings" ? <Settings key={id} {...props} />
                     : section === "moderation" ? <Moderation key={id} {...props} />
                     : <Admins key={id} {...props} />}

@@ -281,6 +281,32 @@
   .row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-sm); padding-block: var(--space-sm); border-bottom: 1px solid var(--color-rule); }
   .row:last-child { border-bottom: 0; }
 
+  /* admin members: a table from 768px, stacked cards below (same markup) */
+  .mtable { width: 100%; border-collapse: collapse; font-size: .9375rem; }
+  .mtable, .mtable tbody, .mtable th[scope="row"], .mtable td { display: block; }
+  .mtable thead { display: none; }
+  .mtable tr { display: grid; gap: var(--space-2xs); padding-block: var(--space-sm); border-bottom: 1px solid var(--color-rule); }
+  .mtable th[scope="row"] { text-align: left; font-weight: 600; }
+  .mtable td[data-label] { display: flex; gap: var(--space-sm); }
+  .mtable td[data-label]::before { content: attr(data-label); min-width: 5.5rem; color: var(--color-muted); }
+  .mtable__act { padding-top: var(--space-2xs); }
+  .mtable__act .confirm { margin: 0; max-width: 26rem; }
+  .mtable__btns { display: flex; flex-wrap: wrap; gap: var(--space-xs); }
+  @media (min-width: 768px) {
+    .mtable { display: table; }
+    .mtable tbody { display: table-row-group; }
+    .mtable th[scope="row"], .mtable td { display: table-cell; }
+    .mtable thead { display: table-header-group; }
+    .mtable tr { display: table-row; }
+    .mtable th, .mtable td { padding: var(--space-sm) var(--space-md) var(--space-sm) 0; vertical-align: middle; border-bottom: 1px solid var(--color-rule); }
+    .mtable__btns { flex-wrap: nowrap; justify-content: end; }
+    .mtable td.mtable__act { padding-right: 0; }
+    .mtable thead th { text-align: left; font-size: var(--text-sm); font-weight: 500; color: var(--color-muted); }
+    .mtable td[data-label] { display: table-cell; white-space: nowrap; }
+    .mtable td[data-label]::before { content: none; }
+    .mtable__act { padding-top: var(--space-sm); }
+  }
+
   /* admin board */
   .boardv { display: grid; gap: var(--space-lg); grid-template-columns: minmax(0, 1fr); }
   .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); margin: 0; }
