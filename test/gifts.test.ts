@@ -153,7 +153,7 @@ describe("reveal, my-santa, leaderboard", () => {
     expect((await api(d.members[1], "POST", `/api/groups/${d.id}/reveal`, undefined, deps)).status).toBe(403);
   });
 
-  it("my-santa 409 before reveal, Santa after, null once the Santa's account is deleted", async () => {
+  it("my-santa 409 before reveal, Santa after, hidden santa once the Santa's account is deleted", async () => {
     const d = await drawn();
     const before = await api(d.giftee, "GET", `/api/groups/${d.id}/my-santa`, undefined, deps);
     expect([before.status, before.body.error.code]).toEqual([409, "not_revealed"]);

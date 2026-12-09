@@ -4,7 +4,7 @@ Privacy is server-enforced. Every API response is built per viewer. Never send a
 
 | Data | Who can see it |
 |---|---|
-| Who drew whom | A Santa sees their own giftee; a giftee who guessed correctly sees their own Santa; everyone at the reveal. Not the admin. |
+| Who drew whom | A Santa sees their own giftee; a giftee who guessed correctly sees their own Santa. After reveal: each giftee their own Santa, unless that Santa keeps secret or has left, or the mode is `none`. In `party` mode, all pairs when no Santa is hidden or missing. Nobody, admin included, sees more before reveal. |
 | Wishlist, about me, address | The member and their Santa |
 | Wishlist claims | Only the Santa who claimed, never the wishlist owner |
 | Thread messages | The two people in the pair. The admin sees the text of a reported message, never its author |
@@ -18,7 +18,7 @@ Repair additions:
 - Leave and join responses carry no pair data.
 - `handed_on_at` is returned only to the Santa of that row.
 - Repairs happen inside the leaver's or joiner's request; nothing about them is shown to the admin.
-- Reveal modes ([design](../superpowers/specs/2026-12-08-reveal-modes-design.md)): the party wall (`/reveal-wall`) is all pairs or `{ pairs: null }`, never partial, and the response is the same whether one Santa or many is hidden or missing. A Santa who keeps secret is hidden from their giftee after reveal; a correct guess still shows them.
+- Reveal modes ([design](../superpowers/specs/2026-12-08-reveal-modes-design.md)): the party wall (`/reveal-wall`) is all pairs or `{ pairs: null }`, never partial, and the response is the same whether one Santa or many is hidden or missing. A Santa who keeps secret is hidden from their giftee after reveal; a correct guess still shows them. A Santa who left the group or deleted their account is treated as hidden (`hidden: "santa"`), and the wall is off.
 - Budget poll votes: totals only, to the admin and to members who have voted; never who voted what, and the draw deletes them.
 
 ## When you add an endpoint

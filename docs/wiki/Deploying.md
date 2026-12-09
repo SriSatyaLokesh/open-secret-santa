@@ -11,7 +11,7 @@ Migrate first, so the new code never runs against an old schema.
 
 ## Migrations
 
-Add a new numbered file in `migrations/` (next is `0004_...sql`). Never edit one that has been applied. Test it locally with `npm run db:migrate:local`; tests apply all migrations automatically.
+Add a new numbered file in `migrations/` (next is `0006_...sql`). Never edit one that has been applied. Test it locally with `npm run db:migrate:local`; tests apply all migrations automatically.
 
 ## Rate limits
 
