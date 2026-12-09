@@ -52,6 +52,7 @@ function Person({ p }: { p: SharedCard }) {
     <details className="acc">
       <summary>
         <span className="flex-1 min-w-0 [overflow-wrap:anywhere]"><strong>{p.name}</strong>{p.projects.length > 0 && <small className="block">{p.projects.join(", ")}</small>}</span>
+        <span className="small shrink-0">Open card</span>
       </summary>
       <div className="acc__body">
         <dl className="grid gap-3 m-0">

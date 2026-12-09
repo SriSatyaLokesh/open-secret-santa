@@ -90,4 +90,31 @@ describe("card sharing", () => {
     await api(t.c, "DELETE", `/api/groups/${t.id}/members/me`);
     expect((await api(t.c, "GET", `/api/groups/${t.id}/shared-cards`)).status).toBe(404);
   });
+  it("sharing is per group: group 1's setting never leaks into group 2", async () => {
+    const t = await setup();
+    await t.share(t.b, "group");
+    const g2 = await api(t.a, "POST", "/api/groups", { name: "T2", budgetMin: 1, budgetMax: 2, exchangeDate: "2026-12-24" }, deps);
+    const id2 = g2.body.id as string;
+    for (const u of [t.b, t.c, t.d]) await api(u, "POST", `/api/join/${g2.body.code}`, undefined, deps);
+    await api(t.b, "PUT", `/api/groups/${id2}/me`, { card: { about: "g2 about", address: "g2 addr B" } }, deps);
+    const view2 = (u: typeof t.a) => api(u, "GET", `/api/groups/${id2}/shared-cards`);
+    const r = await view2(t.c);
+    expect(r.body).toEqual([]);
+    expect(JSON.stringify(r.body)).not.toContain("addr B");
+    await api(t.b, "PUT", `/api/groups/${id2}/me`, { cardShare: "group" }, deps);
+    expect((await view2(t.c)).body.map((x: any) => x.name)).toEqual(["B"]);
+    expect(await t.seen(t.c)).toEqual(["B"]);
+    const [x] = (await api(t.c, "GET", `/api/groups/${t.id}/shared-cards`)).body;
+    expect(x.card.address).toBe("addr B");
+  });
+
+  it("a sharer who left the group is no longer listed", async () => {
+    const t = await setup();
+    await t.share(t.b, "group");
+    expect(await t.seen(t.a)).toEqual(["B"]);
+    expect((await api(t.b, "DELETE", `/api/groups/${t.id}/members/me`)).status).toBeLessThan(300);
+    const r = await api(t.a, "GET", `/api/groups/${t.id}/shared-cards`);
+    expect(r.body).toEqual([]);
+    expect(JSON.stringify(r.body)).not.toContain(t.b.id);
+  });
 });

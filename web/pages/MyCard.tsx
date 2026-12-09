@@ -101,7 +101,7 @@ function CardForm({ me, mine, projects: allProjects, members, gift, group, locke
       await api("PUT", `/api/groups/${gid}/me`, {
         card, cardShare: share, gameOptOut: flags.gameOptOut, leaderboardOptIn: flags.leaderboardOptIn,
         // Only when changed: after the reveal it is refused.
-        ...(flags.keepSecret !== mine.keepSecret && { keepSecret: flags.keepSecret }),
+        ...(flags.keepSecret !== mine.keepSecret && group.drawState !== "revealed" && { keepSecret: flags.keepSecret }),
         // Locked after the draw; sending them would be refused.
         ...(!locked && { projects, neverPair: never, sitOut: flags.sitOut }),
       });
@@ -138,7 +138,7 @@ function CardForm({ me, mine, projects: allProjects, members, gift, group, locke
               <input type="radio" name="cardShare" className="size-5 accent-accent-2" checked={share === v} onChange={() => dirty(setShare)(v)} />{t}
             </label>
           ))}
-          <p id="cs-help" className="text-sm text-muted">Your Santa always can.</p>
+          <p id="cs-help" className="text-sm text-muted">Your Santa always can. Project mates are members who picked one of your projects.</p>
         </fieldset></div>
     ), !!card.address],
     ["never", "Never pair with", "me", (

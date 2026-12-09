@@ -32,7 +32,7 @@ v1 is live at https://secret-santa.srisatyalokesh2-12.workers.dev. Sign-in, grou
 Every API response is built per viewer. The server never sends a field and relies on the UI to hide it. The full table is in section 8 of the [design spec](docs/superpowers/specs/2026-12-04-secret-santa-design.md). In short:
 
 - Nobody sees who drew whom before the reveal, except a Santa, who sees their own giftee, and a giftee who guessed correctly, who sees their own Santa. This includes the admin.
-- Wishlist, about me and address are visible only to the member and their Santa.
+- Wishlist, about me and address are visible to the member and their Santa, and to project mates or the whole group only if the member chooses to share.
 - Wishlist claims are visible only to the Santa who claimed, never the wishlist owner.
 - Thread messages are visible only to the two people in the pair. The admin sees the text of a reported message, never its author.
 - Never-pair lists and sit-out choices are visible only to the member.

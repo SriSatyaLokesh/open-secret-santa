@@ -138,7 +138,7 @@ export function Giftee({ group }: TabProps) {
             </section>
             <section className="grid gap-2"><h2>Where to send it</h2>
               <p className="[overflow-wrap:anywhere] whitespace-pre-line">{g.card.address || <span className="muted">No address given. Hand it over on the day.</span>}</p>
-              {g.card.address && <p className="small">Only you can see this address.</p>}
+              {g.card.address && <p className="small">Keep this address to yourself.</p>}
             </section>
           </>
         )}
