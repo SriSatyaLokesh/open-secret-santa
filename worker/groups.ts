@@ -261,7 +261,7 @@ groups.get("/api/groups/:id/me", async (c) => {
   const [gid, uid] = [c.req.param("id"), c.var.user.id];
   const q = (sql: string) => c.env.DB.prepare(sql).bind(gid, uid);
   const [m, p, card, w, n] = await c.env.DB.batch<any>([
-    q("SELECT sat_out, game_opt_out, leaderboard_opt_in, keep_secret FROM group_members WHERE group_id = ? AND user_id = ?"),
+    q("SELECT sat_out, game_opt_out, leaderboard_opt_in, keep_secret, card_share FROM group_members WHERE group_id = ? AND user_id = ?"),
     q("SELECT project_id FROM member_projects WHERE group_id = ? AND user_id = ?"),
     q("SELECT about, allergies, please_no, address FROM member_cards WHERE group_id = ? AND user_id = ?"),
     q("SELECT id, title, link, price, notes FROM wishlist_items WHERE group_id = ? AND user_id = ? ORDER BY created_at, id"),
@@ -273,7 +273,7 @@ groups.get("/api/groups/:id/me", async (c) => {
     card: { about: k?.about ?? "", allergies: k?.allergies ?? "", pleaseNo: k?.please_no ?? "", address: k?.address ?? "" },
     wishlist: w.results,
     neverPair: n.results.map((r: any) => r.other_id),
-    sitOut: !!m.results[0].sat_out, gameOptOut: !!m.results[0].game_opt_out, leaderboardOptIn: !!m.results[0].leaderboard_opt_in, keepSecret: !!m.results[0].keep_secret,
+    sitOut: !!m.results[0].sat_out, gameOptOut: !!m.results[0].game_opt_out, leaderboardOptIn: !!m.results[0].leaderboard_opt_in, keepSecret: !!m.results[0].keep_secret, cardShare: m.results[0].card_share,
   });
 });
 
@@ -284,6 +284,7 @@ groups.put("/api/groups/:id/me", async (c) => {
     return fail(c, 409, "group_locked", "The draw has happened; this can no longer change");
   if ("keepSecret" in b && (await draw(c)) === "revealed") return fail(c, 409, "group_locked", "The reveal has happened; this can no longer change");
   for (const k of ["sitOut", "gameOptOut", "leaderboardOptIn", "keepSecret"]) if (k in b && typeof b[k] !== "boolean") return bad(c, `${k} must be true or false`);
+  if ("cardShare" in b && !["santa", "projects", "group"].includes(b.cardShare)) return bad(c, "cardShare must be santa, projects or group");
   const ids = async (key: string, sql: string, self = false) => {
     if (!(key in b)) return null;
     const have = new Set((await DB.prepare(sql).bind(gid).all<{ id: string }>()).results.map((r) => r.id));
@@ -306,8 +307,8 @@ groups.put("/api/groups/:id/me", async (c) => {
   }
   const s = (sql: string, ...a: unknown[]) => DB.prepare(sql).bind(...a);
   await DB.batch([
-    s("UPDATE group_members SET sat_out = COALESCE(?, sat_out), game_opt_out = COALESCE(?, game_opt_out), leaderboard_opt_in = COALESCE(?, leaderboard_opt_in), keep_secret = COALESCE(?, keep_secret) WHERE group_id = ? AND user_id = ?",
-      ...["sitOut", "gameOptOut", "leaderboardOptIn", "keepSecret"].map((k) => (k in b ? +b[k] : null)), gid, uid),
+    s("UPDATE group_members SET sat_out = COALESCE(?, sat_out), game_opt_out = COALESCE(?, game_opt_out), leaderboard_opt_in = COALESCE(?, leaderboard_opt_in), keep_secret = COALESCE(?, keep_secret), card_share = COALESCE(?, card_share) WHERE group_id = ? AND user_id = ?",
+      ...["sitOut", "gameOptOut", "leaderboardOptIn", "keepSecret"].map((k) => (k in b ? +b[k] : null)), b.cardShare ?? null, gid, uid),
     s("INSERT OR IGNORE INTO member_cards (group_id, user_id) VALUES (?, ?)", gid, uid),
     s("UPDATE member_cards SET about = COALESCE(?, about), allergies = COALESCE(?, allergies), please_no = COALESCE(?, please_no), address = COALESCE(?, address) WHERE group_id = ? AND user_id = ?",
       card.about, card.allergies, card.please_no, card.address, gid, uid),
@@ -315,6 +316,30 @@ groups.put("/api/groups/:id/me", async (c) => {
     ...(never ? [s("DELETE FROM never_pair WHERE group_id = ? AND user_id = ?", gid, uid), ...never.map((o) => s("INSERT INTO never_pair (group_id, user_id, other_id) VALUES (?, ?, ?)", gid, uid, o))] : []),
   ]);
   return c.json({ ok: true });
+});
+
+// Cards members chose to show the caller. Claims, hints and gift state are never selected here.
+groups.get("/api/groups/:id/shared-cards", async (c) => {
+  const [gid, uid, DB] = [c.req.param("id"), c.var.user.id, c.env.DB];
+  const { results } = await DB.prepare(
+    `SELECT u.id, u.name FROM group_members m JOIN users u ON u.id = m.user_id WHERE m.group_id = ?1 AND m.user_id != ?2 AND (m.card_share = 'group' OR (m.card_share = 'projects' AND EXISTS (
+       SELECT 1 FROM member_projects a JOIN member_projects b ON b.project_id = a.project_id WHERE a.group_id = ?1 AND a.user_id = m.user_id AND b.group_id = ?1 AND b.user_id = ?2))) ORDER BY u.name`,
+  ).bind(gid, uid).all<{ id: string; name: string }>();
+  const who = JSON.stringify(results.map((r) => r.id));
+  const q = (sql: string) => DB.prepare(sql).bind(gid, who);
+  const [cards, wishes, projs] = await DB.batch<any>([
+    q("SELECT user_id, about, allergies, please_no, address FROM member_cards WHERE group_id = ? AND user_id IN (SELECT value FROM json_each(?))"),
+    q("SELECT id, user_id, title, link, price, notes FROM wishlist_items WHERE group_id = ? AND user_id IN (SELECT value FROM json_each(?)) ORDER BY created_at, id"),
+    q("SELECT mp.user_id, p.name FROM member_projects mp JOIN projects p ON p.id = mp.project_id WHERE mp.group_id = ? AND mp.user_id IN (SELECT value FROM json_each(?)) ORDER BY lower(p.name)"),
+  ]);
+  return c.json(results.map(({ id, name }) => {
+    const k = cards.results.find((r: any) => r.user_id === id);
+    return {
+      id, name, projects: projs.results.filter((r: any) => r.user_id === id).map((r: any) => r.name),
+      card: { about: k?.about ?? "", allergies: k?.allergies ?? "", pleaseNo: k?.please_no ?? "", address: k?.address ?? "" },
+      wishlist: wishes.results.filter((r: any) => r.user_id === id).map(({ user_id, ...w }: any) => w),
+    };
+  }).filter((x) => x.wishlist.length || Object.values(x.card).some(Boolean)));
 });
 
 groups.post("/api/groups/:id/wishlist", async (c) => {

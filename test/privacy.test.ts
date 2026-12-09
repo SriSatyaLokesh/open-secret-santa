@@ -84,7 +84,7 @@ async function world(d: { u: U[]; gid: string; santa: number[] }, order: number[
 
 const reveal = (d: D, on: boolean) => s("UPDATE groups SET draw_state = ?, revealed_at = ? WHERE id = ?", on ? "revealed" : "locked", on ? "x" : null, d.gid).run();
 
-const groupPaths = ["", "/members", "/projects", "/me", "/giftee", "/my-gift", "/board", "/my-santa", "/leaderboard", "/thread?as=santa", "/thread?as=giftee", "/admin/reports", "/poll", "/reveal-wall"];
+const groupPaths = ["", "/members", "/projects", "/me", "/giftee", "/my-gift", "/board", "/my-santa", "/leaderboard", "/thread?as=santa", "/thread?as=giftee", "/admin/reports", "/poll", "/reveal-wall", "/shared-cards"];
 const paths = (d: D, gid = d.gid) => ["/api/groups", `/api/join/${d.code}`, ...groupPaths.map((p) => `/api/groups/${gid}${p}`)];
 async function collect(user: U, d: D, gid = d.gid) {
   const out: Record<string, { status: number; body: any }> = {};
@@ -188,6 +188,22 @@ describe("privacy sweep (spec §8)", () => {
       else if (r.c === 8) expect(r.body).toMatchObject({ neverPair: [d.u[0].id], sitOut: true });
     }
     expect((await api(d.out, "GET", `/api/groups/${d.g2}/me`, undefined, deps)).body.sitOut).toBe(true);
+  });
+
+  it("shared cards: only what a member chose, to those it admits; never claims, never the caller; outsider 404", async () => {
+    const d = await seed();
+    // U2 (Alpha) shares with project mates, U1 (Beta) with the group; everyone else keeps the default.
+    await s("UPDATE group_members SET card_share = 'projects' WHERE group_id = ? AND user_id = ?", d.gid, d.u[2].id).run();
+    await s("UPDATE group_members SET card_share = 'group' WHERE group_id = ? AND user_id = ?", d.gid, d.u[1].id).run();
+    for (const r of (await matrix(d)).filter((r) => r.path.endsWith("/shared-cards"))) {
+      const mate = r.c < 7 && r.c % 2 === 0 && r.c !== 2; // Alpha members other than U2
+      const want = [...(r.c < 7 && r.c !== 1 || r.c === 8 ? [d.u[1].id] : []), ...(mate ? [d.u[2].id] : [])].sort();
+      if (r.c === 7) { expect(r.status).toBe(404); continue; }
+      expect(r.body.map((x: any) => x.id).sort(), `as caller ${r.c}`).toEqual(want);
+      const text = JSON.stringify(r.body);
+      for (const x of d.u) if (!want.includes(x.id)) expect(text, `as caller ${r.c}`).not.toContain(x.id);
+      for (const x of r.body) expect(Object.keys(x.wishlist[0]).sort()).toEqual(["id", "link", "notes", "price", "title"]);
+    }
   });
 
   it("projects: visible to every member", async () => {

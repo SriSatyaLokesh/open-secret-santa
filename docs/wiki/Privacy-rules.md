@@ -5,7 +5,7 @@ Privacy is server-enforced. Every API response is built per viewer. Never send a
 | Data | Who can see it |
 |---|---|
 | Who drew whom | A Santa sees their own giftee; a giftee who guessed correctly sees their own Santa. After reveal: each giftee their own Santa, unless that Santa keeps secret or has left, or the mode is `none`. In `party` mode, all pairs when no Santa is hidden or missing. Nobody, admin included, sees more before reveal. |
-| Wishlist, about me, address | The member and their Santa |
+| Wishlist, about me, address | The member and their Santa; also their project mates or the whole group if the member chose (`card_share`, `/shared-cards`). Never claims |
 | Wishlist claims | Only the Santa who claimed, never the wishlist owner |
 | Thread messages | The two people in the pair. The admin sees the text of a reported message, never its author |
 | Never-pair lists, sit-out choices, keep-me-secret | Only the member |
