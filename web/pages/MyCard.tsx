@@ -26,8 +26,14 @@ type Member = Named & { role: "admin" | "member" };
 type Loaded = { me: Me; mine: MyData; projects: Named[]; members: Member[]; gift: MyGift | null };
 
 const LOCK_WHY = "The draw has run, so this is fixed. Changing it now could break the pairs.";
-const SEES = { santa: "Your Santa sees this", group: "Everyone in the group sees this", me: "Only you see this", addr: "Your Santa sees this, and anyone you share with below" };
-type Who = keyof typeof SEES;
+const SEES = { group: "Everyone in the group sees this", me: "Only you see this" };
+/** Who sees the wishlist, about me and address follows the share setting. */
+const SANTA_SEES: Record<Share, [string, string]> = {
+  santa: ["Your Santa sees this", "Your Santa"],
+  projects: ["Your Santa and your project mates see this", "Santa and project mates"],
+  group: ["Your Santa and everyone in the group see this", "Santa and group"],
+};
+type Who = "santa" | "group" | "me";
 
 const Lock = () => <p className="lock" role="note">{LOCK_WHY}</p>;
 
@@ -121,7 +127,7 @@ function CardForm({ me, mine, projects: allProjects, members, gift, group, locke
           <p id="pn-help" className="text-sm text-muted">Shown to your Santa in red before they buy.</p></div>
       </div>
     ), !!(card.about || card.allergies || card.pleaseNo)],
-    ["address", "Address", "addr", (
+    ["address", "Address", "santa", (
       <div key="ad" className="grid gap-1 min-w-0"><Label htmlFor="address">Where should a gift be sent?</Label>
         <Textarea {...field("address")} placeholder="Optional, add it only if gifts will be posted" aria-describedby="ad-help" />
         <p id="ad-help" className="text-sm text-muted">It is deleted 30 days after the reveal.</p>
@@ -167,7 +173,8 @@ function CardForm({ me, mine, projects: allProjects, members, gift, group, locke
   );
   // No "who sees this" on the choices: the leaderboard publishes your name.
   const all: [string, string, Who | null, ReactNode, boolean | null][] = [...parts, ["choices", locked ? "Game and leaderboard" : "Draw, game and leaderboard", null, choices, null]];
-  const short: Record<Who, string> = { santa: "Your Santa", group: "Group", me: "Only you", addr: "Your Santa" };
+  const short = { santa: SANTA_SEES[share][1], group: "Group", me: "Only you" };
+  const sees = (w: Who) => (w === "santa" ? SANTA_SEES[share][0] : SEES[w]);
   const side = (k: string, who: Who | null) => (locked && (k === "projects" || k === "never") ? "Locked" : who ? short[who] : "");
   const railName = (k: string, t: string) => (k === "about" ? "About me" : t);
   const goTo = (k: string) => { setOpen(k); document.getElementById(`sec-${k}`)?.scrollIntoView({ block: "start" });
@@ -207,7 +214,7 @@ function CardForm({ me, mine, projects: allProjects, members, gift, group, locke
             <details key={k} id={`sec-${k}`} className="acc" open={open === k}
               onToggle={(e) => { const o = e.currentTarget.open; setOpen((cur) => (o ? k : cur === k ? "" : cur)); }}>
               <summary><Tick on={ok} /><h2>{t}</h2>{ok !== null && <span className="sr-only">{ok ? "Filled in" : "Not filled in"}</span>}{side(k, who) && <small>{side(k, who)}</small>}</summary>
-              <div className="acc__body">{who && <p className={`priv ${who === "me" ? "priv--me" : ""}`}>{SEES[who]}</p>}{body}</div>
+              <div className="acc__body">{who && <p className={`priv ${who === "me" ? "priv--me" : ""}`}>{sees(who)}</p>}{body}</div>
             </details>
           ))}
         </div>

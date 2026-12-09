@@ -68,7 +68,10 @@ function Person({ p }: { p: SharedCard }) {
             <div><dt className="small">Wishlist</dt>
               <dd><ul className="wish">{p.wishlist.map((w) => (
                 <li key={w.id}>
-                  <div className="wish__t">{w.title}{w.link && <small><a href={w.link} target="_blank" rel="noopener noreferrer">Link</a></small>}</div>
+                  <div className="flex-1 min-w-0 [overflow-wrap:anywhere]">
+                    <div className="font-semibold">{w.link ? <a href={w.link} target="_blank" rel="noopener noreferrer">{w.title}</a> : w.title}</div>
+                    {w.notes && <div className="small">{w.notes}</div>}
+                  </div>
                   <span className="tabular-nums whitespace-nowrap">{w.price != null ? inr(w.price) : ""}</span>
                 </li>))}</ul></dd></div>
           )}
