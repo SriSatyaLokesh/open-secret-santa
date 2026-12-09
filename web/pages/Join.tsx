@@ -3,6 +3,7 @@ import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
 import { api, ApiError, capMessage, fmtDate, inr, loadTrouble } from "../api";
 import { Countdown } from "../components/Countdown";
 import { GiftTag } from "../components/GiftTag";
+import { REVEAL_LINE, type RevealModeValue } from "../components/RevealMode";
 import { Topbar } from "../components/Topbar";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
@@ -14,7 +15,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Textarea } from "@/components/ui/textarea";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 
-type Preview = { name: string; budgetMin: number; budgetMax: number; exchangeDate: string; memberCount: number; drawState: string; member: boolean; id?: string };
+type Preview = { name: string; budgetMin: number; budgetMax: number; exchangeDate: string; memberCount: number; drawState: string; revealMode: RevealModeValue; member: boolean; id?: string };
 type Project = { id: string; name: string };
 // Steps live in history state, so the browser's Back button walks back through them.
 // drawn: joined after the draw, so projects and sitting out are already fixed; those parts are skipped.
@@ -154,6 +155,7 @@ function InviteStep({ code, onJoined }: { code: string; onJoined: (id: string, n
       <dl className="facts">
         <div className="max-[520px]:col-span-2"><dt>Gift budget</dt><dd>{inr(g.budgetMin)} to {inr(g.budgetMax)}</dd></div>
         <div><dt>Exchange date</dt><dd>{fmtDate(g.exchangeDate)}</dd><dd className="small font-medium">(<Countdown date={g.exchangeDate} />)</dd></div>
+        <div className="col-span-2"><dt>Reveal</dt><dd className="small font-medium">{REVEAL_LINE[g.revealMode]}</dd></div>
         <div className="col-span-2"><dt>Already in</dt><dd>{g.memberCount === 1 ? "1 person" : `${g.memberCount} people`}</dd></div>
       </dl>
       {refused?.code === "group_locked" ? (

@@ -12,12 +12,13 @@ import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Textarea } from "@/components/ui/textarea";
 
-type Group = Pick<FullGroup, "id" | "name" | "revealAt" | "timezone" | "drawState" | "role">;
+type Group = Pick<FullGroup, "id" | "name" | "revealAt" | "timezone" | "drawState" | "role" | "revealMode">;
 type Santa = { id: string; name: string } | null;
+type Pair = { santa: { id: string; name: string }; giftee: { id: string; name: string } };
 type Detective = { name: string; guesses: number };
 type Gift = { receivedAt: string | null; thanked: boolean };
 /** sealed: not revealed yet. none: no envelope for this person (no match, or not drawn). */
-type Data = { group: Group; santa: Santa | "sealed" | "none"; board: Detective[] | null; gift: Gift | null; optIn: boolean };
+type Data = { group: Group; santa: Santa | "sealed" | "none" | "hidden-group" | "hidden-santa"; wall: Pair[] | null; board: Detective[] | null; gift: Gift | null; optIn: boolean };
 
 const or409 = <T,>(p: Promise<T>, v: T) => p.catch((e: ApiError) => { if (e.status === 409 || e.status === 404) return v; throw e; });
 
@@ -44,7 +45,7 @@ export default function Reveal() {
     g.then(setHead, () => {});
     Promise.all([
       g,
-      api<{ santa: Santa }>("GET", `${url}/my-santa`).then((r) => r.santa, (e: ApiError) => {
+      api<{ santa: Santa; hidden?: "group" | "santa" }>("GET", `${url}/my-santa`).then((r) => (r.hidden ? (`hidden-${r.hidden}` as const) : r.santa), (e: ApiError) => {
         if (e.code === "not_revealed") return "sealed" as const;
         if (e.status === 404) return "none" as const;
         throw e;
@@ -52,7 +53,8 @@ export default function Reveal() {
       or409(api<{ detectives: Detective[] }>("GET", `${url}/leaderboard`).then((r) => r.detectives), null),
       or409(api<Gift>("GET", `${url}/my-gift`), null),
       api<{ leaderboardOptIn: boolean }>("GET", `${url}/me`),
-    ]).then(([group, santa, board, gift, me]) => setData({ group, santa, board, gift, optIn: me.leaderboardOptIn }), (e) => { if (!quiet) setFailed(e); });
+      g.then((x) => (x.revealMode === "party" ? or409(api<{ pairs: Pair[] | null }>("GET", `${url}/reveal-wall`).then((r) => r.pairs), null) : null), () => null),
+    ]).then(([group, santa, board, gift, me, wall]) => setData({ group, santa, wall, board, gift, optIn: me.leaderboardOptIn }), (e) => { if (!quiet) setFailed(e); });
   };
   useEffect(() => load(), [url]);
   // Each minute: redraw the countdown, and once revealAt has passed, ask again so the envelope can open.
@@ -104,10 +106,13 @@ export default function Reveal() {
 
   if (santa === "none")
     return shell(
+      <>
       <Card asChild className="grid gap-3"><section>
         <h1>There's no envelope for you here</h1>
         <p className="lede">Envelopes go to everyone in the draw once names are drawn.</p>
-      </section></Card>,
+      </section></Card>
+      {group.revealMode === "party" && group.drawState === "revealed" && <Wall pairs={data.wall} />}
+      </>,
     );
 
   if (santa === "sealed") {
@@ -119,6 +124,21 @@ export default function Reveal() {
       </div>,
     );
   }
+
+  if (santa === "hidden-group" || santa === "hidden-santa")
+    return shell(
+      <>
+      <Card asChild className="grid gap-3"><section>
+        <h1>{santa === "hidden-group" ? "This group doesn't reveal Santas" : "Your Santa is staying secret."}</h1>
+        {santa === "hidden-group" && <p className="lede">Only a correct guess shows yours.</p>}
+        {data.wall === null && group.revealMode === "party" && <p className="lede">Some Santas are staying secret, so everyone sees only their own.</p>}
+      </section></Card>
+      <div className="grid gap-6 d:grid-cols-2 items-start">
+        <ThankYou url={url} santa="your Santa" gift={data.gift} />
+        <Leaderboard url={url} board={data.board} optIn={data.optIn} reload={() => load()} />
+      </div>
+      </>,
+    );
 
   if (santa === null)
     return shell(
@@ -147,11 +167,30 @@ export default function Reveal() {
           <h1 ref={nameRef} tabIndex={-1} className="big" aria-describedby="santa-was">{santa.name}</h1>
         </GiftTag>
       </div>
+      {group.revealMode === "party" && <Wall pairs={data.wall} />}
       <div className="grid gap-6 d:grid-cols-2 items-start">
         <ThankYou url={url} santa={santa.name} gift={data.gift} />
         <Leaderboard url={url} board={data.board} optIn={data.optIn} reload={() => load()} />
       </div>
     </>,
+  );
+}
+
+/** Party mode: all pairs, or one fixed line (the server sends null whatever the number of hidden Santas). */
+function Wall({ pairs }: { pairs: Pair[] | null }) {
+  return (
+    <Card asChild className="grid gap-3"><section aria-labelledby="wall-h">
+      <h2 id="wall-h">Who gave to whom</h2>
+      {!pairs ? <p className="small">Some Santas are staying secret, so everyone sees only their own.</p> : (
+        <ul className="grid list-none m-0 p-0">
+          {pairs.map((p) => (
+            <li key={p.giftee.id} className="min-h-11 py-2 border-t border-rule first:border-t-0 [overflow-wrap:anywhere]">
+              {p.santa.name} <span className="text-ink-2">gave to</span> {p.giftee.name}
+            </li>
+          ))}
+        </ul>
+      )}
+    </section></Card>
   );
 }
 

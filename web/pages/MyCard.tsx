@@ -18,7 +18,7 @@ import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 
 type Item = { id: string; title: string; link: string | null; price: number | null; notes: string };
 type Card = { about: string; allergies: string; pleaseNo: string; address: string };
-type MyData = { projects: string[]; card: Card; wishlist: Item[]; neverPair: string[]; sitOut: boolean; gameOptOut: boolean; leaderboardOptIn: boolean };
+type MyData = { projects: string[]; card: Card; wishlist: Item[]; neverPair: string[]; sitOut: boolean; gameOptOut: boolean; leaderboardOptIn: boolean; keepSecret: boolean };
 type Named = { id: string; name: string };
 type MyGift = { state: "not_sent" | "sent" | "received" | "confirmed"; hintOnSend: string | null; receivedAt: string | null; overdue: boolean; canRequestBackup: boolean };
 type Member = Named & { role: "admin" | "member" };
@@ -74,7 +74,7 @@ function CardForm({ me, mine, projects: allProjects, members, gift, group, locke
   const [projects, setProjects] = useState(mine.projects);
   const [projectList, setProjectList] = useState(allProjects);
   const [never, setNever] = useState(mine.neverPair);
-  const [flags, setFlags] = useState({ sitOut: mine.sitOut, gameOptOut: mine.gameOptOut, leaderboardOptIn: mine.leaderboardOptIn });
+  const [flags, setFlags] = useState({ sitOut: mine.sitOut, gameOptOut: mine.gameOptOut, leaderboardOptIn: mine.leaderboardOptIn, keepSecret: mine.keepSecret });
   const [satOut, setSatOut] = useState(mine.sitOut); // as saved, for the note under the heading
   const [wish, setWish] = useState(mine.wishlist);
   const [open, setOpen] = useState("projects");
@@ -93,6 +93,7 @@ function CardForm({ me, mine, projects: allProjects, members, gift, group, locke
       await api("PUT", `/api/groups/${gid}/me`, {
         card, gameOptOut: flags.gameOptOut, leaderboardOptIn: flags.leaderboardOptIn,
         // Locked after the draw; sending them would be refused.
+        ...(group.drawState !== "revealed" && group.revealMode !== "none" && { keepSecret: flags.keepSecret }),
         ...(!locked && { projects, neverPair: never, sitOut: flags.sitOut }),
       });
       if (!locked) setSatOut(flags.sitOut);
@@ -143,6 +144,10 @@ function CardForm({ me, mine, projects: allProjects, members, gift, group, locke
       {group.gameOn && (
         <label className="sw"><span className="sw__t">Skip the guessing game<small>No hints or guesses for you. You still get a gift.</small></span>
           <input type="checkbox" role="switch" {...flag("gameOptOut")} /></label>
+      )}
+      {group.revealMode !== "none" && (
+        <label className="sw"><span className="sw__t">Keep me secret at the reveal<small>Your giftee won't see your name. Want to stay fully secret? Turn off Hint &amp; Guess for yourself too.</small></span>
+          <input type="checkbox" role="switch" disabled={group.drawState === "revealed"} {...flag("keepSecret")} /></label>
       )}
       <label className="sw"><span className="sw__t">Show me on the leaderboard<small>After the reveal, with your name. Leave off to stay off the board.</small></span>
         <input type="checkbox" role="switch" {...flag("leaderboardOptIn")} /></label>

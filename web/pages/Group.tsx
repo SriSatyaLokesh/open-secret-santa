@@ -12,7 +12,7 @@ import Thread from "./Thread";
 
 export type Group = {
   id: string; name: string; code: string; budgetMin: number; budgetMax: number; houseRules: string;
-  exchangeDate: string; timezone: string; revealAt: string; gameOn: boolean;
+  exchangeDate: string; timezone: string; revealAt: string; gameOn: boolean; revealMode: "private" | "party" | "none";
   drawState: "open" | "drawn" | "locked" | "revealed"; memberCount: number; role: "admin" | "member";
   certificate: { participants: number } | null;
 };
