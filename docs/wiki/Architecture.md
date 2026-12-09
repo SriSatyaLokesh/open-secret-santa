@@ -2,6 +2,8 @@
 
 One Cloudflare Worker serves the API (Hono) and the built React app (static assets from `dist/`). Storage is Cloudflare D1 (SQLite). Sign-in is Google OAuth with PKCE, handled in the Worker. A Cron Trigger runs every 30 minutes for the reveal and data purges. Config is in `wrangler.jsonc`.
 
+`/` is the Worker's too: signed-out visitors get the static marketing page in `web/public/landing/`; a session cookie (or an old `?next=`/`?error=` link) gets the app, whose sign-in page lives at `/start`.
+
 ## `worker/`
 
 | File | Role |

@@ -62,19 +62,19 @@ describe("google sign-in", () => {
   it("rejects mismatched state and missing oauth cookie", async () => {
     const res = await signIn({}, undefined, "wrong");
     expect(res.status).toBe(302);
-    expect(res.headers.get("location")).toBe("/?error=signin&next=%2Fgroups");
+    expect(res.headers.get("location")).toBe("/start?error=signin&next=%2Fgroups");
     expect(cookieOf(res, "ss_oauth")).toMatch(/Max-Age=0/);
     expect(cookieOf(res, "ss_session")).toBeUndefined();
     const none = await call("/auth/google/callback?code=c&state=x", { googleFetch: google() });
     expect(none.status).toBe(302);
-    expect(none.headers.get("location")).toBe("/?error=signin");
+    expect(none.headers.get("location")).toBe("/start?error=signin");
   });
 
   it("rejects bad aud, unverified email, bad iss and token endpoint failure", async () => {
     for (const [over, status] of [[{ aud: "other" }, 200], [{ email_verified: false }, 200], [{ iss: "https://evil.com" }, 200], [{}, 400]] as const) {
       const res = await signIn(over, "/join/ABC123", undefined, status);
       expect(res.status).toBe(302);
-      expect(res.headers.get("location")).toBe("/?error=signin&next=%2Fjoin%2FABC123");
+      expect(res.headers.get("location")).toBe("/start?error=signin&next=%2Fjoin%2FABC123");
       expect(cookieOf(res, "ss_session")).toBeUndefined();
     }
   });

@@ -9,7 +9,7 @@ npm run db:migrate:local
 npm run dev
 ```
 
-`npm run dev` builds the app and starts the Worker on http://localhost:8787 with `DEV_LOGIN=1`. Click "Sign in with Google" and you land on `/dev-sign-in`, where any email signs you in locally (a new user is created if needed). No Google setup is needed. It only works on localhost or 127.0.0.1; `DEV_LOGIN` is never set in `wrangler.jsonc`.
+`npm run dev` builds the app and starts the Worker on http://localhost:8787 with `DEV_LOGIN=1`. Open http://localhost:8787/start (`/` is the marketing page), click "Sign in with Google" and you land on `/dev-sign-in`, where any email signs you in locally (a new user is created if needed). No Google setup is needed. It only works on localhost or 127.0.0.1; `DEV_LOGIN` is never set in `wrangler.jsonc`.
 
 `.dev.vars` is git-ignored local config. Keep `APP_URL=http://localhost:8787`. Real Google values are only needed if you want to test real Google sign-in.
 
