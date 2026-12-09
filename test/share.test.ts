@@ -1,0 +1,93 @@
+import { env } from "cloudflare:workers";
+import { describe, expect, it } from "vitest";
+import { api, createUser } from "./helpers";
+
+const deps = { now: () => new Date("2026-12-01T00:00:00Z") };
+const sql = (q: string, ...a: unknown[]) => env.DB.prepare(q).bind(...a);
+
+/** Group with admin A, B (project X, like A), C (project Y), D (no projects). Everyone has a one-line card and a wishlist item. */
+async function setup() {
+  const [a, b, c, d] = await Promise.all(["A", "B", "C", "D"].map((n) => createUser(n)));
+  const g = await api(a, "POST", "/api/groups", { name: "T", budgetMin: 1, budgetMax: 2, exchangeDate: "2026-12-24" }, deps);
+  const id = g.body.id as string;
+  for (const u of [b, c, d]) await api(u, "POST", `/api/join/${g.body.code}`, undefined, deps);
+  const px = (await api(a, "POST", `/api/groups/${id}/projects`, { name: "X" })).body.id;
+  const py = (await api(a, "POST", `/api/groups/${id}/projects`, { name: "Y" })).body.id;
+  for (const [u, projects] of [[a, [px]], [b, [px]], [c, [py]], [d, []]] as const) {
+    await api(u, "PUT", `/api/groups/${id}/me`, { projects, card: { about: `about ${u.name}`, address: `addr ${u.name}` } }, deps);
+    await api(u, "POST", `/api/groups/${id}/wishlist`, { title: `wish ${u.name}` });
+  }
+  const share = (u: typeof a, cardShare: unknown) => api(u, "PUT", `/api/groups/${id}/me`, { cardShare }, deps);
+  const seen = async (u: typeof a) => (await api(u, "GET", `/api/groups/${id}/shared-cards`)).body.map((x: any) => x.name);
+  return { a, b, c, d, id, px, py, share, seen };
+}
+
+describe("card sharing", () => {
+  it("defaults to santa: nobody sees anybody", async () => {
+    const t = await setup();
+    expect((await api(t.a, "GET", `/api/groups/${t.id}/me`)).body.cardShare).toBe("santa");
+    for (const u of [t.a, t.b, t.c, t.d]) expect(await t.seen(u)).toEqual([]);
+  });
+
+  it("projects: only members sharing a project see it; the caller is never listed", async () => {
+    const t = await setup();
+    await t.share(t.b, "projects");
+    await t.share(t.a, "projects");
+    expect(await t.seen(t.a)).toEqual(["B"]);
+    expect(await t.seen(t.b)).toEqual(["A"]);
+    expect(await t.seen(t.c)).toEqual([]);
+    expect(await t.seen(t.d)).toEqual([]);
+    // dropping the shared project removes access at once
+    await api(t.b, "PUT", `/api/groups/${t.id}/me`, { projects: [t.py] }, deps);
+    expect(await t.seen(t.a)).toEqual([]);
+    expect(await t.seen(t.c)).toEqual(["B"]);
+  });
+
+  it("group: every other member sees it, with the exact shape", async () => {
+    const t = await setup();
+    await t.share(t.b, "group");
+    for (const u of [t.a, t.c, t.d]) expect(await t.seen(u)).toEqual(["B"]);
+    expect(await t.seen(t.b)).toEqual([]);
+    const [x] = (await api(t.c, "GET", `/api/groups/${t.id}/shared-cards`)).body;
+    expect(x).toEqual({
+      id: t.b.id, name: "B", projects: ["X"],
+      card: { about: "about B", allergies: "", pleaseNo: "", address: "addr B" },
+      wishlist: [{ id: expect.any(String), title: "wish B", link: null, price: null, notes: "" }],
+    });
+  });
+
+  it("a claimed item shows no claim", async () => {
+    const t = await setup();
+    await t.share(t.b, "group");
+    const item = (await api(t.b, "GET", `/api/groups/${t.id}/me`)).body.wishlist[0].id;
+    await sql("INSERT INTO claims (item_id, santa_id, created_at) VALUES (?, ?, 'x')", item, t.a.id).run();
+    const [x] = (await api(t.c, "GET", `/api/groups/${t.id}/shared-cards`)).body;
+    expect(Object.keys(x.wishlist[0]).sort()).toEqual(["id", "link", "notes", "price", "title"]);
+    expect(JSON.stringify(x)).not.toContain(t.a.id);
+  });
+
+  it("a sharer with a blank card and no wishlist is absent", async () => {
+    const t = await setup();
+    await api(t.d, "PUT", `/api/groups/${t.id}/me`, { cardShare: "group", card: { about: "", address: "" } }, deps);
+    const wl = (await api(t.d, "GET", `/api/groups/${t.id}/me`)).body.wishlist[0].id;
+    await api(t.d, "DELETE", `/api/groups/${t.id}/wishlist/${wl}`);
+    expect(await t.seen(t.a)).toEqual([]);
+    await api(t.d, "POST", `/api/groups/${t.id}/wishlist`, { title: "back" });
+    expect(await t.seen(t.a)).toEqual(["D"]);
+  });
+
+  it("a non-member gets 404; invalid cardShare is a 400 and changes nothing", async () => {
+    const t = await setup();
+    expect((await api(await createUser("Out"), "GET", `/api/groups/${t.id}/shared-cards`)).status).toBe(404);
+    await t.share(t.b, "group");
+    for (const v of ["everyone", 1, null, true]) expect((await t.share(t.b, v)).status).toBe(400);
+    expect((await api(t.b, "GET", `/api/groups/${t.id}/me`)).body.cardShare).toBe("group");
+  });
+
+  it("leaving the group removes access", async () => {
+    const t = await setup();
+    await t.share(t.b, "group");
+    await api(t.c, "DELETE", `/api/groups/${t.id}/members/me`);
+    expect((await api(t.c, "GET", `/api/groups/${t.id}/shared-cards`)).status).toBe(404);
+  });
+});
