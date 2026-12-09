@@ -8,6 +8,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Admin } from "./Admin";
 import { Giftee } from "./Giftee";
 import { MyCard } from "./MyCard";
+import { Shared } from "./Shared";
 import Thread from "./Thread";
 
 export type Group = {
@@ -19,11 +20,12 @@ export type Group = {
 /** What every tab gets: the group, and a way to re-read it after a change (draw, settings, reveal). */
 export type TabProps = { group: Group; reload: () => Promise<unknown> | void };
 
-const LABELS: Record<string, string> = { card: "My card", giftee: "My giftee", game: "Hint & Guess", reveal: "Reveal", admin: "Admin" };
+const LABELS: Record<string, string> = { card: "My card", shared: "Shared", giftee: "My giftee", game: "Hint & Guess", reveal: "Reveal", admin: "Admin" };
 
 /** The group's sections. Reveal is its own route (/g/:id/reveal), so it shares this bar. */
 const tabsFor = (g: Pick<Group, "drawState" | "role">) => [
   "card",
+  "shared",
   ...(g.drawState !== "open" ? ["giftee", "game", "reveal"] : []),
   ...(g.role === "admin" ? ["admin"] : []),
 ];
@@ -93,6 +95,7 @@ export function Group() {
       <main id="main" tabIndex={-1} className="grid gap-(--space-lg) min-w-0">
         <GroupTabs group={group} current={current} />
         {current === "card" ? <MyCard key={id} {...props} />
+          : current === "shared" ? <Shared key={id} {...props} />
           : current === "giftee" ? <Giftee key={id} {...props} />
           : current === "admin" ? <Admin key={id} {...props} />
           : <Thread key={id} groupId={id} />}

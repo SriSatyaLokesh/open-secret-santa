@@ -187,6 +187,7 @@
     .tabbar:has(> a:nth-child(5)) { grid-template-columns: repeat(6, minmax(0, 1fr)); }
     .tabbar:has(> a:nth-child(5)) > a { grid-column: span 2; padding-inline: var(--space-xs); font-size: .875rem; }
     .tabbar:has(> a:nth-child(5)) > a:nth-child(n+4) { grid-column: span 3; }
+    .tabbar:has(> a:nth-child(6)) > a:nth-child(n+4) { grid-column: span 2; }
     .tabbar a { justify-content: center; }
   }
 

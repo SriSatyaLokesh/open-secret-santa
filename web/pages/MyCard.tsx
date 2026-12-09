@@ -18,15 +18,22 @@ import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 
 type Item = { id: string; title: string; link: string | null; price: number | null; notes: string };
 type Card = { about: string; allergies: string; pleaseNo: string; address: string };
-type MyData = { projects: string[]; card: Card; wishlist: Item[]; neverPair: string[]; sitOut: boolean; gameOptOut: boolean; leaderboardOptIn: boolean; keepSecret: boolean };
+type MyData = { projects: string[]; card: Card; wishlist: Item[]; neverPair: string[]; sitOut: boolean; gameOptOut: boolean; leaderboardOptIn: boolean; keepSecret: boolean; cardShare: Share };
+type Share = "santa" | "projects" | "group";
 type Named = { id: string; name: string };
 type MyGift = { state: "not_sent" | "sent" | "received" | "confirmed"; hintOnSend: string | null; receivedAt: string | null; overdue: boolean; canRequestBackup: boolean };
 type Member = Named & { role: "admin" | "member" };
 type Loaded = { me: Me; mine: MyData; projects: Named[]; members: Member[]; gift: MyGift | null };
 
 const LOCK_WHY = "The draw has run, so this is fixed. Changing it now could break the pairs.";
-const SEES = { santa: "Your Santa sees this", group: "Everyone in the group sees this", me: "Only you see this", addr: "Only your Santa sees this" };
-type Who = keyof typeof SEES;
+const SEES = { group: "Everyone in the group sees this", me: "Only you see this" };
+/** Who sees the wishlist, about me and address follows the share setting. */
+const SANTA_SEES: Record<Share, [string, string]> = {
+  santa: ["Your Santa sees this", "Your Santa"],
+  projects: ["Your Santa and your project mates see this", "Santa and project mates"],
+  group: ["Your Santa and everyone in the group see this", "Santa and group"],
+};
+type Who = "santa" | "group" | "me";
 
 const Lock = () => <p className="lock" role="note">{LOCK_WHY}</p>;
 
@@ -75,6 +82,7 @@ function CardForm({ me, mine, projects: allProjects, members, gift, group, locke
   const [projectList, setProjectList] = useState(allProjects);
   const [never, setNever] = useState(mine.neverPair);
   const [flags, setFlags] = useState({ sitOut: mine.sitOut, gameOptOut: mine.gameOptOut, leaderboardOptIn: mine.leaderboardOptIn, keepSecret: mine.keepSecret });
+  const [share, setShare] = useState(mine.cardShare);
   const [satOut, setSatOut] = useState(mine.sitOut); // as saved, for the note under the heading
   const [wish, setWish] = useState(mine.wishlist);
   const [open, setOpen] = useState("projects");
@@ -91,7 +99,7 @@ function CardForm({ me, mine, projects: allProjects, members, gift, group, locke
     setStatus("saving");
     try {
       await api("PUT", `/api/groups/${gid}/me`, {
-        card, gameOptOut: flags.gameOptOut, leaderboardOptIn: flags.leaderboardOptIn,
+        card, cardShare: share, gameOptOut: flags.gameOptOut, leaderboardOptIn: flags.leaderboardOptIn,
         // Only when changed: after the reveal it is refused.
         ...(flags.keepSecret !== mine.keepSecret && { keepSecret: flags.keepSecret }),
         // Locked after the draw; sending them would be refused.
@@ -119,10 +127,19 @@ function CardForm({ me, mine, projects: allProjects, members, gift, group, locke
           <p id="pn-help" className="text-sm text-muted">Shown to your Santa in red before they buy.</p></div>
       </div>
     ), !!(card.about || card.allergies || card.pleaseNo)],
-    ["address", "Address", "addr", (
+    ["address", "Address", "santa", (
       <div key="ad" className="grid gap-1 min-w-0"><Label htmlFor="address">Where should a gift be sent?</Label>
         <Textarea {...field("address")} placeholder="Optional, add it only if gifts will be posted" aria-describedby="ad-help" />
-        <p id="ad-help" className="text-sm text-muted">Only your Santa sees this. It is deleted 30 days after the reveal.</p></div>
+        <p id="ad-help" className="text-sm text-muted">It is deleted 30 days after the reveal.</p>
+        <fieldset className="grid min-w-0 mt-3" aria-describedby="cs-help">
+          <legend className="font-semibold mb-1">Who can see your card and wishlist</legend>
+          {([["santa", "Only my Santa"], ["projects", "My project mates"], ["group", "Everyone in the group"]] as const).map(([v, t]) => (
+            <label key={v} className="flex items-center gap-3 min-h-11 cursor-pointer">
+              <input type="radio" name="cardShare" className="size-5 accent-accent-2" checked={share === v} onChange={() => dirty(setShare)(v)} />{t}
+            </label>
+          ))}
+          <p id="cs-help" className="text-sm text-muted">Your Santa always can.</p>
+        </fieldset></div>
     ), !!card.address],
     ["never", "Never pair with", "me", (
       <div key="n" className="grid gap-3">
@@ -156,7 +173,8 @@ function CardForm({ me, mine, projects: allProjects, members, gift, group, locke
   );
   // No "who sees this" on the choices: the leaderboard publishes your name.
   const all: [string, string, Who | null, ReactNode, boolean | null][] = [...parts, ["choices", locked ? "Game and leaderboard" : "Draw, game and leaderboard", null, choices, null]];
-  const short: Record<Who, string> = { santa: "Your Santa", group: "Group", me: "Only you", addr: "Your Santa" };
+  const short = { santa: SANTA_SEES[share][1], group: "Group", me: "Only you" };
+  const sees = (w: Who) => (w === "santa" ? SANTA_SEES[share][0] : SEES[w]);
   const side = (k: string, who: Who | null) => (locked && (k === "projects" || k === "never") ? "Locked" : who ? short[who] : "");
   const railName = (k: string, t: string) => (k === "about" ? "About me" : t);
   const goTo = (k: string) => { setOpen(k); document.getElementById(`sec-${k}`)?.scrollIntoView({ block: "start" });
@@ -196,7 +214,7 @@ function CardForm({ me, mine, projects: allProjects, members, gift, group, locke
             <details key={k} id={`sec-${k}`} className="acc" open={open === k}
               onToggle={(e) => { const o = e.currentTarget.open; setOpen((cur) => (o ? k : cur === k ? "" : cur)); }}>
               <summary><Tick on={ok} /><h2>{t}</h2>{ok !== null && <span className="sr-only">{ok ? "Filled in" : "Not filled in"}</span>}{side(k, who) && <small>{side(k, who)}</small>}</summary>
-              <div className="acc__body">{who && <p className={`priv ${who === "me" ? "priv--me" : ""}`}>{SEES[who]}</p>}{body}</div>
+              <div className="acc__body">{who && <p className={`priv ${who === "me" ? "priv--me" : ""}`}>{sees(who)}</p>}{body}</div>
             </details>
           ))}
         </div>
