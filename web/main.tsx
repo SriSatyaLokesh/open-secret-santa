@@ -35,8 +35,8 @@ function Notice({ title }: { title: string }) {
 function Layout() {
   const { pathname } = useLocation();
   const type = useNavigationType();
-  // Group tabs are routes, but switching tab keeps focus on the tab link.
-  const page = pathname.replace(/^(\/g\/[^/]+)\/(card|giftee|game|admin)\/?$/, "$1");
+  // Group tabs, the Member | Admin switch and admin sections are routes, but switching keeps focus on the link.
+  const page = pathname.replace(/^(\/g\/[^/]+)\/(card|giftee|game|admin(\/[^/]+)?)\/?$/, "$1");
   const prev = useRef(page);
   useEffect(() => {
     if (prev.current === page) return;
@@ -59,6 +59,7 @@ const router = createBrowserRouter([
       { path: "/groups/new", element: <NewGroup /> },
       { path: "/join/:code", element: <Join /> },
       { path: "/g/:id/reveal", element: <Reveal /> },
+      { path: "/g/:id/admin/:section?", element: <Group admin /> },
       { path: "/g/:id/:tab?", element: <Group /> },
       { path: "*", element: <Notice title="This page isn't here." /> },
     ],
