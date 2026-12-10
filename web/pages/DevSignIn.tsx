@@ -21,7 +21,7 @@ export function DevSignIn() {
     <main id="main" tabIndex={-1} className="grid content-center">
       <div className="grid gap-4 w-full max-w-[440px] justify-self-center">
         <GiftTag aria-label="Local sign-in">
-          <form action="/auth/dev" method="get" className="grid gap-4">
+          <form action="/auth/dev" method="post" className="grid gap-4">
             <Badge variant="mint" className="justify-self-start">Local development only</Badge>
             <h1 className="text-2xl">Sign in without Google</h1>
             <p className="muted">Uses the account with this email, or makes a new one.</p>
