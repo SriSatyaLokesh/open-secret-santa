@@ -27,7 +27,7 @@ async function drawn() {
 const opened = (gid: string, uid: string) => sql("UPDATE group_members SET opened_match_at = 'x' WHERE group_id = ? AND user_id = ?", gid, uid).run();
 const ask = async (code: string, d: object = deps) => {
   const n = await createUser("New");
-  return { n, r: await api(n, "POST", `/api/join/${code}`, undefined, d) };
+  return { n, r: await join(n, code, d) };
 };
 
 describe("join after the draw", () => {
@@ -36,7 +36,7 @@ describe("join after the draw", () => {
     await opened(id, u[0].id);
     await opened(id, u[1].id); // only u2->u0 is splice-able
     const { n, r } = await ask(code);
-    expect(r).toEqual({ status: 200, body: { id } });
+    expect(r).toEqual({ status: 200, body: { ok: true } });
     const a = await rows(id);
     expect(a.map((x: any) => [x.s, x.g, x.h])).toEqual(expect.arrayContaining([[u[2].id, n.id, null], [n.id, u[0].id, null]]));
     expect(a.find((x: any) => x.s === u[2].id && x.g === u[0].id)).toBeUndefined();
@@ -50,7 +50,7 @@ describe("join after the draw", () => {
   it("works in a locked group", async () => {
     const { id, code } = await drawn();
     await sql("UPDATE groups SET draw_state = 'locked' WHERE id = ?", id).run();
-    expect((await ask(code)).r).toEqual({ status: 200, body: { id } });
+    expect((await ask(code)).r).toEqual({ status: 200, body: { ok: true } });
     expect(await rows(id)).toHaveLength(4);
   });
 
@@ -103,9 +103,31 @@ describe("join after the draw", () => {
     expect((await one("SELECT participants_at_draw p FROM groups WHERE id = ?", id)).p).toBe(3);
   });
 
+  it("asking doesn't splice; only the admin's approval does", async () => {
+    const { id, code, u } = await drawn();
+    const n = await createUser("New");
+    expect((await api(n, "POST", `/api/join/${code}`, undefined, deps)).status).toBe(202);
+    expect(await rows(id)).toHaveLength(3);
+    expect(await one("SELECT 1 x FROM group_members WHERE group_id = ? AND user_id = ?", id, n.id)).toBeNull();
+    for (const m of u) await opened(id, m.id); // everyone opened while the request waited
+    const r = await api(u[0], "POST", `/api/groups/${id}/join-requests/${n.id}/approve`, undefined, deps);
+    expect([r.status, r.body.error.code]).toEqual([409, "group_locked"]);
+    expect(await rows(id)).toHaveLength(3);
+    expect(await one("SELECT 1 x FROM join_requests WHERE group_id = ? AND user_id = ?", id, n.id)).not.toBeNull();
+  });
+
+  it("never splices into a pair with a restricted member", async () => {
+    const { id, code, u } = await drawn();
+    await opened(id, u[0].id);
+    await sql("UPDATE group_members SET restricted = 1 WHERE group_id = ? AND user_id = ?", id, u[2].id).run(); // u1->u2 and u2->u0 are out
+    const { r } = await ask(code);
+    expect([r.status, r.body.error.code]).toEqual([409, "group_locked"]);
+    expect(await rows(id)).toHaveLength(3);
+  });
+
   it("already a member -> { id }", async () => {
     const { id, code, u } = await drawn();
-    expect(await api(u[1], "POST", `/api/join/${code}`, undefined, deps)).toEqual({ status: 200, body: { id } });
+    expect(await api(u[1], "POST", `/api/join/${code}`, undefined, deps)).toEqual({ status: 200, body: { id, status: "member" } });
     expect(await rows(id)).toHaveLength(3);
   });
 });

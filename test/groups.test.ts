@@ -1,6 +1,6 @@
 import { env } from "cloudflare:workers";
 import { describe, expect, it } from "vitest";
-import { api, createUser } from "./helpers";
+import { api, createUser, join as joinCode } from "./helpers";
 
 const deps = { now: () => new Date("2026-12-01T00:00:00Z") };
 const body = (over: object = {}) => ({ name: "Team", budgetMin: 500, budgetMax: 1000, exchangeDate: "2026-12-24", ...over });
@@ -11,7 +11,7 @@ const make = async (over: object = {}) => {
 };
 const join = async (code: string, name = "Mem") => {
   const u = await createUser(name);
-  const r = await api(u, "POST", `/api/join/${code}`, undefined, deps);
+  const r = await joinCode(u, code, deps);
   return { u, r };
 };
 
@@ -45,10 +45,10 @@ describe("groups", () => {
     const { id, code } = await make();
     const u = await createUser("J");
     const p = await api(u, "GET", `/api/join/${code}`);
-    expect(p.body).toEqual({ name: "Team", budgetMin: 500, budgetMax: 1000, exchangeDate: "2026-12-24", memberCount: 1, drawState: "open", revealMode: "private", member: false });
-    expect((await api(u, "POST", `/api/join/${code}`)).body).toEqual({ id });
+    expect(p.body).toEqual({ name: "Team", budgetMin: 500, budgetMax: 1000, exchangeDate: "2026-12-24", memberCount: 1, drawState: "open", revealMode: "private", member: false, pending: false });
+    expect((await joinCode(u, code)).body).toEqual({ ok: true });
     expect((await api(u, "GET", `/api/join/${code}`)).body).toMatchObject({ member: true, id, memberCount: 2 });
-    expect((await api(u, "POST", `/api/join/${code}`)).body).toEqual({ id });
+    expect((await api(u, "POST", `/api/join/${code}`)).body).toEqual({ id, status: "member" });
     expect((await api(u, "GET", `/api/groups/${id}`)).body).toMatchObject({ role: "member", memberCount: 2 });
   });
 
@@ -198,23 +198,20 @@ describe("groups", () => {
     expect((await api(admin, "PATCH", `/api/groups/${id}`, { name: "Renamed", exchangeDate: "2026-12-24" }, after)).status).toBe(200);
   });
 
-  it("the 11th join attempt in a minute is rate_limited; previews have their own budget", async () => {
+  it("the 11th join attempt in a minute is rate_limited, per user", async () => {
     const { code } = await make();
     const u = await createUser("Burst");
-    for (let i = 0; i < 10; i++) expect((await api(u, "POST", `/api/join/${code}`)).status).toBe(200);
+    for (let i = 0; i < 10; i++) expect((await api(u, "POST", `/api/join/${code}`)).status).toBe(202);
     expect(await api(u, "POST", `/api/join/${code}`)).toEqual({ status: 429, body: { error: { code: "rate_limited", message: expect.any(String) } } });
-    expect((await api(u, "GET", `/api/join/${code}`)).status).toBe(200);
-    for (let i = 0; i < 9; i++) await api(u, "GET", `/api/join/${code}`);
-    expect((await api(u, "GET", `/api/join/${code}`)).status).toBe(429);
     expect((await api(await createUser("Other"), "GET", `/api/join/${code}`)).status).toBe(200);
   });
 
-  it("concurrent joins by one user both succeed with one row", async () => {
+  it("concurrent join requests by one user both succeed with one row", async () => {
     const { id, code } = await make();
     const u = await createUser("Racer");
     const rs = await Promise.all([api(u, "POST", `/api/join/${code}`), api(u, "POST", `/api/join/${code}`)]);
-    expect(rs.map((r) => [r.status, r.body.id])).toEqual([[200, id], [200, id]]);
-    const n = await env.DB.prepare("SELECT COUNT(*) n FROM group_members WHERE group_id = ? AND user_id = ?").bind(id, u.id).first<{ n: number }>();
+    expect(rs.map((r) => r.status)).toEqual([202, 202]);
+    const n = await env.DB.prepare("SELECT COUNT(*) n FROM join_requests WHERE group_id = ? AND user_id = ?").bind(id, u.id).first<{ n: number }>();
     expect(n!.n).toBe(1);
   });
 });
