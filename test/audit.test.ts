@@ -50,6 +50,12 @@ describe("a Santa can't act before opening their match (claims oracle)", () => {
     expect((await api(t.santa, "POST", `/api/groups/${t.id}/thread`, { as: "santa", kind: "hint", body: "hi" })).status).toBe(201);
   });
 
+  it("a Santa can't read their giftee's thread before opening either", async () => {
+    const t = await drawn();
+    const r = await api(t.santa, "GET", `/api/groups/${t.id}/thread?as=santa`, undefined, deps);
+    expect([r.status, r.body.error.code]).toEqual([409, "not_opened"]);
+  });
+
   it("a giftee can ask before their Santa opens", async () => {
     const t = await drawn();
     expect((await api(t.giftee, "POST", `/api/groups/${t.id}/thread`, { as: "giftee", kind: "question", body: "hi?" })).status).toBe(201);

@@ -91,6 +91,7 @@ export default function Thread({ groupId }: { groupId: string }) {
   if (fail) {
     const [title, text, retry] =
       fail.code === "not_ready" ? ["Names haven't been drawn yet", "Hint & Guess opens once the organizer draws names.", false]
+      : fail.code === "not_opened" ? ["Open your match first", "See who you're giving to on the My giftee tab, then come back here to send hints.", false]
       : fail.code === "giftee_left" ? ["Your giftee left the group", "The person you were giving to left the group. You don't need to get a gift.", false]
       : fail.status === 404 ? ["There's no thread here for you", "You don't have a match on this side of the draw.", false]
       : ["We couldn't load this thread", `Nothing you sent is lost. ${loadTrouble(fail)}`, true];

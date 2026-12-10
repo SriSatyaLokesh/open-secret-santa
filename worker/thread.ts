@@ -40,6 +40,7 @@ thread.get("/api/groups/:id/thread", async (c) => {
   const a = await pair(c, as);
   const err = check(c, a);
   if (err) return err;
+  if (as === "santa" && !a.opened) return notOpened(c); // the giftee's questions are part of the match, so only after opening
   if (!a.gameOn) return c.json({ messages: [], left: { mine: 0, guesses: null }, gameOn: false, closed: a.closed });
   const { results } = await c.env.DB.prepare(
     "SELECT id, sender_role r, kind, body, guess_member_id gm, guess_correct ok, hidden FROM messages WHERE assignment_id = ? ORDER BY rowid",

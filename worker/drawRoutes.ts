@@ -4,6 +4,7 @@ import { giftState, isOverdue } from "./gifts";
 import { fail } from "./http";
 import type { G } from "./groups";
 import { requirePermission } from "./rbac";
+import { abortIf } from "./repair";
 
 export const drawRoutes = new Hono<G>();
 
@@ -27,6 +28,8 @@ drawRoutes.post("/api/groups/:id/draw", requirePermission("draw:run"), async (c)
   let out: D1Result[];
   try {
     out = await DB.batch([
+      // Someone admitted or un-sat-out since the reads would get no match and no way to get one: roll back instead.
+      abortIf(DB, "(SELECT count(*) FROM group_members WHERE group_id = ?1 AND sat_out = 0) <> ?2", gid, participants.length),
       DB.prepare(`DELETE FROM claims WHERE item_id IN (SELECT id FROM wishlist_items WHERE group_id = ?1) AND ${OPEN}`).bind(gid),
       DB.prepare(`DELETE FROM budget_votes WHERE group_id = ?1 AND ${OPEN}`).bind(gid),
       DB.prepare(`DELETE FROM assignments WHERE group_id = ?1 AND ${OPEN}`).bind(gid),

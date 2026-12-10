@@ -122,10 +122,15 @@ groups.post("/api/join/:code", async (c) => {
   const pending = () => c.json({ pending: true, name: g.name }, 202);
   // Members and waiting requests are each capped, so strangers can't flood a group's queue.
   const r = await DB.prepare(
-    "INSERT OR IGNORE INTO join_requests (group_id, user_id, requested_at) SELECT ?1, ?2, ?3 WHERE (SELECT count(*) FROM group_members WHERE group_id = ?1) < ?4 AND (SELECT count(*) FROM join_requests WHERE group_id = ?1) < ?4",
+    "INSERT OR IGNORE INTO join_requests (group_id, user_id, requested_at) SELECT ?1, ?2, ?3 WHERE (SELECT count(*) FROM group_members WHERE group_id = ?1) < ?4 " +
+    "AND (SELECT count(*) FROM join_requests WHERE group_id = ?1) < ?4 AND NOT EXISTS (SELECT 1 FROM group_members WHERE group_id = ?1 AND user_id = ?2)",
   ).bind(gid, uid, c.var.deps.now().toISOString(), CAP).run();
-  if (r.meta.changes || s.pending || (await standing(c, gid)).pending) return pending(); // the last: a racing request by this same user won
-  return fail(c, 409, "group_full", "This group is full");
+  if (r.meta.changes || s.pending) return pending();
+  // Refused: a racing request by this same user won, an admin approved meanwhile, or the group is full.
+  const now = await standing(c, gid);
+  if (now.restricted === 1) return restrictedHere(c);
+  if (now.restricted === 0) return c.json({ id: gid, status: "member" });
+  return now.pending ? pending() : fail(c, 409, "group_full", "This group is full");
 });
 
 groups.delete("/api/join/:code", async (c) => {
@@ -173,6 +178,7 @@ async function admitLate(c: Context<G>, gid: string, uid: string, revealAt: stri
   const intact = "CASE WHEN NOT EXISTS (SELECT 1 FROM assignments WHERE id = ?3) AND (SELECT count(*) FROM group_members WHERE group_id = ?2 AND user_id IN (?4, ?5) AND sat_out = 0) = 2 THEN";
   try {
     await DB.batch([
+      abortIf(DB, isMember, uid, gid), // already a member (a racing approval): splicing them again would break their pairs
       s("INSERT OR IGNORE INTO group_members (group_id, user_id, role, joined_at) SELECT id, ?1, 'member', ?3 FROM groups WHERE id = ?2 AND draw_state IN ('drawn', 'locked') " +
         "AND (SELECT count(*) FROM group_members WHERE group_id = ?2) < ?4 AND EXISTS (SELECT 1 FROM join_requests WHERE group_id = ?2 AND user_id = ?1)", uid, gid, now.toISOString(), CAP),
       s(`DELETE FROM assignments WHERE id = ?3 AND santa_id = ?4 AND giftee_id = ?5 AND sent_at IS NULL AND received_at IS NULL AND NOT EXISTS (SELECT 1 FROM messages WHERE assignment_id = ?3) ` +
@@ -328,8 +334,13 @@ groups.get("/api/groups/:id/join-requests", requirePermission("group:manage_memb
 // Approving never returns pair data: where a late joiner was spliced in stays secret, from admins too.
 groups.post("/api/groups/:id/join-requests/:userId/approve", requirePermission("group:manage_members"), async (c) => {
   const [gid, uid, DB] = [c.req.param("id"), c.req.param("userId"), c.env.DB];
-  const g = (await DB.prepare("SELECT draw_state s, reveal_at r, EXISTS (SELECT 1 FROM join_requests WHERE group_id = ?1 AND user_id = ?2) asked FROM groups WHERE id = ?1").bind(gid, uid).first<{ s: string; r: string; asked: number }>())!;
+  const g = (await DB.prepare("SELECT draw_state s, reveal_at r, EXISTS (SELECT 1 FROM join_requests WHERE group_id = ?1 AND user_id = ?2) asked, EXISTS (SELECT 1 FROM group_members WHERE group_id = ?1 AND user_id = ?2) m FROM groups WHERE id = ?1")
+    .bind(gid, uid).first<{ s: string; r: string; asked: number; m: number }>())!;
   if (!g.asked) return fail(c, 404, "not_found", "Not found");
+  if (g.m) { // a stale request from someone already in: drop it, never splice them again
+    await DB.prepare("DELETE FROM join_requests WHERE group_id = ? AND user_id = ?").bind(gid, uid).run();
+    return c.json({ ok: true });
+  }
   if (g.s === "revealed") return revealedLocked(c);
   if (g.s === "open") await admitOpen(DB, gid, uid, c.var.deps.now());
   else {
@@ -464,6 +475,7 @@ groups.put("/api/groups/:id/me", async (c) => {
     ...(never ? [s("DELETE FROM never_pair WHERE group_id = ? AND user_id = ?", gid, uid), ...never.map((o) => s("INSERT INTO never_pair (group_id, user_id, other_id) VALUES (?, ?, ?)", gid, uid, o))] : []),
     ]);
   } catch (e) {
+    if (/FOREIGN KEY constraint failed/.test(String(e))) return fail(c, 404, "not_found", "Not found"); // removed from the group meanwhile
     if (!/NOT NULL constraint failed/.test(String(e))) throw e;
     return fail(c, 409, "group_locked", "The draw or reveal has happened; this can no longer change");
   }

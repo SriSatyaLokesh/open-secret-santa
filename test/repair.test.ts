@@ -174,6 +174,7 @@ describe("leave a group", () => {
     const { id, u } = await cycle(6);
     await msg("m-45", `${id}-4`);
     expect((await leave(u[1], id)).status).toBe(200);
+    await sql("UPDATE group_members SET opened_match_at = 'x' WHERE group_id = ? AND user_id = ?", id, u[4].id).run(); // a Santa reads their thread after opening
     const t = await api(u[4], "GET", `/api/groups/${id}/thread?as=santa`, undefined, deps);
     expect([t.body.gameOn, t.body.messages.length]).toEqual([true, 1]);
   });

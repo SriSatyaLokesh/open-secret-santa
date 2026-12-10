@@ -1,5 +1,6 @@
 import { env } from "cloudflare:workers";
 import { describe, expect, it } from "vitest";
+import { makeApp } from "../worker/index";
 import { repairStatements } from "../worker/repair";
 import { api, createUser, join } from "./helpers";
 
@@ -137,5 +138,68 @@ describe("account deletion", () => {
     await sql("DELETE FROM group_members WHERE group_id = ? AND user_id = ?", t.id, t.u[1].id).run(); // a racing leave dropped the membership, the row stayed
     expect((await api(t.u[1], "DELETE", "/api/me")).status).toBe(200);
     expect(await one("SELECT santa_id s, backup_needed b FROM assignments WHERE id = ?", `${t.id}-1`)).toEqual({ s: null, b: 1 });
+  });
+});
+
+describe("more races (second audit)", () => {
+  it("someone admitted while the draw runs makes the draw roll back, so nobody is left without a match", async () => {
+    const t = await team(5);
+    const late = await createUser("Late");
+    let fired = false;
+    const rng = () => {
+      if (!fired) { fired = true; void sql("INSERT INTO group_members (group_id, user_id, role, joined_at) VALUES (?, ?, 'member', 'x')", t.id, late.id).run(); }
+      return Math.random();
+    };
+    const r = await api(t.u[0], "POST", `/api/groups/${t.id}/draw`, undefined, { ...deps, rng });
+    expect([r.status, r.body.error?.code]).toEqual([409, "conflict"]);
+    expect(await all(t.id)).toEqual([]);
+  });
+
+  it("a request that raced an approval doesn't come back, and a stale one approves as a no-op", async () => {
+    const t = await team(1);
+    const u = await createUser("U");
+    let calls = 0;
+    const now = () => {
+      if (++calls === 2) void sql("INSERT INTO group_members (group_id, user_id, role, joined_at) VALUES (?, ?, 'member', 'x')", t.id, u.id).run(); // approved meanwhile
+      return deps.now();
+    };
+    expect(await api(u, "POST", `/api/join/${t.code}`, undefined, { now })).toEqual({ status: 200, body: { id: t.id, status: "member" } });
+    expect(await one("SELECT 1 x FROM join_requests WHERE group_id = ? AND user_id = ?", t.id, u.id)).toBeNull();
+
+    const d = await cycle(4);
+    await sql("INSERT INTO join_requests (group_id, user_id, requested_at) VALUES (?, ?, 'x')", d.id, d.u[2].id).run(); // stale row for a member
+    const before = await all(d.id);
+    expect(await api(d.u[0], "POST", `/api/groups/${d.id}/join-requests/${d.u[2].id}/approve`, undefined, deps)).toEqual({ status: 200, body: { ok: true } });
+    expect(await all(d.id)).toEqual(before);
+    expect(await one("SELECT 1 x FROM join_requests WHERE group_id = ? AND user_id = ?", d.id, d.u[2].id)).toBeNull();
+  });
+
+  it("account deletion refuses if a live draw names me as giftee again after the repairs", async () => {
+    const t = await cycle(5);
+    const me = t.u[2];
+    let batches = 0;
+    const DB = new Proxy(env.DB, {
+      get(target, k) {
+        if (k !== "batch") return (target as any)[k]?.bind?.(target) ?? (target as any)[k];
+        return async (stmts: D1PreparedStatement[]) => {
+          if (++batches === 2) await sql("INSERT INTO assignments (id, group_id, santa_id, giftee_id) VALUES ('redraw', ?, NULL, ?)", t.id, me.id).run(); // a re-draw put me back
+          return target.batch(stmts);
+        };
+      },
+    });
+    const res = await makeApp(deps).request("/api/me", { method: "DELETE", headers: { cookie: me.cookie } }, { ...env, DB });
+    expect(res.status).toBe(409);
+    expect(await one("SELECT 1 x FROM users WHERE id = ?", me.id)).not.toBeNull();
+  });
+
+  it("PUT /me for someone removed mid-request is not_found, not a 500", async () => {
+    const t = await team(4);
+    let calls = 0;
+    const now = () => {
+      if (++calls === 2) void sql("DELETE FROM group_members WHERE group_id = ? AND user_id = ?", t.id, t.u[1].id).run();
+      return deps.now();
+    };
+    const r = await api(t.u[1], "PUT", `/api/groups/${t.id}/me`, { card: { about: "x" } }, { now });
+    expect(r.status).toBe(404);
   });
 });

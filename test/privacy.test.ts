@@ -124,7 +124,8 @@ describe("privacy sweep (spec §8)", () => {
     for (const v of [0, 3]) // admin-participant and plain member
       for (const revealed of [false, true]) {
         await reveal(d, revealed);
-        const probe = () => api(d.u[mod7(v + 1)], "GET", `/api/groups/${d.gid}/thread?as=santa`, undefined, deps);
+        // U(v+2)'s giftee changes between the worlds, and they have opened (only U4 hasn't), so their Santa thread shows it.
+        const probe = () => api(d.u[mod7(v + 2)], "GET", `/api/groups/${d.gid}/thread?as=santa`, undefined, deps);
         await world(d, A);
         const [a, pa] = [await collect(d.u[v], d), await probe()];
         await world(d, B(v));
