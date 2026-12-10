@@ -21,13 +21,21 @@ drawRoutes.post("/api/groups/:id/draw", requirePermission("draw:run"), async (c)
   const res = draw({ participants, projects, neverPair }, c.var.deps.rng);
   if (!res.ok) return res.reason === "too_few" ? fail(c, 422, "too_few", "At least 4 people are needed to draw") : fail(c, 422, "draw_impossible", "No valid draw exists with these never-pair choices");
   const locked = () => fail(c, 409, "group_locked", "The draw is locked; matches have been opened");
-  const out = await DB.batch([
-    DB.prepare(`DELETE FROM claims WHERE item_id IN (SELECT id FROM wishlist_items WHERE group_id = ?1) AND ${OPEN}`).bind(gid),
-    DB.prepare(`DELETE FROM budget_votes WHERE group_id = ?1 AND ${OPEN}`).bind(gid),
-    DB.prepare(`DELETE FROM assignments WHERE group_id = ?1 AND ${OPEN}`).bind(gid),
-    ...res.pairs.map((p) => DB.prepare(`INSERT INTO assignments (id, group_id, santa_id, giftee_id) SELECT ?2, ?1, ?3, ?4 WHERE ${OPEN}`).bind(gid, crypto.randomUUID(), p.santa, p.giftee)),
-    DB.prepare(`UPDATE groups SET draw_state = 'drawn', participants_at_draw = ?2, poll_options = NULL WHERE id = ?1 AND ${OPEN}`).bind(gid, participants.length),
-  ]);
+  // Someone who left, sat out or was restricted since the reads leaves giftee_id NULL, and the NOT NULL constraint rolls the whole draw back.
+  const active = "(SELECT count(*) FROM group_members WHERE group_id = ?1 AND user_id IN (?3, ?4) AND sat_out = 0 AND restricted = 0) = 2";
+  let out: D1Result[];
+  try {
+    out = await DB.batch([
+      DB.prepare(`DELETE FROM claims WHERE item_id IN (SELECT id FROM wishlist_items WHERE group_id = ?1) AND ${OPEN}`).bind(gid),
+      DB.prepare(`DELETE FROM budget_votes WHERE group_id = ?1 AND ${OPEN}`).bind(gid),
+      DB.prepare(`DELETE FROM assignments WHERE group_id = ?1 AND ${OPEN}`).bind(gid),
+      ...res.pairs.map((p) => DB.prepare(`INSERT INTO assignments (id, group_id, santa_id, giftee_id) SELECT ?2, ?1, ?3, CASE WHEN ${active} THEN ?4 END WHERE ${OPEN}`).bind(gid, crypto.randomUUID(), p.santa, p.giftee)),
+      DB.prepare(`UPDATE groups SET draw_state = 'drawn', participants_at_draw = ?2, poll_options = NULL WHERE id = ?1 AND ${OPEN}`).bind(gid, participants.length),
+    ]);
+  } catch (e) {
+    if (!/NOT NULL constraint failed/.test(String(e))) throw e;
+    return fail(c, 409, "conflict", "Someone's membership changed while drawing. Draw again.");
+  }
   return out[out.length - 1].meta.changes ? c.json({ participants: participants.length }) : locked();
 });
 

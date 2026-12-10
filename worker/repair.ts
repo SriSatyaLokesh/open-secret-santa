@@ -1,3 +1,7 @@
+/** A batch statement that fails (NOT NULL) and so rolls the whole batch back when `cond` holds at that point in the batch. */
+export const abortIf = (DB: D1Database, cond: string, ...binds: unknown[]) =>
+  DB.prepare(`INSERT INTO assignments (id, group_id, giftee_id) SELECT 'abort', 'abort', NULL WHERE ${cond}`).bind(...binds);
+
 type Row = { id: string; santa_id: string | null; giftee_id: string; sent_at: string | null; received_at: string | null };
 const settled = (r: Row) => !!(r.sent_at || r.received_at);
 
@@ -20,13 +24,14 @@ export async function repairStatements(DB: D1Database, gid: string, uid: string,
       return [
         s("DELETE FROM assignments WHERE id = ? AND santa_id = ? AND sent_at IS NULL AND received_at IS NULL", sx.id, S),
         s("DELETE FROM assignments WHERE id = ? AND santa_id = ? AND sent_at IS NULL AND received_at IS NULL", xg.id, uid),
-        // If anything changed since the reads (a racing leave, send or join), giftee_id is NULL and the NOT NULL constraint rolls the whole batch back;
+        // If anything changed since the reads (a racing leave, send or join, or a new row naming X), giftee_id is NULL and the NOT NULL constraint rolls the whole batch back;
         // UNIQUE (group_id, santa_id) and UNIQUE (group_id, giftee_id) stop a racing splice and this insert both claiming S or G.
         // handed_on_at only if S has already seen X (R2): a Santa who never opened just sees G as their match.
         s("INSERT INTO assignments (id, group_id, santa_id, giftee_id, handed_on_at) SELECT ?1, ?2, ?3, CASE WHEN NOT EXISTS (SELECT 1 FROM assignments WHERE id IN (?5, ?6) OR (group_id = ?2 AND santa_id = ?4 AND giftee_id = ?3)) " +
-          "AND (SELECT count(*) FROM group_members WHERE group_id = ?2 AND user_id IN (?3, ?4)) = 2 THEN ?4 END, " +
+          "AND (SELECT count(*) FROM group_members WHERE group_id = ?2 AND user_id IN (?3, ?4)) = 2 " +
+          "AND NOT EXISTS (SELECT 1 FROM assignments WHERE group_id = ?2 AND id NOT IN (?5, ?6) AND (santa_id = ?8 OR giftee_id = ?8)) THEN ?4 END, " +
           "CASE WHEN EXISTS (SELECT 1 FROM group_members WHERE group_id = ?2 AND user_id = ?3 AND opened_match_at IS NOT NULL) THEN ?7 END",
-          crypto.randomUUID(), gid, S, G, sx.id, xg.id, now.toISOString()),
+          crypto.randomUUID(), gid, S, G, sx.id, xg.id, now.toISOString(), uid),
       ];
   }
   // Rule 1 (X->G settled: G is fine) or rule 3 (fallback: G needs a backup). S, if any, now has nobody to give to.

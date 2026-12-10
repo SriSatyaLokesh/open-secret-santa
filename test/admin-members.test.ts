@@ -104,8 +104,5 @@ describe("admin members", () => {
     await api(t.admin, "POST", `/api/groups/${t.id}/admins`, { userId: t.m[0].id });
     const a = await del(t.m[0].id);
     expect([a.status, a.body.error.code]).toEqual([409, "is_admin"]);
-    expect((await draw(t)).status).toBe(200);
-    const l = await del(t.m[1].id);
-    expect([l.status, l.body.error.code]).toEqual([409, "group_locked"]);
   });
 });

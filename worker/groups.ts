@@ -3,7 +3,7 @@ import type { AppEnv } from "./env";
 import { isOverdue, namesHidden } from "./gifts";
 import { fail } from "./http";
 import { can, requirePermission } from "./rbac";
-import { repairStatements } from "./repair";
+import { abortIf, repairStatements } from "./repair";
 import { revealAtUtc } from "./time";
 
 export type G = { Bindings: AppEnv["Bindings"]; Variables: AppEnv["Variables"] & { role: string } };
@@ -252,27 +252,40 @@ groups.delete("/api/groups/:id/admins/me", requirePermission("group:manage_admin
   return r.meta.changes ? c.json({ ok: true }) : fail(c, 409, "last_admin", "Make someone else an admin before you step down.");
 });
 
-groups.delete("/api/groups/:id/members/me", async (c) => {
-  const [gid, uid, DB] = [c.req.param("id"), c.var.user.id, c.env.DB];
-  const n = (await DB.prepare("SELECT count(*) n, sum(role = 'admin') admins FROM group_members WHERE group_id = ?").bind(gid).first<{ n: number; admins: number }>())!;
-  if (n.n === 1) {
-    await DB.prepare("DELETE FROM groups WHERE id = ?").bind(gid).run();
-    return c.json({ ok: true });
-  }
-  if (c.var.role === "admin" && n.admins === 1) return fail(c, 409, "last_admin", "Make someone else an admin before you leave.");
+/**
+ * Takes `uid` out of group `gid` in one batch, repairing the draw (spec 5.2). The membership delete goes first and only happens if `guard` holds;
+ * if it doesn't, abortIf rolls the repair back too. Returns false when the batch was refused or something changed meanwhile.
+ */
+async function removeMember(c: Context<G>, gid: string, uid: string, guard: string): Promise<boolean> {
+  const DB = c.env.DB;
   try {
     await DB.batch([
+      DB.prepare(`DELETE FROM group_members WHERE group_id = ?1 AND user_id = ?2 AND ${guard}`).bind(gid, uid),
+      abortIf(DB, "EXISTS (SELECT 1 FROM group_members WHERE group_id = ?1 AND user_id = ?2)", gid, uid),
       ...(await repairStatements(DB, gid, uid, c.var.deps.now())),
-      // Others' never-pair rows naming me and my claims on others' wishlists aren't tied to my membership, so they go explicitly.
+      // Others' never-pair rows naming them and their claims on others' wishlists aren't tied to their membership, so they go explicitly.
       DB.prepare("DELETE FROM never_pair WHERE group_id = ? AND other_id = ?").bind(gid, uid),
       DB.prepare("DELETE FROM claims WHERE santa_id = ? AND item_id IN (SELECT id FROM wishlist_items WHERE group_id = ?)").bind(uid, gid),
-      DB.prepare("DELETE FROM group_members WHERE group_id = ? AND user_id = ?").bind(gid, uid),
     ]);
+    return true;
   } catch (e) {
     if (!/(NOT NULL|UNIQUE) constraint failed/.test(String(e))) throw e;
-    return fail(c, 409, "conflict", "Something changed in the group while you were leaving. Try again.");
+    return false;
   }
-  return c.json({ ok: true });
+}
+const roleOf = (c: Context<G>, gid: string, uid: string) =>
+  c.env.DB.prepare("SELECT role FROM group_members WHERE group_id = ? AND user_id = ?").bind(gid, uid).first<{ role: string }>();
+const changed = (c: Context) => fail(c, 409, "conflict", "Something changed in the group. Try again.");
+
+groups.delete("/api/groups/:id/members/me", async (c) => {
+  const [gid, uid, DB] = [c.req.param("id"), c.var.user.id, c.env.DB];
+  // The last one out deletes the group; the count is in the statement, so someone admitted meanwhile isn't deleted with it.
+  if (await DB.prepare("DELETE FROM groups WHERE id = ?1 AND (SELECT count(*) FROM group_members WHERE group_id = ?1) = 1 RETURNING id").bind(gid).first()) return c.json({ ok: true });
+  const lastAdmin = () => fail(c, 409, "last_admin", "Make someone else an admin before you leave.");
+  if (c.var.role === "admin" && (await DB.prepare("SELECT count(*) n FROM group_members WHERE group_id = ? AND role = 'admin'").bind(gid).first<{ n: number }>())!.n === 1) return lastAdmin();
+  // The admin count is in the guard too, so two admins leaving at once can't both go.
+  if (await removeMember(c, gid, uid, "(role <> 'admin' OR (SELECT count(*) FROM group_members WHERE group_id = ?1 AND role = 'admin') > 1)")) return c.json({ ok: true });
+  return (await roleOf(c, gid, uid))?.role === "admin" ? lastAdmin() : changed(c);
 });
 
 // Admin view: name, role, join date, card progress and (under the board's hiding rules) whether they opened. A sitter reads as a non-opener.
@@ -290,24 +303,17 @@ groups.get("/api/groups/:id/admin/members", requirePermission("group:manage_memb
   return c.json(results.map((r) => ({ ...r, restricted: !!r.restricted, opened: hidden ? null : !!r.opened })));
 });
 
+// Same clean-up and draw repair as leaving; nothing about pairs comes back to the admin.
 groups.delete("/api/groups/:id/members/:userId", requirePermission("group:manage_members"), async (c) => {
-  const [gid, target, DB] = [c.req.param("id"), c.req.param("userId"), c.env.DB];
+  const [gid, target] = [c.req.param("id"), c.req.param("userId")];
   if (target === c.var.user.id) return bad(c, "Use Leave group to leave.");
-  const m = await DB.prepare("SELECT role FROM group_members WHERE group_id = ? AND user_id = ?").bind(gid, target).first<{ role: string }>();
+  const isAdmin = () => fail(c, 409, "is_admin", "Admins can't be removed. They can step down first.");
+  const m = await roleOf(c, gid, target);
   if (!m) return fail(c, 404, "not_found", "Not found");
-  if (m.role === "admin") return fail(c, 409, "is_admin", "Admins can't be removed. They can step down first.");
-  const locked = () => fail(c, 409, "group_locked", "Members can only be removed before the draw.");
-  if ((await draw(c)) !== "open") return locked();
-  // The guarded member delete goes first; the follow-ups only run once the member is really gone (own rows cascade).
-  const [r] = await DB.batch([
-    DB.prepare("DELETE FROM group_members WHERE group_id = ?1 AND user_id = ?2 AND role = 'member' AND (SELECT draw_state FROM groups WHERE id = ?1) = 'open'").bind(gid, target),
-    DB.prepare("DELETE FROM never_pair WHERE group_id = ?1 AND other_id = ?2 AND NOT EXISTS (SELECT 1 FROM group_members WHERE group_id = ?1 AND user_id = ?2)").bind(gid, target),
-    DB.prepare("DELETE FROM claims WHERE santa_id = ?2 AND item_id IN (SELECT id FROM wishlist_items WHERE group_id = ?1) AND NOT EXISTS (SELECT 1 FROM group_members WHERE group_id = ?1 AND user_id = ?2)").bind(gid, target),
-  ]);
-  if (r.meta.changes) return c.json({ ok: true });
-  // Lost a race: say what the row looks like now.
-  const now = await DB.prepare("SELECT role FROM group_members WHERE group_id = ? AND user_id = ?").bind(gid, target).first<{ role: string }>();
-  return !now ? fail(c, 404, "not_found", "Not found") : now.role === "admin" ? fail(c, 409, "is_admin", "Admins can't be removed. They can step down first.") : locked();
+  if (m.role === "admin") return isAdmin();
+  if (await removeMember(c, gid, target, "role = 'member'")) return c.json({ ok: true });
+  const now = await roleOf(c, gid, target);
+  return !now ? fail(c, 404, "not_found", "Not found") : now.role === "admin" ? isAdmin() : changed(c);
 });
 
 // Pending requests, for admins only. The Google-verified email lets an admin tell two people of the same name apart before letting one in.
