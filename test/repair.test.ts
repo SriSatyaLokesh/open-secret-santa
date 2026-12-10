@@ -101,10 +101,20 @@ describe("leave a group", () => {
       const row = await rowFor(id, g.id);
       expect([row.santa_id, row.backup_needed, row.handed_on_at]).toEqual([null, backup, null]);
       expect(await giftee(s, id)).toEqual({ status: 200, body: LEFT });
-      expect((await one("SELECT opened_match_at o FROM group_members WHERE group_id = ? AND user_id = ?", id, s.id)).o).toBe(deps.now().toISOString());
+      // Still 'drawn': seeing "giftee left" is not seeing a match, so it must not block the admin's re-draw.
+      expect((await one("SELECT opened_match_at o FROM group_members WHERE group_id = ? AND user_id = ?", id, s.id)).o).toBeNull();
       expect((await one("SELECT count(*) n FROM assignments WHERE group_id = ? AND giftee_id = ?", id, x.id)).n).toBe(0);
       expect((await one("SELECT participants_at_draw p FROM groups WHERE id = ?", id)).p).toBe(n);
     });
+
+  it("a Santa whose giftee left in a drawn group can still be re-drawn after opening", async () => {
+    const { id, u } = await cycle(5);
+    await sql("UPDATE assignments SET sent_at = 's' WHERE id = ?", `${id}-2`).run();
+    await leave(u[2], id);
+    expect(await giftee(u[1], id)).toEqual({ status: 200, body: LEFT });
+    expect((await api(u[0], "POST", `/api/groups/${id}/draw`, undefined, deps)).body).toEqual({ participants: 4 });
+    expect((await giftee(u[1], id)).body.giftee).not.toBeNull();
+  });
 
   it("a hand-on whose rows changed after the reads rolls back whole", async () => {
     const { id, u } = await cycle(5);
