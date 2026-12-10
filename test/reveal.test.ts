@@ -1,6 +1,6 @@
 import { env } from "cloudflare:workers";
 import { describe, expect, it } from "vitest";
-import { api, createUser } from "./helpers";
+import { api, createUser, join } from "./helpers";
 
 const deps = { now: () => new Date("2026-12-01T00:00:00Z") };
 const sql = (q: string, ...a: unknown[]) => env.DB.prepare(q).bind(...a);
@@ -12,7 +12,7 @@ async function drawn(n: number, revealMode?: string) {
   const u = [admin];
   for (let i = 1; i <= n; i++) {
     const m = await createUser(`M${i}`);
-    await api(m, "POST", `/api/join/${r.body.code}`, undefined, deps);
+    await join(m, r.body.code, deps);
     u.push(m);
   }
   const sit = u.pop()!;

@@ -1,7 +1,7 @@
 import { env } from "cloudflare:workers";
 import { describe, expect, it } from "vitest";
 import { repairStatements } from "../worker/repair";
-import { api, createUser } from "./helpers";
+import { api, createUser, join } from "./helpers";
 
 const deps = { now: () => new Date("2026-12-01T00:00:00Z") };
 const LEFT = { giftee: null, reason: "giftee_left" };
@@ -13,7 +13,7 @@ async function team(n: number) {
   const u = [admin];
   for (let i = 1; i < n; i++) {
     const m = await createUser(`M${i}`);
-    await api(m, "POST", `/api/join/${r.body.code}`, undefined, deps);
+    await join(m, r.body.code, deps);
     u.push(m);
   }
   return { id: r.body.id as string, u };
@@ -127,7 +127,7 @@ describe("leave a group", () => {
   const codeOf = async (gid: string) => (await one("SELECT code FROM groups WHERE id = ?", gid)).code as string;
   const lateJoin = async (gid: string) => {
     const n = await createUser("New");
-    expect((await api(n, "POST", `/api/join/${await codeOf(gid)}`, undefined, deps)).status).toBe(200);
+    expect((await join(n, await codeOf(gid), deps)).status).toBe(200);
     return n;
   };
   /** Marks everyone but `keep` as opened, so the only splice-able pairs are those `keep` gives in. */

@@ -4,7 +4,7 @@ import { runCron } from "../worker/cron";
 // @ts-expect-error vite ?raw import
 import wrangler from "../wrangler.jsonc?raw";
 import worker from "../worker/index";
-import { api, createUser } from "./helpers";
+import { api, createUser, join } from "./helpers";
 
 const deps = { now: () => new Date("2026-12-01T00:00:00Z") };
 const REVEAL = Date.parse("2026-12-24T03:30:00.000Z");
@@ -13,7 +13,7 @@ const DAY = 864e5;
 async function drawn() {
   const admin = await createUser("Admin");
   const r = await api(admin, "POST", "/api/groups", { name: "T", budgetMin: 1, budgetMax: 2, exchangeDate: "2026-12-24" }, deps);
-  for (let i = 1; i < 4; i++) await api(await createUser(`M${i}`), "POST", `/api/join/${r.body.code}`, undefined, deps);
+  for (let i = 1; i < 4; i++) await join(await createUser(`M${i}`), r.body.code, deps);
   await api(admin, "POST", `/api/groups/${r.body.id}/draw`, undefined, deps);
   await env.DB.prepare("UPDATE groups SET reveal_at = ? WHERE id = ?").bind(new Date(REVEAL).toISOString(), r.body.id).run();
   return { id: r.body.id as string, admin };

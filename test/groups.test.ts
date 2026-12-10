@@ -21,7 +21,7 @@ describe("groups", () => {
     expect(res.status).toBe(200);
     expect(code).toMatch(/^[ABCDEFGHJKMNPQRSTUVWXYZ23456789]{6}$/);
     const list = await api(admin, "GET", "/api/groups");
-    expect(list.body).toEqual([{ id, name: "Team", role: "admin", drawState: "open", exchangeDate: "2026-12-24" }]);
+    expect(list.body).toEqual([{ id, name: "Team", role: "admin", drawState: "open", exchangeDate: "2026-12-24", restricted: false }]);
     const g = await api(admin, "GET", `/api/groups/${id}`);
     expect(g.body.revealAt).toBe("2026-12-24T03:30:00.000Z");
     expect(g.body).toMatchObject({ role: "admin", memberCount: 1, certificate: null, gameOn: true, houseRules: "" });
@@ -91,9 +91,10 @@ describe("groups", () => {
   it("members lists names and roles only", async () => {
     const { admin, id, code } = await make();
     const { u } = await join(code, "Bob");
-    const r = await api(admin, "GET", `/api/groups/${id}/members`);
+    const r = await api(u, "GET", `/api/groups/${id}/members`);
     expect(r.body).toHaveLength(2);
     expect(r.body.find((m: any) => m.id === u.id)).toEqual({ id: u.id, name: "Bob", role: "member" });
+    expect((await api(admin, "GET", `/api/groups/${id}/members`)).body.find((m: any) => m.id === u.id)).toEqual({ id: u.id, name: "Bob", role: "member", restricted: false });
   });
 
   it("projects dedupe case-insensitively", async () => {

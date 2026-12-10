@@ -1,10 +1,10 @@
 import { Hono, type Context } from "hono";
 import { bad, body, int, type G } from "./groups";
 import { fail } from "./http";
+import { can, requirePermission } from "./rbac";
 
 export const poll = new Hono<G>();
 
-const admin = (c: Context<G>) => (c.var.role === "admin" ? null : fail(c, 403, "forbidden", "Only an admin can run the poll"));
 const state = (c: Context<G>) => c.env.DB.prepare("SELECT draw_state s, poll_options o FROM groups WHERE id = ?").bind(c.req.param("id")).first<{ s: string; o: string | null }>().then((g) => g!);
 /** 409 when the draw has happened or no poll is open, else null. */
 const open = (c: Context, g: { s: string; o: string | null }) =>
@@ -21,13 +21,11 @@ poll.get("/api/groups/:id/poll", async (c) => {
   ]);
   const options = g.results[0].o ? JSON.parse(g.results[0].o) : null;
   const myVote: number | null = mine.results[0]?.choice ?? null;
-  const counts = options && (c.var.role === "admin" || myVote != null) ? options.map((_: unknown, i: number) => tally.results.find((r: any) => r.choice === i)?.n ?? 0) : null;
+  const counts = options && (can(c.var.role, "poll:manage") || myVote != null) ? options.map((_: unknown, i: number) => tally.results.find((r: any) => r.choice === i)?.n ?? 0) : null;
   return c.json({ options, myVote: options ? myVote : null, counts, voted: options ? tally.results.reduce((a: number, r: any) => a + r.n, 0) : 0 });
 });
 
-poll.put("/api/groups/:id/poll", async (c) => {
-  const no = admin(c);
-  if (no) return no;
+poll.put("/api/groups/:id/poll", requirePermission("poll:manage"), async (c) => {
   const { options } = await body(c);
   if (!Array.isArray(options) || options.length < 2 || options.length > 4
     || !options.every((o) => Array.isArray(o) && o.length === 2 && int(o[0], 1) && int(o[1], 1) && o[0] <= o[1])) return bad(c, "options must be 2-4 [min, max] pairs of whole rupees with 0 < min <= max");
@@ -39,9 +37,7 @@ poll.put("/api/groups/:id/poll", async (c) => {
   return r.meta.changes ? c.json({ ok: true }) : fail(c, 409, "group_locked", "The draw has happened; the poll is closed");
 });
 
-poll.delete("/api/groups/:id/poll", async (c) => {
-  const no = admin(c);
-  if (no) return no;
+poll.delete("/api/groups/:id/poll", requirePermission("poll:manage"), async (c) => {
   const gid = c.req.param("id");
   await c.env.DB.batch([
     c.env.DB.prepare("UPDATE groups SET poll_options = NULL WHERE id = ?").bind(gid),
@@ -60,9 +56,7 @@ poll.put("/api/groups/:id/poll/vote", async (c) => {
   return r.meta.changes ? c.json({ ok: true }) : open(c, await state(c)) ?? bad(c, "choice must be an option index");
 });
 
-poll.post("/api/groups/:id/poll/apply", async (c) => {
-  const no = admin(c);
-  if (no) return no;
+poll.post("/api/groups/:id/poll/apply", requirePermission("poll:manage"), async (c) => {
   const err = open(c, await state(c));
   if (err) return err;
   const { choice } = await body(c);

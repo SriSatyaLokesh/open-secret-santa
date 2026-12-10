@@ -1,6 +1,6 @@
 import { env } from "cloudflare:workers";
 import { describe, expect, it } from "vitest";
-import { api, createUser } from "./helpers";
+import { api, createUser, join } from "./helpers";
 
 const deps = { now: () => new Date("2026-12-01T00:00:00Z") };
 type U = Awaited<ReturnType<typeof createUser>>;
@@ -13,7 +13,7 @@ async function drawn(n: number, prep?: (id: string, members: U[]) => Promise<unk
   const members = [admin];
   for (let i = 1; i < n; i++) {
     const u = await createUser(`M${i}`);
-    await api(u, "POST", `/api/join/${r.body.code}`, undefined, deps);
+    await join(u, r.body.code, deps);
     members.push(u);
   }
   await prep?.(id, members);

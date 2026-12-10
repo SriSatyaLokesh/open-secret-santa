@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { api, createUser } from "./helpers";
+import { api, createUser, join } from "./helpers";
 
 const deps = { now: () => new Date("2026-12-01T00:00:00Z") };
 const base = { name: "T", budgetMin: 1, budgetMax: 2, exchangeDate: "2026-12-24" };
@@ -27,7 +27,7 @@ describe("group theme", () => {
   });
   it("admin can change it after the draw", async () => {
     const t = await make();
-    for (let i = 1; i <= 3; i++) await api(await createUser(`M${i}`), "POST", `/api/join/${t.code}`, undefined, deps);
+    for (let i = 1; i <= 3; i++) await join(await createUser(`M${i}`), t.code, deps);
     expect((await api(t.admin, "POST", `/api/groups/${t.id}/draw`, undefined, deps)).status).toBe(200);
     expect((await api(t.admin, "PATCH", `/api/groups/${t.id}`, { theme: "winter" }, deps)).status).toBe(200);
     expect(await theme(t)).toBe("winter");
@@ -40,7 +40,7 @@ describe("group theme", () => {
   it("non-admin cannot change it", async () => {
     const t = await make();
     const m = await createUser("M");
-    await api(m, "POST", `/api/join/${t.code}`, undefined, deps);
+    await join(m, t.code, deps);
     expect((await api(m, "PATCH", `/api/groups/${t.id}`, { theme: "winter" }, deps)).status).toBe(403);
   });
 });

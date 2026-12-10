@@ -1,6 +1,6 @@
 import { env } from "cloudflare:workers";
 import { describe, expect, it } from "vitest";
-import { api, createUser } from "./helpers";
+import { api, createUser, join } from "./helpers";
 
 const deps = { now: () => new Date("2026-12-01T00:00:00Z") };
 const REVEAL = Date.parse("2026-12-24T03:30:00.000Z");
@@ -13,7 +13,7 @@ async function team(n: number) {
   const members = [admin];
   for (let i = 1; i < n; i++) {
     const u = await createUser(`M${i}`);
-    await api(u, "POST", `/api/join/${r.body.code}`, undefined, deps);
+    await join(u, r.body.code, deps);
     members.push(u);
   }
   return { id, admin, members };
@@ -80,7 +80,7 @@ describe("draw", () => {
     expect((await api(members[1], "POST", `/api/groups/${id}/giftee`)).body.error.code).toBe("not_ready");
     const extra = await createUser("Sit");
     const code = (await env.DB.prepare("SELECT code FROM groups WHERE id = ?").bind(id).first<any>()).code;
-    await api(extra, "POST", `/api/join/${code}`);
+    await join(extra, code);
     await api(extra, "PUT", `/api/groups/${id}/me`, { sitOut: true });
     expect((await api(admin, "POST", `/api/groups/${id}/draw`, undefined, deps)).body).toEqual({ participants: 5 });
     expect((await api(extra, "POST", `/api/groups/${id}/giftee`)).status).toBe(404);
@@ -124,7 +124,7 @@ describe("giftee view and claims", () => {
     expect((await api(t.admin, "GET", `/api/groups/${t.id}`)).body.drawState).toBe("locked");
     const s = await team(5);
     const x = await createUser("Sitter");
-    await api(x, "POST", `/api/join/${(await env.DB.prepare("SELECT code FROM groups WHERE id = ?").bind(s.id).first<any>()).code}`);
+    await join(x, (await env.DB.prepare("SELECT code FROM groups WHERE id = ?").bind(s.id).first<any>()).code);
     await api(x, "PUT", `/api/groups/${s.id}/me`, { sitOut: true });
     await api(s.admin, "POST", `/api/groups/${s.id}/draw`, undefined, deps);
     expect((await api(x, "POST", `/api/groups/${s.id}/giftee`)).status).toBe(404);

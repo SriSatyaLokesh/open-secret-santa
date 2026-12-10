@@ -1,7 +1,7 @@
 import { env } from "cloudflare:workers";
 import { describe, expect, it } from "vitest";
 import { runCron } from "../worker/cron";
-import { api, createUser } from "./helpers";
+import { api, createUser, join } from "./helpers";
 
 const deps = { now: () => new Date("2026-12-01T00:00:00Z") };
 const REVEAL = Date.parse("2026-12-24T03:30:00.000Z");
@@ -13,7 +13,7 @@ async function team(n: number) {
   const members = [admin];
   for (let i = 1; i < n; i++) {
     const u = await createUser(`Mem${i}`);
-    await api(u, "POST", `/api/join/${r.body.code}`, undefined, deps);
+    await join(u, r.body.code, deps);
     members.push(u);
   }
   return { id, admin, members };

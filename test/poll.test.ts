@@ -1,6 +1,6 @@
 import { env } from "cloudflare:workers";
 import { describe, expect, it } from "vitest";
-import { api, createUser } from "./helpers";
+import { api, createUser, join } from "./helpers";
 
 const deps = { now: () => new Date("2026-12-01T00:00:00Z") };
 const OPTS = [[200, 300], [400, 500], [800, 1000]];
@@ -11,7 +11,7 @@ async function setup() {
   const m: Awaited<ReturnType<typeof createUser>>[] = [];
   for (let i = 0; i < 4; i++) {
     const u = await createUser(`M${i}`);
-    await api(u, "POST", `/api/join/${r.body.code}`, undefined, deps);
+    await join(u, r.body.code, deps);
     m.push(u);
   }
   const p = `/api/groups/${r.body.id}/poll`;

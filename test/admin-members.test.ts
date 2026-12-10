@@ -1,6 +1,6 @@
 import { env } from "cloudflare:workers";
 import { describe, expect, it } from "vitest";
-import { api, createUser } from "./helpers";
+import { api, createUser, join } from "./helpers";
 
 const deps = { now: () => new Date("2026-12-01T00:00:00Z") };
 const inWindow = { now: () => new Date("2026-12-23T00:00:00Z") };
@@ -13,7 +13,7 @@ async function setup(n = 3) {
   const m = [];
   for (let i = 1; i <= n; i++) {
     const u = await createUser(`M${i}`);
-    await api(u, "POST", `/api/join/${r.body.code}`, undefined, deps);
+    await join(u, r.body.code, deps);
     m.push(u);
   }
   return { admin, id, m };
@@ -33,7 +33,7 @@ describe("admin members", () => {
     await api(t.m[0], "PUT", `/api/groups/${t.id}/me`, { sitOut: true, keepSecret: true, neverPair: [t.m[1].id], card: { address: "secret street" } });
     const r = await list(t);
     expect(r.body).toHaveLength(3);
-    for (const x of r.body) expect(Object.keys(x).sort()).toEqual(["cardParts", "id", "joinedAt", "name", "opened", "role"]);
+    for (const x of r.body) expect(Object.keys(x).sort()).toEqual(["cardParts", "id", "joinedAt", "name", "opened", "restricted", "role"]);
     expect(r.body.map((x: any) => x.name)).toEqual(["Admin", "M1", "M2"]);
     const s = JSON.stringify(r.body);
     for (const k of ["satOut", "sat_out", "neverPair", "keepSecret", "address", "secret street"]) expect(s).not.toContain(k);

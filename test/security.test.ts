@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { env } from "cloudflare:workers";
 import { makeApp } from "../worker/index";
-import { api, createUser } from "./helpers";
+import { api, createUser, join } from "./helpers";
 
 const deps = { now: () => new Date("2026-12-01T00:00:00Z") };
 
@@ -16,7 +16,7 @@ describe("security headers and methods", () => {
   it("opening the giftee is POST only", async () => {
     const admin = await createUser("Admin");
     const g = (await api(admin, "POST", "/api/groups", { name: "T", budgetMin: 1, budgetMax: 2, exchangeDate: "2026-12-24" }, deps)).body;
-    for (let i = 0; i < 4; i++) await api(await createUser(`M${i}`), "POST", `/api/join/${g.code}`, undefined, deps);
+    for (let i = 0; i < 4; i++) await join(await createUser(`M${i}`), g.code, deps);
     await api(admin, "POST", `/api/groups/${g.id}/draw`, undefined, deps);
     expect((await api(admin, "GET", `/api/groups/${g.id}/giftee`, undefined, deps)).status).toBe(404);
     const r = await api(admin, "POST", `/api/groups/${g.id}/giftee`, undefined, deps);

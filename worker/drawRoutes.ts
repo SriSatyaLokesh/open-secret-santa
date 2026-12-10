@@ -3,19 +3,19 @@ import { draw } from "./draw";
 import { giftState, isOverdue } from "./gifts";
 import { fail } from "./http";
 import type { G } from "./groups";
+import { requirePermission } from "./rbac";
 
 export const drawRoutes = new Hono<G>();
 
 // Re-runs may not touch anything once a Santa has seen their match (or the group is locked/revealed).
 const OPEN = "NOT EXISTS (SELECT 1 FROM group_members WHERE group_id = ?1 AND opened_match_at IS NOT NULL) AND EXISTS (SELECT 1 FROM groups WHERE id = ?1 AND draw_state IN ('open','drawn'))";
 
-drawRoutes.post("/api/groups/:id/draw", async (c) => {
-  if (c.var.role !== "admin") return fail(c, 403, "forbidden", "Only an admin can run the draw");
+drawRoutes.post("/api/groups/:id/draw", requirePermission("draw:run"), async (c) => {
   const [gid, DB] = [c.req.param("id"), c.env.DB];
   const all = <T>(sql: string) => DB.prepare(sql).bind(gid).all<T>().then((r) => r.results);
-  const participants = (await all<{ u: string }>("SELECT user_id u FROM group_members WHERE group_id = ? AND sat_out = 0")).map((r) => r.u);
+  const participants = (await all<{ u: string }>("SELECT user_id u FROM group_members WHERE group_id = ? AND sat_out = 0 AND restricted = 0")).map((r) => r.u);
   const projects: Record<string, string[]> = {};
-  for (const r of await all<{ p: string; u: string }>("SELECT mp.project_id p, mp.user_id u FROM member_projects mp JOIN group_members m ON m.group_id = mp.group_id AND m.user_id = mp.user_id WHERE mp.group_id = ? AND m.sat_out = 0"))
+  for (const r of await all<{ p: string; u: string }>("SELECT mp.project_id p, mp.user_id u FROM member_projects mp JOIN group_members m ON m.group_id = mp.group_id AND m.user_id = mp.user_id WHERE mp.group_id = ? AND m.sat_out = 0 AND m.restricted = 0"))
     (projects[r.p] ??= []).push(r.u);
   const neverPair = (await all<{ a: string; b: string }>("SELECT user_id a, other_id b FROM never_pair WHERE group_id = ?")).map((r): [string, string] => [r.a, r.b]);
   const res = draw({ participants, projects, neverPair }, c.var.deps.rng);

@@ -2,6 +2,7 @@ import { Hono, type Context } from "hono";
 import { bodyAllowed } from "./game";
 import type { G } from "./groups";
 import { fail } from "./http";
+import { requirePermission } from "./rbac";
 
 export type GiftState = "not_sent" | "sent" | "received" | "confirmed";
 export const giftState = (r: { sent_at: string | null; received_at: string | null }): GiftState =>
@@ -69,14 +70,15 @@ export async function namesHidden(DB: D1Database, gid: string, now: Date): Promi
   return isOverdue(r.reveal_at, null, now) || (r.sittingOut > 0 && r.joined - r.sittingOut - r.opened < 3);
 }
 
-gifts.get("/api/groups/:id/board", async (c) => {
-  if (c.var.role !== "admin") return fail(c, 403, "forbidden", "Admins only");
+gifts.get("/api/groups/:id/board", requirePermission("board:read"), async (c) => {
   const [gid, DB] = [c.req.param("id"), c.env.DB];
   const g = (await DB.prepare("SELECT reveal_at FROM groups WHERE id = ?").bind(gid).first<{ reveal_at: string }>())!;
+  // Before the draw, restricted members won't be drawn, so they aren't counted; afterwards the counts stay those of the draw.
+  const counted = "group_id = ?1 AND (restricted = 0 OR (SELECT draw_state FROM groups WHERE id = ?1) <> 'open')";
   const [m, a, notOpened, needsBackup] = await DB.batch<any>([
-    DB.prepare("SELECT count(*) joined, coalesce(sum(sat_out), 0) sittingOut, coalesce(sum(sat_out = 0 AND opened_match_at IS NOT NULL), 0) opened FROM group_members WHERE group_id = ?").bind(gid),
+    DB.prepare(`SELECT count(*) joined, coalesce(sum(sat_out), 0) sittingOut, coalesce(sum(sat_out = 0 AND opened_match_at IS NOT NULL), 0) opened FROM group_members WHERE ${counted}`).bind(gid),
     DB.prepare("SELECT coalesce(sum(sent_at IS NOT NULL), 0) sent, coalesce(sum(received_at IS NOT NULL), 0) received, coalesce(sum(sent_at IS NOT NULL AND received_at IS NOT NULL), 0) confirmed, coalesce(sum(received_at IS NULL), 0) unreceived FROM assignments WHERE group_id = ?").bind(gid),
-    DB.prepare("SELECT u.id, u.name FROM group_members m JOIN users u ON u.id = m.user_id WHERE m.group_id = ? AND m.opened_match_at IS NULL ORDER BY u.name").bind(gid),
+    DB.prepare(`SELECT u.id, u.name FROM group_members JOIN users u ON u.id = user_id WHERE ${counted} AND opened_match_at IS NULL ORDER BY u.name`).bind(gid),
     DB.prepare("SELECT u.id, u.name FROM assignments a JOIN users u ON u.id = a.giftee_id WHERE a.group_id = ? AND a.backup_needed = 1 AND a.received_at IS NULL AND a.giftee_id <> ? ORDER BY u.name").bind(gid, c.var.user.id),
   ]);
   const { unreceived, ...counts } = a.results[0];
@@ -86,8 +88,7 @@ gifts.get("/api/groups/:id/board", async (c) => {
   return c.json({ ...m.results[0], ...counts, overdue: windowOpen ? unreceived : 0, notOpened: hidden ? [] : notOpened.results, needsBackup: windowOpen ? needsBackup.results : [] });
 });
 
-gifts.post("/api/groups/:id/reveal", async (c) => {
-  if (c.var.role !== "admin") return fail(c, 403, "forbidden", "Admins only");
+gifts.post("/api/groups/:id/reveal", requirePermission("reveal:run"), async (c) => {
   const r = await c.env.DB.prepare("UPDATE groups SET draw_state = 'revealed', revealed_at = ? WHERE id = ? AND draw_state IN ('drawn','locked')").bind(c.var.deps.now().toISOString(), c.req.param("id")).run();
   return r.meta.changes ? c.json({ ok: true }) : fail(c, 409, "not_ready", "The draw has not happened yet, or is already revealed");
 });

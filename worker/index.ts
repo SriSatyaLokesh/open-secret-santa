@@ -7,10 +7,11 @@ import { auth, requireTerms, requireUser } from "./auth";
 import { cryptoRng, type AppDeps, type AppEnv } from "./env";
 import { drawRoutes } from "./drawRoutes";
 import { gifts } from "./gifts";
-import { groups, mustBeMember } from "./groups";
+import { groups } from "./groups";
 import { poll } from "./poll";
 import { thread } from "./thread";
 import { fail } from "./http";
+import { requireGroupAccess } from "./rbac";
 
 export function makeApp(deps: Partial<AppDeps> = {}) {
   const app = new Hono<AppEnv>();
@@ -33,8 +34,8 @@ export function makeApp(deps: Partial<AppDeps> = {}) {
   });
   app.route("/", account);
   app.use("/api/*", requireTerms);
-  app.use("/api/groups/:id", mustBeMember);
-  app.use("/api/groups/:id/*", mustBeMember);
+  app.use("/api/groups/:id", requireGroupAccess);
+  app.use("/api/groups/:id/*", requireGroupAccess);
   app.route("/", groups);
   app.route("/", drawRoutes);
   app.route("/", gifts);

@@ -2,6 +2,7 @@ import { Hono, type Context } from "hono";
 import type { AppEnv } from "./env";
 import { isOverdue, namesHidden } from "./gifts";
 import { fail } from "./http";
+import { can, requirePermission } from "./rbac";
 import { repairStatements } from "./repair";
 import { revealAtUtc } from "./time";
 
@@ -71,9 +72,10 @@ groups.post("/api/groups", async (c) => {
 
 groups.get("/api/groups", async (c) => {
   const { results } = await c.env.DB.prepare(
-    "SELECT g.id, g.name, m.role, g.draw_state drawState, g.exchange_date exchangeDate FROM group_members m JOIN groups g ON g.id = m.group_id WHERE m.user_id = ? ORDER BY g.created_at",
-  ).bind(c.var.user.id).all();
-  return c.json(results);
+    "SELECT g.id, g.name, m.role, g.draw_state drawState, g.exchange_date exchangeDate, m.restricted FROM group_members m JOIN groups g ON g.id = m.group_id WHERE m.user_id = ? ORDER BY g.created_at",
+  ).bind(c.var.user.id).all<any>();
+  // Restricted groups stay listed (no details), so the group doesn't just vanish.
+  return c.json(results.map((r) => ({ ...r, restricted: !!r.restricted })));
 });
 
 // -- joining ---------------------------------------------------------------
@@ -146,14 +148,7 @@ async function lateJoin(c: Context<G>, gid: string, revealAt: string, member: ()
   return d?.d === "drawn" || d?.d === "locked" ? fail(c, 409, "group_full", "This group is full") : fail(c, 409, "group_locked", "The draw has happened; this group is closed");
 }
 
-// -- everything below needs membership of :id (non-members get 404); index.ts registers mustBeMember --
-
-export const mustBeMember = async (c: Context<G>, next: () => Promise<void>) => {
-  const m = await c.env.DB.prepare("SELECT role FROM group_members WHERE group_id = ? AND user_id = ?").bind(c.req.param("id"), c.var.user.id).first<{ role: string }>();
-  if (!m) return fail(c, 404, "not_found", "Not found");
-  c.set("role", m.role);
-  await next();
-};
+// -- everything below needs active membership of :id; index.ts registers rbac.requireGroupAccess --
 
 const draw = (c: Context<G>) => c.env.DB.prepare("SELECT draw_state s FROM groups WHERE id = ?").bind(c.req.param("id")).first<{ s: string }>().then((r) => r!.s);
 
@@ -165,8 +160,7 @@ groups.get("/api/groups/:id", async (c) => {
   return c.json({ ...rest, gameOn: !!gameOn, role: c.var.role, certificate: p == null ? null : { participants: p } });
 });
 
-groups.patch("/api/groups/:id", async (c) => {
-  if (c.var.role !== "admin") return fail(c, 403, "forbidden", "Only an admin can change the group");
+groups.patch("/api/groups/:id", requirePermission("group:update"), async (c) => {
   const cur = await c.env.DB.prepare("SELECT name, budget_min budgetMin, budget_max budgetMax, house_rules houseRules, exchange_date exchangeDate, timezone, game_on gameOn, reveal_mode revealMode, theme, draw_state drawState FROM groups WHERE id = ?")
     .bind(c.req.param("id")).first<any>();
   const g = parseGroup(await body(c), { ...cur, gameOn: !!cur.gameOn }, c.var.deps.now());
@@ -181,23 +175,25 @@ groups.patch("/api/groups/:id", async (c) => {
   return c.json({ ok: true });
 });
 
-// Names and roles: who organises a group isn't secret, and the never-pair and guess pickers need nothing more.
+// Names and roles: who organises a group isn't secret, and the never-pair and guess pickers need nothing more. Only admins see who is restricted.
 groups.get("/api/groups/:id/members", async (c) => {
-  const { results } = await c.env.DB.prepare("SELECT u.id, u.name, m.role FROM group_members m JOIN users u ON u.id = m.user_id WHERE m.group_id = ? ORDER BY u.name").bind(c.req.param("id")).all();
-  return c.json(results);
+  const { results } = await c.env.DB.prepare("SELECT u.id, u.name, m.role, m.restricted FROM group_members m JOIN users u ON u.id = m.user_id WHERE m.group_id = ? ORDER BY u.name").bind(c.req.param("id")).all<any>();
+  const admin = can(c.var.role, "group:manage_members");
+  return c.json(results.map(({ restricted, ...r }) => (admin ? { ...r, restricted: !!restricted } : r)));
 });
 
 // Admin changes are single guarded statements, so racing requests can't exceed 3 admins or remove the last one.
-groups.post("/api/groups/:id/admins", async (c) => {
-  if (c.var.role !== "admin") return fail(c, 403, "forbidden", "Only an admin can do this");
+groups.post("/api/groups/:id/admins", requirePermission("group:manage_admins"), async (c) => {
   const target = (await body(c)).userId;
   const gid = c.req.param("id");
   if (typeof target !== "string") return bad(c, "userId is required");
-  const m = await c.env.DB.prepare("SELECT role FROM group_members WHERE group_id = ? AND user_id = ?").bind(gid, target).first<{ role: string }>();
+  const m = await c.env.DB.prepare("SELECT role, restricted FROM group_members WHERE group_id = ? AND user_id = ?").bind(gid, target).first<{ role: string; restricted: number }>();
   if (!m) return fail(c, 404, "not_found", "Not found");
   if (m.role === "admin") return c.json({ ok: true });
+  const restrictedMember = () => fail(c, 409, "restricted_member", "Unrestrict this member before making them an admin.");
+  if (m.restricted) return restrictedMember();
   const r = await c.env.DB.prepare(
-    "UPDATE group_members SET role = 'admin' WHERE group_id = ?1 AND user_id = ?2 AND role = 'member' AND (SELECT count(*) FROM group_members WHERE group_id = ?1 AND role = 'admin') < 3 AND (SELECT count(*) FROM group_members WHERE user_id = ?2 AND role = 'admin') < 20",
+    "UPDATE group_members SET role = 'admin' WHERE group_id = ?1 AND user_id = ?2 AND role = 'member' AND restricted = 0 AND (SELECT count(*) FROM group_members WHERE group_id = ?1 AND role = 'admin') < 3 AND (SELECT count(*) FROM group_members WHERE user_id = ?2 AND role = 'admin') < 20",
   ).bind(gid, target).run();
   if (r.meta.changes) return c.json({ ok: true });
   const [n, theirs] = await Promise.all([
@@ -206,11 +202,12 @@ groups.post("/api/groups/:id/admins", async (c) => {
   ]);
   if (n!.n >= 3) return fail(c, 409, "limit_reached", "A group can have up to 3 admins.");
   if (theirs!.n >= 20) return fail(c, 409, "limit_reached", "They're already organising 20 groups.");
-  return c.json({ ok: true }); // a racing request already made them admin
+  const now = await c.env.DB.prepare("SELECT role, restricted FROM group_members WHERE group_id = ? AND user_id = ?").bind(gid, target).first<{ role: string; restricted: number }>();
+  if (!now) return fail(c, 404, "not_found", "Not found");
+  return now.role === "admin" ? c.json({ ok: true }) : restrictedMember(); // a racing request made them admin, or restricted them
 });
 
-groups.delete("/api/groups/:id/admins/me", async (c) => {
-  if (c.var.role !== "admin") return fail(c, 403, "forbidden", "Only an admin can do this");
+groups.delete("/api/groups/:id/admins/me", requirePermission("group:manage_admins"), async (c) => {
   const r = await c.env.DB.prepare(
     "UPDATE group_members SET role = 'member' WHERE group_id = ?1 AND user_id = ?2 AND role = 'admin' AND (SELECT count(*) FROM group_members WHERE group_id = ?1 AND role = 'admin') > 1",
   ).bind(c.req.param("id"), c.var.user.id).run();
@@ -241,23 +238,21 @@ groups.delete("/api/groups/:id/members/me", async (c) => {
 });
 
 // Admin view: name, role, join date, card progress and (under the board's hiding rules) whether they opened. A sitter reads as a non-opener.
-groups.get("/api/groups/:id/admin/members", async (c) => {
-  if (c.var.role !== "admin") return fail(c, 403, "forbidden", "Admins only");
+groups.get("/api/groups/:id/admin/members", requirePermission("group:manage_members"), async (c) => {
   const [gid, DB] = [c.req.param("id"), c.env.DB];
   const hidden = (await draw(c)) === "open" || (await namesHidden(DB, gid, c.var.deps.now()));
   const { results } = await DB.prepare(
-    `SELECT u.id, u.name, m.role, m.joined_at joinedAt, m.opened_match_at IS NOT NULL opened,
+    `SELECT u.id, u.name, m.role, m.restricted, m.joined_at joinedAt, m.opened_match_at IS NOT NULL opened,
        EXISTS (SELECT 1 FROM member_projects p WHERE p.group_id = m.group_id AND p.user_id = m.user_id)
        + EXISTS (SELECT 1 FROM wishlist_items w WHERE w.group_id = m.group_id AND w.user_id = m.user_id)
        + EXISTS (SELECT 1 FROM member_cards k WHERE k.group_id = m.group_id AND k.user_id = m.user_id AND (k.about <> '' OR k.allergies <> '' OR k.please_no <> ''))
        + EXISTS (SELECT 1 FROM member_cards k WHERE k.group_id = m.group_id AND k.user_id = m.user_id AND coalesce(k.address, '') <> '') cardParts
      FROM group_members m JOIN users u ON u.id = m.user_id WHERE m.group_id = ? ORDER BY u.name`,
   ).bind(gid).all<any>();
-  return c.json(results.map((r) => ({ ...r, opened: hidden ? null : !!r.opened })));
+  return c.json(results.map((r) => ({ ...r, restricted: !!r.restricted, opened: hidden ? null : !!r.opened })));
 });
 
-groups.delete("/api/groups/:id/members/:userId", async (c) => {
-  if (c.var.role !== "admin") return fail(c, 403, "forbidden", "Admins only");
+groups.delete("/api/groups/:id/members/:userId", requirePermission("group:manage_members"), async (c) => {
   const [gid, target, DB] = [c.req.param("id"), c.req.param("userId"), c.env.DB];
   if (target === c.var.user.id) return bad(c, "Use Leave group to leave.");
   const m = await DB.prepare("SELECT role FROM group_members WHERE group_id = ? AND user_id = ?").bind(gid, target).first<{ role: string }>();
@@ -276,6 +271,19 @@ groups.delete("/api/groups/:id/members/:userId", async (c) => {
   const now = await DB.prepare("SELECT role FROM group_members WHERE group_id = ? AND user_id = ?").bind(gid, target).first<{ role: string }>();
   return !now ? fail(c, 404, "not_found", "Not found") : now.role === "admin" ? fail(c, 409, "is_admin", "Admins can't be removed. They can step down first.") : locked();
 });
+
+// Restrict blocks every group read and action; assignments stay as they are (Remove is what repairs the draw).
+const setRestricted = (on: boolean) => async (c: Context<G>) => {
+  const [gid, target, DB] = [c.req.param("id"), c.req.param("userId"), c.env.DB];
+  if (target === c.var.user.id) return bad(c, "You can't restrict yourself.");
+  // Admins can't be restricted (they step down first), so co-admins can't lock each other out.
+  const r = await DB.prepare("UPDATE group_members SET restricted = ?3 WHERE group_id = ?1 AND user_id = ?2 AND role = 'member'").bind(gid, target, +on).run();
+  if (r.meta.changes) return c.json({ ok: true });
+  const m = await DB.prepare("SELECT 1 x FROM group_members WHERE group_id = ? AND user_id = ?").bind(gid, target).first();
+  return m ? fail(c, 409, "is_admin", "Admins can't be restricted. They can step down first.") : fail(c, 404, "not_found", "Not found");
+};
+groups.post("/api/groups/:id/members/:userId/restrict", requirePermission("group:manage_members"), setRestricted(true));
+groups.post("/api/groups/:id/members/:userId/unrestrict", requirePermission("group:manage_members"), setRestricted(false));
 
 groups.get("/api/groups/:id/projects", async (c) => {
   const { results } = await c.env.DB.prepare("SELECT id, name FROM projects WHERE group_id = ? ORDER BY lower(name)").bind(c.req.param("id")).all();
@@ -360,7 +368,7 @@ groups.put("/api/groups/:id/me", async (c) => {
 groups.get("/api/groups/:id/shared-cards", async (c) => {
   const [gid, uid, DB] = [c.req.param("id"), c.var.user.id, c.env.DB];
   const { results } = await DB.prepare(
-    `SELECT u.id, u.name FROM group_members m JOIN users u ON u.id = m.user_id WHERE m.group_id = ?1 AND m.user_id != ?2 AND (m.card_share = 'group' OR (m.card_share = 'projects' AND EXISTS (
+    `SELECT u.id, u.name FROM group_members m JOIN users u ON u.id = m.user_id WHERE m.group_id = ?1 AND m.user_id != ?2 AND m.restricted = 0 AND (m.card_share = 'group' OR (m.card_share = 'projects' AND EXISTS (
        SELECT 1 FROM member_projects a JOIN member_projects b ON b.project_id = a.project_id WHERE a.group_id = ?1 AND a.user_id = m.user_id AND b.group_id = ?1 AND b.user_id = ?2))) ORDER BY u.name`,
   ).bind(gid, uid).all<{ id: string; name: string }>();
   const who = JSON.stringify(results.map((r) => r.id));
