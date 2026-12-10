@@ -13,16 +13,17 @@ const OPEN = "NOT EXISTS (SELECT 1 FROM group_members WHERE group_id = ?1 AND op
 drawRoutes.post("/api/groups/:id/draw", requirePermission("draw:run"), async (c) => {
   const [gid, DB] = [c.req.param("id"), c.env.DB];
   const all = <T>(sql: string) => DB.prepare(sql).bind(gid).all<T>().then((r) => r.results);
-  const participants = (await all<{ u: string }>("SELECT user_id u FROM group_members WHERE group_id = ? AND sat_out = 0 AND restricted = 0")).map((r) => r.u);
+  const participants = (await all<{ u: string }>("SELECT user_id u FROM group_members WHERE group_id = ? AND sat_out = 0")).map((r) => r.u);
   const projects: Record<string, string[]> = {};
-  for (const r of await all<{ p: string; u: string }>("SELECT mp.project_id p, mp.user_id u FROM member_projects mp JOIN group_members m ON m.group_id = mp.group_id AND m.user_id = mp.user_id WHERE mp.group_id = ? AND m.sat_out = 0 AND m.restricted = 0"))
+  for (const r of await all<{ p: string; u: string }>("SELECT mp.project_id p, mp.user_id u FROM member_projects mp JOIN group_members m ON m.group_id = mp.group_id AND m.user_id = mp.user_id WHERE mp.group_id = ? AND m.sat_out = 0"))
     (projects[r.p] ??= []).push(r.u);
   const neverPair = (await all<{ a: string; b: string }>("SELECT user_id a, other_id b FROM never_pair WHERE group_id = ?")).map((r): [string, string] => [r.a, r.b]);
   const res = draw({ participants, projects, neverPair }, c.var.deps.rng);
   if (!res.ok) return res.reason === "too_few" ? fail(c, 422, "too_few", "At least 4 people are needed to draw") : fail(c, 422, "draw_impossible", "No valid draw exists with these never-pair choices");
   const locked = () => fail(c, 409, "group_locked", "The draw is locked; matches have been opened");
-  // Someone who left, sat out or was restricted since the reads leaves giftee_id NULL, and the NOT NULL constraint rolls the whole draw back.
-  const active = "(SELECT count(*) FROM group_members WHERE group_id = ?1 AND user_id IN (?3, ?4) AND sat_out = 0 AND restricted = 0) = 2";
+  // Someone who left or sat out since the reads leaves giftee_id NULL, and the NOT NULL constraint rolls the whole draw back.
+  // Restricted members stay in the draw: if restricting shrank it, restrict + draw would probe who excluded whom (Remove takes someone out).
+  const active = "(SELECT count(*) FROM group_members WHERE group_id = ?1 AND user_id IN (?3, ?4) AND sat_out = 0) = 2";
   let out: D1Result[];
   try {
     out = await DB.batch([

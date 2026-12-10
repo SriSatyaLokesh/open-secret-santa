@@ -117,11 +117,8 @@ groups.post("/api/join/:code", async (c) => {
   if (s.restricted === 1) return restrictedHere(c);
   if (s.restricted === 0) return c.json({ id: gid, status: "member" });
   if (g.drawState === "revealed") return revealedLocked(c);
-  // After the draw, only ask when there is still a pair to join into; nothing is spliced until an admin approves.
-  if (g.drawState !== "open") {
-    const pairs = await splicePairs(c, gid, g.revealAt);
-    if (pairs instanceof Response) return pairs;
-  }
+  // Nothing is spliced until an admin approves, and asking says nothing about the draw (which pairs are still open); only the public date can refuse here.
+  if (g.drawState !== "open" && isOverdue(g.revealAt, null, c.var.deps.now())) return tooLate(c);
   const pending = () => c.json({ pending: true, name: g.name }, 202);
   // Members and waiting requests are each capped, so strangers can't flood a group's queue.
   const r = await DB.prepare(
@@ -140,12 +137,17 @@ groups.delete("/api/join/:code", async (c) => {
 
 type Pair = { id: string; s: string; g: string };
 
-/** Pairs a late joiner N can go into (spec 5.3): unopened, unsettled, message-free, both ends active. Or why there are none. */
+const tooLate = (c: Context) => fail(c, 409, "group_locked", "It's too close to the exchange to join.");
+
+/**
+ * Pairs a late joiner N can go into (spec 5.3): unopened, unsettled, message-free, both ends members. Or why there are none.
+ * Restriction is ignored on purpose: if it narrowed the choice, restrict/unrestrict plus approve would let an admin map the pairs.
+ */
 async function splicePairs(c: Context<G>, gid: string, revealAt: string): Promise<Pair[] | Response> {
-  if (isOverdue(revealAt, null, c.var.deps.now())) return fail(c, 409, "group_locked", "It's too close to the exchange to join.");
+  if (isOverdue(revealAt, null, c.var.deps.now())) return tooLate(c);
   const { results } = await c.env.DB.prepare(
     "SELECT a.id, a.santa_id s, a.giftee_id g FROM assignments a JOIN group_members m ON m.group_id = a.group_id AND m.user_id = a.santa_id JOIN group_members gm ON gm.group_id = a.group_id AND gm.user_id = a.giftee_id " +
-    "WHERE a.group_id = ? AND m.opened_match_at IS NULL AND m.restricted = 0 AND gm.restricted = 0 AND a.sent_at IS NULL AND a.received_at IS NULL AND NOT EXISTS (SELECT 1 FROM messages WHERE assignment_id = a.id)",
+    "WHERE a.group_id = ? AND m.opened_match_at IS NULL AND a.sent_at IS NULL AND a.received_at IS NULL AND NOT EXISTS (SELECT 1 FROM messages WHERE assignment_id = a.id)",
   ).bind(gid).all<Pair>();
   return results.length ? results : fail(c, 409, "group_locked", "Everyone has opened their match, so this group can't take new people.");
 }
@@ -165,10 +167,10 @@ async function admitLate(c: Context<G>, gid: string, uid: string, revealAt: stri
   const p = pairs[Math.floor(c.var.deps.rng() * pairs.length)];
   const s = (sql: string, ...a: unknown[]) => DB.prepare(sql).bind(...a);
   const isMember = "EXISTS (SELECT 1 FROM group_members WHERE group_id = ?2 AND user_id = ?1)";
-  // If the membership insert is refused (cap, state, request gone) everything else no-ops. If A->B changed since the read, or A or B is no longer
-  // an active member, giftee_id is NULL and the NOT NULL constraint rolls the whole batch back. UNIQUE (group_id, santa_id) / UNIQUE (group_id, giftee_id)
+  // If the membership insert is refused (cap, state, request gone) everything else no-ops. If A->B changed since the read, or A or B left,
+  // giftee_id is NULL and the NOT NULL constraint rolls the whole batch back. UNIQUE (group_id, santa_id) / UNIQUE (group_id, giftee_id)
   // also refuse a racing leave's hand-on and this splice both taking the same Santa or giftee.
-  const intact = "CASE WHEN NOT EXISTS (SELECT 1 FROM assignments WHERE id = ?3) AND (SELECT count(*) FROM group_members WHERE group_id = ?2 AND user_id IN (?4, ?5) AND restricted = 0 AND sat_out = 0) = 2 THEN";
+  const intact = "CASE WHEN NOT EXISTS (SELECT 1 FROM assignments WHERE id = ?3) AND (SELECT count(*) FROM group_members WHERE group_id = ?2 AND user_id IN (?4, ?5) AND sat_out = 0) = 2 THEN";
   try {
     await DB.batch([
       s("INSERT OR IGNORE INTO group_members (group_id, user_id, role, joined_at) SELECT id, ?1, 'member', ?3 FROM groups WHERE id = ?2 AND draw_state IN ('drawn', 'locked') " +

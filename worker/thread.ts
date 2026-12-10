@@ -15,12 +15,12 @@ const notFound = (c: Context) => fail(c, 404, "not_found", "Not found");
 async function pair(c: Context<G>, as: string) {
   const a = (await c.env.DB.prepare(
     `SELECT a.id, a.santa_id santa, a.giftee_id giftee, a.guessed_correct_at found, a.thread_closed tc, g.draw_state s, g.game_on on_, g.participants_at_draw p, m.game_opt_out out,
-       sm.opened_match_at IS NOT NULL opened, coalesce(m.restricted, 0) + coalesce(sm.restricted, 0) paused
+       sm.opened_match_at IS NOT NULL opened
      FROM groups g LEFT JOIN assignments a ON a.group_id = g.id AND a.${as}_id = ?2 LEFT JOIN group_members m ON m.group_id = g.id AND m.user_id = a.giftee_id
      LEFT JOIN group_members sm ON sm.group_id = g.id AND sm.user_id = a.santa_id WHERE g.id = ?1`,
   ).bind(c.req.param("id"), c.var.user.id).first<any>())!;
-  // A restricted partner pauses the thread: no new messages either way while it lasts.
-  return { ...a, closed: !!a.tc || a.s === "revealed" || a.santa == null || a.paused > 0, gameOn: !!a.on_ && a.p >= 6 && a.out === 0 };
+  // A restricted partner is deliberately not reflected here: if it were, restrict/unrestrict would let an admin find their own Santa.
+  return { ...a, closed: !!a.tc || a.s === "revealed" || a.santa == null, gameOn: !!a.on_ && a.p >= 6 && a.out === 0 };
 }
 const check = (c: Context, a: any) =>
   a.s === "open" ? fail(c, 409, "not_ready", "The draw has not happened yet") : !a.id ? notFound(c) : null;
@@ -86,7 +86,6 @@ thread.post("/api/groups/:id/thread", async (c) => {
       FROM assignments a JOIN groups g ON g.id = a.group_id
       WHERE a.id = ?7 AND a.thread_closed = 0 AND a.santa_id IS NOT NULL AND g.draw_state IN ('drawn','locked') AND g.game_on = 1
         AND NOT EXISTS (SELECT 1 FROM group_members m WHERE m.group_id = a.group_id AND m.user_id = a.giftee_id AND m.game_opt_out = 1)
-        AND NOT EXISTS (SELECT 1 FROM group_members m WHERE m.group_id = a.group_id AND m.user_id IN (a.santa_id, a.giftee_id) AND m.restricted = 1)
         AND (SELECT count(*) FROM messages WHERE assignment_id = a.id AND sender_role = ?2) < 10
         AND (?3 <> 'guess' OR ((SELECT count(*) FROM messages WHERE assignment_id = a.id AND kind = 'guess') < ?8 AND a.guessed_correct_at IS NULL))`)
       .bind(mid, as, kind, isGuess ? "" : b.body.trim(), gm, now, a.id, isGuess ? await cap(c, a.giftee, a.p) : 0),

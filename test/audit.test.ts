@@ -57,12 +57,13 @@ describe("a Santa can't act before opening their match (claims oracle)", () => {
 });
 
 describe("threads with a restricted partner", () => {
-  it("are closed for new messages", async () => {
+  // If restricting closed the partner's thread, an admin could restrict members one by one and watch their own thread to find their Santa.
+  it("look exactly the same to the partner", async () => {
     const t = await drawn();
     await open(t, t.santa);
     await api(t.u[0], "POST", `/api/groups/${t.id}/members/${t.giftee.id}/restrict`);
-    const h = await api(t.santa, "POST", `/api/groups/${t.id}/thread`, { as: "santa", kind: "hint", body: "hi" });
-    expect([h.status, h.body.error.code]).toEqual([409, "thread_closed"]);
+    expect((await api(t.santa, "GET", `/api/groups/${t.id}/thread?as=santa`, undefined, deps)).body.closed).toBe(false);
+    expect((await api(t.santa, "POST", `/api/groups/${t.id}/thread`, { as: "santa", kind: "hint", body: "hi" })).status).toBe(201);
   });
 });
 

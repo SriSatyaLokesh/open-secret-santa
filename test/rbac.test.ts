@@ -93,17 +93,17 @@ describe("restricted members", () => {
     expect((await api(t.admin, "GET", `/api/groups/${t.id}/admin/members`)).body.find((x: any) => x.id === t.m[0].id).restricted).toBe(true);
   });
 
-  it("are left out of shared cards, the draw and the open board", async () => {
+  // Restricting must not change the draw or the board: otherwise restrict/unrestrict becomes a free probe of never-pair choices (spec 2, anti-goals).
+  it("are left out of shared cards, but stay in the draw and the board", async () => {
     const t = await setup(4);
     const [x, viewer] = t.m;
     await api(x, "PUT", `/api/groups/${t.id}/me`, { cardShare: "group", card: { about: "hi" } });
     expect((await api(viewer, "GET", `/api/groups/${t.id}/shared-cards`)).body.map((c: any) => c.id)).toEqual([x.id]);
     await restrict(t, x.id);
     expect((await api(viewer, "GET", `/api/groups/${t.id}/shared-cards`)).body).toEqual([]);
-    expect((await api(t.admin, "GET", `/api/groups/${t.id}/board`, undefined, deps)).body.joined).toBe(4);
+    expect((await api(t.admin, "GET", `/api/groups/${t.id}/board`, undefined, deps)).body.joined).toBe(5);
     const d = await api(t.admin, "POST", `/api/groups/${t.id}/draw`, undefined, deps);
-    expect(d.body).toEqual({ participants: 4 });
-    expect(await sql("SELECT 1 x FROM assignments WHERE group_id = ? AND (santa_id = ?2 OR giftee_id = ?2)", t.id, x.id).first()).toBeNull();
+    expect(d.body).toEqual({ participants: 5 });
   });
 
   it("can't report messages, and nor can someone who left", async () => {

@@ -116,13 +116,20 @@ describe("join after the draw", () => {
     expect(await one("SELECT 1 x FROM join_requests WHERE group_id = ? AND user_id = ?", id, n.id)).not.toBeNull();
   });
 
-  it("never splices into a pair with a restricted member", async () => {
+  // Otherwise restrict + a second account's join request would map which unopened pairs exist.
+  it("restricting someone doesn't change where a late joiner can go", async () => {
     const { id, code, u } = await drawn();
     await opened(id, u[0].id);
-    await sql("UPDATE group_members SET restricted = 1 WHERE group_id = ? AND user_id = ?", id, u[2].id).run(); // u1->u2 and u2->u0 are out
-    const { r } = await ask(code);
-    expect([r.status, r.body.error.code]).toEqual([409, "group_locked"]);
-    expect(await rows(id)).toHaveLength(3);
+    await sql("UPDATE group_members SET restricted = 1 WHERE group_id = ? AND user_id = ?", id, u[2].id).run();
+    expect((await ask(code)).r).toEqual({ status: 200, body: { ok: true } });
+    expect(await rows(id)).toHaveLength(4);
+  });
+
+  it("asking tells a stranger nothing about the draw; only approval can be refused", async () => {
+    const { id, code, u } = await drawn();
+    for (const m of u) await opened(id, m.id);
+    const n = await createUser("New");
+    expect((await api(n, "POST", `/api/join/${code}`, undefined, deps)).status).toBe(202);
   });
 
   it("already a member -> { id }", async () => {

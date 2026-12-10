@@ -80,11 +80,11 @@ describe("leave and delete races", () => {
     expect(await all(t.id)).toEqual(before);
   });
 
-  it("a member restricted while the draw runs makes the draw roll back, not half-draw", async () => {
+  it("a member leaving while the draw runs makes the draw roll back, not half-draw", async () => {
     const t = await team(5);
     let fired = false;
     const rng = () => {
-      if (!fired) { fired = true; void sql("UPDATE group_members SET restricted = 1 WHERE group_id = ? AND user_id = ?", t.id, t.u[4].id).run(); }
+      if (!fired) { fired = true; void sql("DELETE FROM group_members WHERE group_id = ? AND user_id = ?", t.id, t.u[4].id).run(); }
       return Math.random();
     };
     const r = await api(t.u[0], "POST", `/api/groups/${t.id}/draw`, undefined, { ...deps, rng });
@@ -93,7 +93,7 @@ describe("leave and delete races", () => {
     expect((await one("SELECT draw_state s FROM groups WHERE id = ?", t.id)).s).toBe("open");
   });
 
-  it("a late-join approval rolls back if the pair's Santa is restricted after the reads", async () => {
+  it("a late-join approval rolls back if the pair's Santa leaves after the reads", async () => {
     const t = await cycle(4);
     await sql("UPDATE group_members SET opened_match_at = 'x' WHERE group_id = ? AND user_id <> ?", t.id, t.u[1].id).run(); // only u1 -> u2 can be spliced
     const n = await createUser("New");
@@ -101,7 +101,7 @@ describe("leave and delete races", () => {
     const before = await all(t.id);
     let fired = false;
     const rng = () => {
-      if (!fired) { fired = true; void sql("UPDATE group_members SET restricted = 1 WHERE group_id = ? AND user_id = ?", t.id, t.u[1].id).run(); }
+      if (!fired) { fired = true; void sql("DELETE FROM group_members WHERE group_id = ? AND user_id = ?", t.id, t.u[1].id).run(); }
       return 0;
     };
     const r = await api(t.u[0], "POST", `/api/groups/${t.id}/join-requests/${n.id}/approve`, undefined, { ...deps, rng });
