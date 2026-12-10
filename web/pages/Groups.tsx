@@ -11,7 +11,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
 
-type Group = { id: string; name: string; role: string; drawState: "open" | "drawn" | "locked" | "revealed"; exchangeDate: string };
+type Group = { id: string; name: string; role: string; drawState: "open" | "drawn" | "locked" | "revealed"; exchangeDate: string; restricted: boolean };
 type Data = { me: Me; groups: Group[] };
 
 const DRAW: Record<Group["drawState"], string> = { open: "Open", drawn: "Names drawn", locked: "Names drawn", revealed: "Revealed" };
@@ -63,7 +63,7 @@ function GroupTag({ g }: { g: Group }) {
       <Link className={`${tagClass("still")} grow gap-2 pb-4 h-full`} to={`/g/${g.id}`}>
         <h3 className="text-lg [overflow-wrap:anywhere]">{g.name}</h3>
         <div className="flex flex-wrap gap-2">
-          <Badge>{g.role === "admin" ? "You run it" : "Member"}</Badge>
+          <Badge variant={g.restricted ? "coral" : "default"}>{g.restricted ? "Access restricted" : g.role === "admin" ? "You run it" : "Member"}</Badge>
           <Badge variant={g.drawState === "open" ? "default" : "mint"}>{DRAW[g.drawState]}</Badge>
         </div>
         <p className="muted">Gifts swapped on {fmtDate(g.exchangeDate)}, <Countdown date={g.exchangeDate} /></p>

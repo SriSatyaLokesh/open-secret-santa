@@ -15,8 +15,8 @@ const TERMS = [
   "My address is deleted 30 days after the reveal, and everything else about the group 60 days after.",
   "No ads, no affiliate links. Ever.",
 ];
-// Same-origin path only, like the server's check; never back to this page, or the skeleton would never resolve.
-const safe = (n: string | null) => (n && /^\/(?![/\\?]|$)/.test(n) ? n : "/groups");
+// Same-origin path only, the same rule as the server's safeNext; never back to this page (/start), or the skeleton would never resolve.
+const safe = (n: string | null) => (n && /^\/(?![/\\])[^\x00-\x20\x7f\\]*$/.test(n) && !/^\/start(?:[/?#]|$)/.test(n) ? n : "/groups");
 
 type View = "loading" | "signin" | "terms" | "error";
 

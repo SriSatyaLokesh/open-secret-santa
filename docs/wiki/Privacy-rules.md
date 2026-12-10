@@ -13,10 +13,13 @@ Privacy is server-enforced. Every API response is built per viewer. Never send a
 | Guesses and their results | The guesser, and the Santa only for a correct guess |
 | Admin status board | Counts, plus a missing-gift flag only if the giftee opted in, naming the giftee only |
 | Admin members list | Admins: name, role, joined date, card progress (count of filled parts), opened match under the board's hiding rules. Never sit-out, never-pair, keep-secret, card content or gift state |
+| Join requests | Admins: name, Google email and time asked, so they can tell two people of the same name apart. A requester sees nothing of the group beyond the invite preview, and no group id, until approved |
+| Restricted status | Admins only (`/members`, `/admin/members`). The restricted member sees the group listed as restricted and gets `403 restricted` everywhere in it |
 
 Repair additions:
 
-- Leave and join responses carry no pair data.
+- Leave, join, approve and admin-remove responses carry no pair data.
+- RBAC ([spec](../superpowers/specs/2026-12-10-rbac-and-security-design.md)): `worker/rbac.ts` is the one gate. Non-members get 404, restricted members 403 on every `/api/groups/:id` route; admin-only routes declare `requirePermission(...)`. Restricting changes no assignments; Remove repairs the draw like a leave.
 - `handed_on_at` is returned only to the Santa of that row.
 - Repairs happen inside the leaver's or joiner's request; nothing about them is shown to the admin.
 - Reveal modes ([design](../superpowers/specs/2026-12-08-reveal-modes-design.md)): the party wall (`/reveal-wall`) is all pairs or `{ pairs: null }`, never partial, and the response is the same whether one Santa or many is hidden or missing. A Santa who keeps secret is hidden from their giftee after reveal; a correct guess still shows them. A Santa who left the group or deleted their account is treated as hidden (`hidden: "santa"`), and the wall is off.
