@@ -35,8 +35,10 @@ describe("privacy leads (#31)", () => {
 
   it("lead 2: draw_impossible names no members or ids", async () => {
     const t = await team(4);
-    const [a, b, c, d] = t.members;
-    await api(a, "PUT", `/api/groups/${t.id}/me`, { neverPair: [b.id, c.id, d.id] });
+    const [a, b, c] = t.members;
+    // a may only pair with d, so a->d and d->a: a mutual pair, which the draw never makes. One choice each, within the cap.
+    await api(a, "PUT", `/api/groups/${t.id}/me`, { neverPair: [b.id] });
+    await api(c, "PUT", `/api/groups/${t.id}/me`, { neverPair: [a.id] });
     const r = await api(t.admin, "POST", `/api/groups/${t.id}/draw`, undefined, deps);
     expect([r.status, r.body.error.code]).toEqual([422, "draw_impossible"]);
     const text = JSON.stringify(r.body);
@@ -48,6 +50,7 @@ describe("privacy leads (#31)", () => {
     await api(t.admin, "POST", `/api/groups/${t.id}/draw`, undefined, deps);
     const a = (await env.DB.prepare("SELECT santa_id, giftee_id FROM assignments WHERE group_id = ?").bind(t.id).first<any>())!;
     const santa = t.members.find((m) => m.id === a.santa_id)!, giftee = t.members.find((m) => m.id === a.giftee_id)!;
+    await api(santa, "POST", `/api/groups/${t.id}/giftee`, undefined, deps);
     for (const link of ["see https://evil.example/x", "www.evil.example"]) {
       expect((await api(santa, "POST", `/api/groups/${t.id}/sent`, { hint: link }, deps)).status).toBe(400);
       expect((await api(giftee, "POST", `/api/groups/${t.id}/received`, { note: link }, deps)).status).toBe(400);
@@ -59,17 +62,14 @@ describe("privacy leads (#31)", () => {
     expect((await api(giftee, "POST", `/api/groups/${t.id}/received`, { note: "Thank you, loved it" }, deps)).status).toBe(200);
   });
 
-  it("lead 4: an address saved after day 30 is cleared by the next cron run", async () => {
+  it("lead 4: an address can't be saved after day 30, so the purge sticks", async () => {
     const t = await team(4);
     await api(t.admin, "POST", `/api/groups/${t.id}/draw`, undefined, deps);
     await env.DB.prepare("UPDATE groups SET reveal_at = ? WHERE id = ?").bind(new Date(REVEAL).toISOString(), t.id).run();
     await runCron(env, new Date(REVEAL));
     await env.DB.prepare("UPDATE sessions SET expires_at = '2099-01-01T00:00:00.000Z'").run(); // session must outlive the simulated clock
     const late = { now: () => new Date(REVEAL + 31 * 864e5) };
-    expect((await api(t.admin, "PUT", `/api/groups/${t.id}/me`, { card: { address: "12 Secret Lane" } }, late)).status).toBe(200);
-    const saved = await env.DB.prepare("SELECT address FROM member_cards WHERE group_id = ?").bind(t.id).first<any>();
-    expect(saved?.address).toBe("12 Secret Lane");
-    await runCron(env, new Date(REVEAL + 31 * 864e5 + 30 * 6e4));
+    expect((await api(t.admin, "PUT", `/api/groups/${t.id}/me`, { card: { address: "12 Secret Lane" } }, late)).status).toBe(409);
     const k = await env.DB.prepare("SELECT address FROM member_cards WHERE group_id = ?").bind(t.id).first<any>();
     expect(k?.address ?? null).toBeNull();
   });

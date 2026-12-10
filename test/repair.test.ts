@@ -75,6 +75,7 @@ describe("leave a group", () => {
     expect((await giftee(s, id)).body.giftee.id).toBe(x.id); // opening locks the draw
     expect((await one("SELECT draw_state d FROM groups WHERE id = ?", id)).d).toBe("locked");
     const item = await api(g, "POST", `/api/groups/${id}/wishlist`, { title: "Mug" });
+    await giftee(x, id);
     expect((await api(x, "POST", `/api/groups/${id}/claims`, { itemId: item.body.id }, deps)).status).toBe(201);
     expect((await leave(x, id)).status).toBe(200);
     expect((await one("SELECT count(*) n FROM claims WHERE item_id = ?", item.body.id)).n).toBe(0);

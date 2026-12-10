@@ -75,8 +75,10 @@ drawRoutes.post("/api/groups/:id/giftee", async (c) => {
   });
 });
 
+// Only after the Santa opened (which locks the draw): before that, claims would let a Santa probe item ids for their giftee without locking anything.
 const myGiftee = (c: any, itemId: string) =>
-  c.env.DB.prepare("SELECT 1 x FROM assignments a JOIN wishlist_items w ON w.user_id = a.giftee_id AND w.group_id = a.group_id WHERE a.group_id = ? AND a.santa_id = ? AND w.id = ?")
+  c.env.DB.prepare("SELECT 1 x FROM assignments a JOIN wishlist_items w ON w.user_id = a.giftee_id AND w.group_id = a.group_id JOIN group_members m ON m.group_id = a.group_id AND m.user_id = a.santa_id " +
+    "JOIN groups g ON g.id = a.group_id WHERE a.group_id = ? AND a.santa_id = ? AND w.id = ? AND m.opened_match_at IS NOT NULL AND g.draw_state IN ('locked', 'revealed')")
     .bind(c.req.param("id"), c.var.user.id, itemId).first();
 
 drawRoutes.post("/api/groups/:id/claims", async (c) => {

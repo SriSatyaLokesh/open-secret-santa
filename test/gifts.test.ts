@@ -35,6 +35,7 @@ describe("gift status", () => {
     const d = await drawn();
     expect((await api(d.giftee, "POST", `/api/groups/${d.id}/received`, { note: "lovely" }, deps)).status).toBe(200);
     expect((await api(d.giftee, "GET", `/api/groups/${d.id}/my-gift`, undefined, deps)).body).toMatchObject({ state: "received" });
+    await api(d.santa, "POST", `/api/groups/${d.id}/giftee`, undefined, deps);
     expect((await api(d.santa, "POST", `/api/groups/${d.id}/sent`, { hint: "wrapped in red" }, deps)).status).toBe(200);
     expect((await api(d.giftee, "GET", `/api/groups/${d.id}/my-gift`, undefined, deps)).body).toMatchObject({ state: "confirmed", hintOnSend: "wrapped in red" });
   });
@@ -55,6 +56,7 @@ describe("gift status", () => {
 
   it("hint with a URL -> 400 invalid_input; second /sent -> 409 already_sent", async () => {
     const d = await drawn();
+    await api(d.santa, "POST", `/api/groups/${d.id}/giftee`, undefined, deps);
     const bad = await api(d.santa, "POST", `/api/groups/${d.id}/sent`, { hint: "see https://x.com" }, deps);
     expect([bad.status, bad.body.error.code]).toEqual([400, "invalid_input"]);
     expect((await api(d.santa, "POST", `/api/groups/${d.id}/sent`, undefined, deps)).status).toBe(200);
@@ -94,12 +96,13 @@ describe("board", () => {
   it("non-admin 403; counts; no key mentions santa", async () => {
     const d = await drawn();
     expect((await api(d.members[1], "GET", `/api/groups/${d.id}/board`, undefined, deps)).status).toBe(403);
+    await api(d.santa, "POST", `/api/groups/${d.id}/giftee`, undefined, deps);
     await api(d.santa, "POST", `/api/groups/${d.id}/sent`, undefined, deps);
     await api(d.giftee, "POST", `/api/groups/${d.id}/received`, undefined, deps);
     await outsider(d);
     const b = await api(d.admin, "GET", `/api/groups/${d.id}/board`, undefined, deps);
-    expect(b.body).toMatchObject({ joined: 6, sittingOut: 1, opened: 0, sent: 1, received: 1, confirmed: 1, overdue: 0 });
-    expect(b.body.notOpened).toHaveLength(6); // the sitter is listed too
+    expect(b.body).toMatchObject({ joined: 6, sittingOut: 1, opened: 1, sent: 1, received: 1, confirmed: 1, overdue: 0 });
+    expect(b.body.notOpened).toHaveLength(5); // the sitter is listed too
     expect(keys(b.body).filter((k) => /santa/i.test(k))).toEqual([]);
   });
 

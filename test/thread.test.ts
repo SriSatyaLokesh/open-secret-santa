@@ -18,6 +18,7 @@ async function drawn(n: number, prep?: (id: string, members: U[]) => Promise<unk
   }
   await prep?.(id, members);
   expect((await api(admin, "POST", `/api/groups/${id}/draw`, undefined, deps)).status).toBe(200);
+  for (const m of members) await api(m, "POST", `/api/groups/${id}/giftee`, undefined, deps); // a Santa writes only after opening
   const rows = (await env.DB.prepare("SELECT id, santa_id, giftee_id FROM assignments WHERE group_id = ?").bind(id).all<any>()).results;
   const by = (uid: string) => members.find((m) => m.id === uid)!;
   const pairs = rows.map((a) => ({ aid: a.id as string, santa: by(a.santa_id), giftee: by(a.giftee_id) }));
@@ -209,6 +210,7 @@ describe("thread", () => {
   it("close-thread closes it: GET closed, POST thread_closed", async () => {
     const g = await drawn(6);
     const mid = (await hint(g.santa, g.id)).body.id;
+    expect((await api(g.giftee, "POST", `/api/messages/${mid}/report`)).status).toBe(200);
     expect((await api(g.admin, "POST", `/api/groups/${g.id}/admin/messages/${mid}/close-thread`)).status).toBe(200);
     expect((await view(g.giftee, g.id, "giftee")).body.closed).toBe(true);
     expect(code(await hint(g.santa, g.id))).toEqual([409, "thread_closed"]);

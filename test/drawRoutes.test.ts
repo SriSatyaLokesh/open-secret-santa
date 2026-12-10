@@ -57,8 +57,9 @@ describe("draw", () => {
     expect(await rows(t.id)).toHaveLength(0);
 
     const u = await team(4);
-    const [a, b, c, d] = u.members;
-    await api(a, "PUT", `/api/groups/${u.id}/me`, { neverPair: [b.id, c.id, d.id] });
+    const [a, b, c] = u.members;
+    await api(a, "PUT", `/api/groups/${u.id}/me`, { neverPair: [b.id] }); // a can only pair with d both ways: a mutual pair
+    await api(c, "PUT", `/api/groups/${u.id}/me`, { neverPair: [a.id] });
     const x = await api(u.admin, "POST", `/api/groups/${u.id}/draw`, undefined, deps);
     expect([x.status, x.body.error.code]).toEqual([422, "draw_impossible"]);
     expect(await rows(u.id)).toHaveLength(0);
@@ -155,6 +156,7 @@ describe("giftee view and claims", () => {
   it("claims are idempotent, scoped to the giftee, and removable", async () => {
     const t = await drawn();
     const url = `/api/groups/${t.id}/claims`;
+    await api(t.santa, "POST", `/api/groups/${t.id}/giftee`, undefined, deps);
     expect((await api(t.santa, "POST", url, { itemId: t.item.id })).status).toBe(201);
     expect((await api(t.santa, "POST", url, { itemId: t.item.id })).status).toBe(200);
     expect((await env.DB.prepare("SELECT count(*) n FROM claims WHERE item_id = ?").bind(t.item.id).first<any>()).n).toBe(1);

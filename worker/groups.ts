@@ -414,9 +414,6 @@ groups.get("/api/groups/:id/me", async (c) => {
 groups.put("/api/groups/:id/me", async (c) => {
   const [gid, uid, DB] = [c.req.param("id"), c.var.user.id, c.env.DB];
   const b = await body(c);
-  if (("projects" in b || "neverPair" in b || "sitOut" in b) && (await draw(c)) !== "open")
-    return fail(c, 409, "group_locked", "The draw has happened; this can no longer change");
-  if ("keepSecret" in b && (await draw(c)) === "revealed") return fail(c, 409, "group_locked", "The reveal has happened; this can no longer change");
   for (const k of ["sitOut", "gameOptOut", "leaderboardOptIn", "keepSecret"]) if (k in b && typeof b[k] !== "boolean") return bad(c, `${k} must be true or false`);
   if ("cardShare" in b && !["santa", "projects", "group"].includes(b.cardShare)) return bad(c, "cardShare must be santa, projects or group");
   const ids = async (key: string, sql: string, self = false) => {
@@ -429,6 +426,12 @@ groups.put("/api/groups/:id/me", async (c) => {
   const never = await ids("neverPair", "SELECT user_id id FROM group_members WHERE group_id = ?", true);
   if (projects === false) return bad(c, "projects must be ids of projects in this group");
   if (never === false) return bad(c, "neverPair must be ids of other members of this group");
+  if (never) {
+    // One person blocking nearly everyone could probe, by whether the draw stays possible, who blocked them.
+    const n = (await DB.prepare("SELECT count(*) n FROM group_members WHERE group_id = ? AND restricted = 0").bind(gid).first<{ n: number }>())!.n;
+    const max = Math.min(5, Math.floor(n / 3));
+    if (never.length > max) return bad(c, `You can choose at most ${max} people to never be paired with in this group`);
+  }
   const card: Record<string, string | null> = { about: null, allergies: null, please_no: null, address: null };
   if ("card" in b) {
     const given = b.card && typeof b.card === "object" ? b.card : {};
@@ -440,15 +443,28 @@ groups.put("/api/groups/:id/me", async (c) => {
     }
   }
   const s = (sql: string, ...a: unknown[]) => DB.prepare(sql).bind(...a);
-  await DB.batch([
-    s("UPDATE group_members SET sat_out = COALESCE(?, sat_out), game_opt_out = COALESCE(?, game_opt_out), leaderboard_opt_in = COALESCE(?, leaderboard_opt_in), keep_secret = COALESCE(?, keep_secret), card_share = COALESCE(?, card_share) WHERE group_id = ? AND user_id = ?",
+  // Checked inside the batch, so a draw or reveal landing after the reads rolls the whole write back.
+  const locked = [
+    ...("projects" in b || "neverPair" in b || "sitOut" in b ? ["draw_state <> 'open'"] : []),
+    ...("keepSecret" in b ? ["draw_state = 'revealed'"] : []),
+    ...(card.address !== null ? ["revealed_at <= ?2"] : []), // the cron purges addresses 30 days after the reveal; they mustn't come back
+  ];
+  const purgedBefore = new Date(c.var.deps.now().getTime() - 30 * 864e5).toISOString();
+  try {
+    await DB.batch([
+      ...(locked.length ? [abortIf(DB, `EXISTS (SELECT 1 FROM groups WHERE id = ?1 AND (${locked.join(" OR ")}))`, gid, ...(card.address !== null ? [purgedBefore] : []))] : []),
+      s("UPDATE group_members SET sat_out = COALESCE(?, sat_out), game_opt_out = COALESCE(?, game_opt_out), leaderboard_opt_in = COALESCE(?, leaderboard_opt_in), keep_secret = COALESCE(?, keep_secret), card_share = COALESCE(?, card_share) WHERE group_id = ? AND user_id = ?",
       ...["sitOut", "gameOptOut", "leaderboardOptIn", "keepSecret"].map((k) => (k in b ? +b[k] : null)), b.cardShare ?? null, gid, uid),
     s("INSERT OR IGNORE INTO member_cards (group_id, user_id) VALUES (?, ?)", gid, uid),
     s("UPDATE member_cards SET about = COALESCE(?, about), allergies = COALESCE(?, allergies), please_no = COALESCE(?, please_no), address = COALESCE(?, address) WHERE group_id = ? AND user_id = ?",
       card.about, card.allergies, card.please_no, card.address, gid, uid),
     ...(projects ? [s("DELETE FROM member_projects WHERE group_id = ? AND user_id = ?", gid, uid), ...projects.map((p) => s("INSERT INTO member_projects (group_id, user_id, project_id) VALUES (?, ?, ?)", gid, uid, p))] : []),
     ...(never ? [s("DELETE FROM never_pair WHERE group_id = ? AND user_id = ?", gid, uid), ...never.map((o) => s("INSERT INTO never_pair (group_id, user_id, other_id) VALUES (?, ?, ?)", gid, uid, o))] : []),
-  ]);
+    ]);
+  } catch (e) {
+    if (!/NOT NULL constraint failed/.test(String(e))) throw e;
+    return fail(c, 409, "group_locked", "The draw or reveal has happened; this can no longer change");
+  }
   return c.json({ ok: true });
 });
 

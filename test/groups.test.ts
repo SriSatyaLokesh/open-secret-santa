@@ -108,6 +108,7 @@ describe("groups", () => {
   it("me: card, projects, never-pair, flags round-trip and replace wholesale", async () => {
     const { admin, id, code } = await make();
     const { u } = await join(code);
+    await join(code, "Third"); // never-pair allows floor(members / 3) choices
     const p = (await api(admin, "POST", `/api/groups/${id}/projects`, { name: "P" })).body.id;
     const put = await api(admin, "PUT", `/api/groups/${id}/me`, {
       projects: [p], card: { about: "  hi ", allergies: "nuts", pleaseNo: "socks", address: "Home" }, neverPair: [u.id],
