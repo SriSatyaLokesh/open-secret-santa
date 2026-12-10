@@ -1,0 +1,181 @@
+import { useEffect, useState } from "react";
+import { api, ApiError, fmtDate } from "../../api";
+import { GiftTag } from "../../components/GiftTag";
+import { Button } from "@/components/ui/button";
+import type { TabProps } from "../Group";
+import { Confirm, LoadFailed, Loading, type Board } from "./common";
+
+const DRAW_ERR: Record<string, string> = {
+  too_few: "At least 4 people need to be playing. Share the code and check back.",
+  draw_impossible: "No fair draw exists with the current never-pair choices. Ask people to loosen one, or let one person sit out. No names were drawn.",
+  group_locked: "Someone has already opened their match, so the draw can't run again.",
+};
+
+export function Overview({ group, reload }: TabProps) {
+  const gid = group.id;
+  const [board, setBoard] = useState<Board | null>(null);
+  const [failed, setFailed] = useState<unknown>(false);
+  const [confirm, setConfirm] = useState(""); // "draw" or "reveal"
+  const [copied, setCopied] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState({ at: "", msg: "" });
+  const load = () => {
+    setFailed(false);
+    api<Board>("GET", `/api/groups/${gid}/board`).then(setBoard, (e) => setFailed(e));
+  };
+  useEffect(load, [gid, group.drawState]);
+
+  const act = async (path: string, done: () => void) => {
+    setBusy(true);
+    setError({ at: "", msg: "" });
+    try { await api("POST", `/api/groups/${gid}/${path}`); setConfirm(""); done(); }
+    catch (e) {
+      setError({ at: path, msg: (e instanceof ApiError && DRAW_ERR[e.code]) || "That didn't go through. Try again." });
+      if (e instanceof ApiError && e.code === "group_locked") { setConfirm(""); reload(); load(); }
+    }
+    setBusy(false);
+  };
+
+  if (failed) return <LoadFailed error={failed} retry={load} />;
+  if (!board) return <Loading />;
+
+  const drawn = group.drawState !== "open";
+  // The group prop can lag the server (opening a match locks the draw); the board's count is fresher.
+  const locked = group.drawState === "locked" || (group.drawState === "drawn" && board.opened > 0);
+  const playing = board.joined - board.sittingOut;
+  // Close to the swap the server drops the names but keeps the count; a shortfall means the names are hidden.
+  const waiting = playing - board.opened;
+  const hidden = waiting > board.notOpened.length;
+  const n = group.certificate?.participants ?? playing;
+  // People can still join after the draw, until the 48h window before the reveal (spec 5.3).
+  const invite = !drawn || (group.drawState !== "revealed" && Date.now() < Date.parse(group.revealAt) - 48 * 36e5);
+  const short = 4 - playing;
+  const next = group.drawState === "revealed" ? "Revealed"
+    : locked ? "Gifts are on their way"
+    : drawn ? "Waiting for everyone to open their match"
+    : short > 0 ? `${short} more ${short === 1 ? "person" : "people"} needed to draw`
+    : "Ready to draw";
+  const confirmBox = (text: string, yes: string, onYes: () => void, primary: boolean, back: string) =>
+    <Confirm text={text} yes={yes} onYes={onYes} onNo={() => setConfirm("")} primary={primary} busy={busy} back={back} />;
+  // The button that started the draw is gone afterwards; focus the certificate once it has rendered.
+  const runDraw = () => act("draw", async () => { await reload(); requestAnimationFrame(() => document.getElementById("cert")?.focus()); });
+  const errNote = (at: string) => error.at === at && <p className="err-text" role="alert">{error.msg}</p>;
+  const link = `${location.origin}/join/${group.code}`;
+  const copy = () =>
+    navigator.clipboard.writeText(link).then(
+      () => setCopied("Copied. Paste it anywhere."),
+      () => setCopied(`Couldn't copy. The link is ${link}`),
+    );
+  const redraw = group.drawState === "drawn" && !locked && (
+    <section className="grid gap-2 span-all">
+      {confirm === "draw" ? confirmBox("Run the draw again? Everyone gets a new match. Nobody has opened theirs yet, so nothing is lost.", "Yes, draw again", runDraw, false, "redraw-btn") : (
+        <>
+          <p className="small">Nobody has opened their match yet, so you can still run the draw again. Opening your own match locks the draw.</p>
+          <Button id="redraw-btn" variant="secondary" size="sm" className="justify-self-start" type="button" onClick={() => setConfirm("draw")}>Run draw again</Button>
+        </>
+      )}
+      {errNote("draw")}
+    </section>
+  );
+
+  return (
+    <div className="boardv">
+      <div className="grid gap-1 span-all">
+        <h1 className="[overflow-wrap:anywhere]">{group.name}</h1>
+        <p className="muted">{drawn ? `Exchange on ${fmtDate(group.exchangeDate)}` : "Not drawn yet."}</p>
+        <p className="nextstep"><span>Next step</span>{next}</p>
+      </div>
+
+      {drawn && (
+        <section className="grid gap-3 span-all" aria-labelledby="sb-h">
+          <h2 id="sb-h">Board</h2>
+          <dl className="stats stats--tiles">
+            {([["Joined", board.joined], ["Opened", board.opened], ["Sent", board.sent], ["Received", board.received], ["Confirmed", board.confirmed], ["Overdue", board.overdue]] as const).map(([l, v]) => (
+              <div key={l} className={`stat ${l === "Overdue" && v ? "stat--warn" : ""}`}><dt>{l}</dt><dd>{v}</dd></div>
+            ))}
+          </dl>
+          <div className="bar" role="img" aria-label={`${board.confirmed} of ${playing} gifts confirmed`}><i style={{ width: `${playing ? (board.confirmed / playing) * 100 : 0}%` }} /></div>
+          <p className="small tabular-nums">{board.confirmed} of {playing} gifts confirmed</p>
+        </section>
+      )}
+
+      {!drawn ? (
+        <GiftTag className="span-all max-w-[34rem]" aria-labelledby="dr-h">
+          <h2 id="dr-h" className="text-xl">Run the draw</h2>
+          <dl className="stats stats--3">
+            <div className="stat"><dt>Joined</dt><dd>{board.joined}</dd></div>
+            <div className="stat"><dt>Sitting out</dt><dd>{board.sittingOut}</dd></div>
+            <div className="stat"><dt>Playing</dt><dd>{playing}</dd></div>
+          </dl>
+          {playing < 4 ? <p>You need at least 4 people playing. Share the code <strong className="font-outlier">{group.code}</strong> and check back.</p>
+            : confirm === "draw" ? confirmBox(`Draw names for ${playing} people? You won't see who got whom. You can run it again until someone opens their match.`, "Yes, run the draw", runDraw, true, "draw-btn")
+            : <p>You play too, so the draw stays hidden from you as well.</p>}
+          {confirm !== "draw" && <Button id="draw-btn" className="justify-self-start" type="button" disabled={playing < 4} onClick={() => setConfirm("draw")}>Run draw</Button>}
+          {errNote("draw")}
+        </GiftTag>
+      ) : (
+        <GiftTag id="cert" tabIndex={-1} variant="coral" className="span-all max-w-[34rem]" role="status">
+          <strong className="text-xl font-semibold tabular-nums">{n} people, {n} Santas, verified</strong>
+          <span className="text-ink-2 text-sm">Everyone gives one gift and gets one. You can't see who drew whom, and neither can we.</span>
+        </GiftTag>
+      )}
+      {redraw}
+      {locked && <p className="small span-all">The draw is locked: {board.opened} {board.opened === 1 ? "person has" : "people have"} opened their match.</p>}
+
+      {invite && (
+        <section className="grid gap-2 content-start" aria-labelledby="in-h">
+          <h2 id="in-h">Invite people</h2>
+          <p>Invite code <strong className="font-outlier tracking-wider">{group.code}</strong></p>
+          <div className="flex flex-wrap gap-2">
+            <Button variant="secondary" size="sm" type="button" onClick={copy}>Copy invite link</Button>
+            <Button variant="secondary" size="sm" asChild>
+              <a target="_blank" rel="noopener noreferrer" href={`https://wa.me/?text=${encodeURIComponent(link)}`}>Share on WhatsApp</a>
+            </Button>
+          </div>
+          <p className="text-sm text-mint-deep min-h-[1.4em] [overflow-wrap:anywhere]" role="status">{copied}</p>
+        </section>
+      )}
+
+      {(group.drawState === "drawn" || group.drawState === "locked") && (
+        <section className="grid gap-2 content-start">
+          <h2>Reveal</h2>
+          {confirm === "reveal"
+            ? confirmBox("Reveal everyone's Santa now? This ends the game early and can't be undone. You'll find out your own Santa too.", "Yes, reveal now", () => act("reveal", reload), false, "reveal-btn")
+            : (
+              <>
+                <p className="small">Reveal happens on its own at 9:00 am on {fmtDate(group.exchangeDate)}, {group.timezone.replace(/_/g, " ")} time.</p>
+                <Button id="reveal-btn" variant="secondary" className="justify-self-start" type="button" onClick={() => setConfirm("reveal")}>Reveal now</Button>
+              </>
+            )}
+          {errNote("reveal")}
+        </section>
+      )}
+      {group.drawState === "revealed" && <p className="small span-all" role="status">Revealed. Everyone can see their Santa now.</p>}
+
+      {drawn && (
+        <section className="grid gap-2 content-start" aria-labelledby="no-h">
+          <h2 id="no-h">Not opened yet</h2>
+          {hidden ? (
+            <>
+              <p className="font-semibold">{waiting} {waiting === 1 ? "person hasn't" : "people haven't"} opened their match.</p>
+              <p className="small">{Date.now() >= Date.parse(group.revealAt) - 48 * 36e5 ? "Names are hidden close to the swap so nobody can work out a Santa." : "Names show only while 3 or more people are still to open."}</p>
+            </>
+          ) : <p className="small">A nudge never says who they drew.</p>}
+          {hidden ? null : board.notOpened.length ? (
+            <ul className="rows">
+              {board.notOpened.map((m) => (
+                <li key={m.id} className="row"><span className="font-semibold [overflow-wrap:anywhere]">{m.name}</span>
+                  <Button variant="secondary" size="sm" asChild>
+                    <a target="_blank" rel="noopener noreferrer" aria-label={`Nudge on WhatsApp: ${m.name}`}
+                      href={`https://wa.me/?text=${encodeURIComponent(`Hi ${m.name}, a quick reminder to check in on our Secret Santa group ${group.name} when you get a minute: ${location.origin}/g/${gid}`)}`}>
+                      Nudge on WhatsApp
+                    </a>
+                  </Button></li>
+              ))}
+            </ul>
+          ) : <p className="muted">Everyone has opened their match.</p>}
+        </section>
+      )}
+    </div>
+  );
+}

@@ -47,8 +47,12 @@
 /* the 47% coral border is under 3:1 on dark paper */
 .alert { @variant dark { border-color: oklch(62% 0.16 25); } }
 /* sunken paper-3 reads as a hole in a lighter card; lift these fills just above the card */
-:is(.lock, .hintnote, .gtabs, .msg--mine .bub, .tabbar a:not([aria-current]), [data-slot="toggle-group"][data-variant="sides"]) { @variant dark { background: color-mix(in oklab, var(--color-ink) 7%, var(--color-card)); } }
-.tabbar a:not([aria-current]) { @variant dark { &:hover { background: color-mix(in oklab, var(--color-ink) 12%, var(--color-card)); } &:active { background: var(--color-rule); } } }
+:is(.lock, .hintnote, .gtabs, .msg--mine .bub, [data-slot="toggle-group"][data-variant="sides"]) { @variant dark { background: color-mix(in oklab, var(--color-ink) 7%, var(--color-card)); } }
+/* the admin rail is a card: its hover and current fills lift above it instead of sinking */
+@media (min-width: 900px) {
+  .adminnav a:hover { @variant dark { background: color-mix(in oklab, var(--color-ink) 7%, var(--color-card)); } }
+  .adminnav a[aria-current="page"] { @variant dark { background: color-mix(in oklab, var(--color-ink) 12%, var(--color-card)); } }
+}
 /* plain chips (Question, Guess); the hint and answer tints keep their own colours */
 .kind:not(.kind--hint, .kind--answer) { @variant dark { background: color-mix(in oklab, var(--color-ink) 7%, var(--color-card)); } }
 /* a disabled primary button is flat paper; in dark that paper sits just above the card, not sunk into it */

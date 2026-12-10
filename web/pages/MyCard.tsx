@@ -2,7 +2,7 @@ import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { useNavigate } from "react-router-dom";
 import { api, ApiError, capMessage, loadTrouble, inr, range, said, type Me, type Poll } from "../api";
 import { GiftTag } from "../components/GiftTag";
-import { SELECT } from "./Admin";
+import { SELECT } from "../lib/utils";
 import type { TabProps } from "./Group";
 import { Alert } from "@/components/ui/alert";
 import {
