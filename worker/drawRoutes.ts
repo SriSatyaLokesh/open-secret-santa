@@ -3,14 +3,15 @@ import { draw } from "./draw";
 import { giftState, isOverdue } from "./gifts";
 import { fail } from "./http";
 import type { G } from "./groups";
+import { requirePermission } from "./rbac";
+import { abortIf } from "./repair";
 
 export const drawRoutes = new Hono<G>();
 
 // Re-runs may not touch anything once a Santa has seen their match (or the group is locked/revealed).
 const OPEN = "NOT EXISTS (SELECT 1 FROM group_members WHERE group_id = ?1 AND opened_match_at IS NOT NULL) AND EXISTS (SELECT 1 FROM groups WHERE id = ?1 AND draw_state IN ('open','drawn'))";
 
-drawRoutes.post("/api/groups/:id/draw", async (c) => {
-  if (c.var.role !== "admin") return fail(c, 403, "forbidden", "Only an admin can run the draw");
+drawRoutes.post("/api/groups/:id/draw", requirePermission("draw:run"), async (c) => {
   const [gid, DB] = [c.req.param("id"), c.env.DB];
   const all = <T>(sql: string) => DB.prepare(sql).bind(gid).all<T>().then((r) => r.results);
   const participants = (await all<{ u: string }>("SELECT user_id u FROM group_members WHERE group_id = ? AND sat_out = 0")).map((r) => r.u);
@@ -21,13 +22,24 @@ drawRoutes.post("/api/groups/:id/draw", async (c) => {
   const res = draw({ participants, projects, neverPair }, c.var.deps.rng);
   if (!res.ok) return res.reason === "too_few" ? fail(c, 422, "too_few", "At least 4 people are needed to draw") : fail(c, 422, "draw_impossible", "No valid draw exists with these never-pair choices");
   const locked = () => fail(c, 409, "group_locked", "The draw is locked; matches have been opened");
-  const out = await DB.batch([
-    DB.prepare(`DELETE FROM claims WHERE item_id IN (SELECT id FROM wishlist_items WHERE group_id = ?1) AND ${OPEN}`).bind(gid),
-    DB.prepare(`DELETE FROM budget_votes WHERE group_id = ?1 AND ${OPEN}`).bind(gid),
-    DB.prepare(`DELETE FROM assignments WHERE group_id = ?1 AND ${OPEN}`).bind(gid),
-    ...res.pairs.map((p) => DB.prepare(`INSERT INTO assignments (id, group_id, santa_id, giftee_id) SELECT ?2, ?1, ?3, ?4 WHERE ${OPEN}`).bind(gid, crypto.randomUUID(), p.santa, p.giftee)),
-    DB.prepare(`UPDATE groups SET draw_state = 'drawn', participants_at_draw = ?2, poll_options = NULL WHERE id = ?1 AND ${OPEN}`).bind(gid, participants.length),
-  ]);
+  // Someone who left or sat out since the reads leaves giftee_id NULL, and the NOT NULL constraint rolls the whole draw back.
+  // Restricted members stay in the draw: if restricting shrank it, restrict + draw would probe who excluded whom (Remove takes someone out).
+  const active = "(SELECT count(*) FROM group_members WHERE group_id = ?1 AND user_id IN (?3, ?4) AND sat_out = 0) = 2";
+  let out: D1Result[];
+  try {
+    out = await DB.batch([
+      // Someone admitted or un-sat-out since the reads would get no match and no way to get one: roll back instead.
+      abortIf(DB, "(SELECT count(*) FROM group_members WHERE group_id = ?1 AND sat_out = 0) <> ?2", gid, participants.length),
+      DB.prepare(`DELETE FROM claims WHERE item_id IN (SELECT id FROM wishlist_items WHERE group_id = ?1) AND ${OPEN}`).bind(gid),
+      DB.prepare(`DELETE FROM budget_votes WHERE group_id = ?1 AND ${OPEN}`).bind(gid),
+      DB.prepare(`DELETE FROM assignments WHERE group_id = ?1 AND ${OPEN}`).bind(gid),
+      ...res.pairs.map((p) => DB.prepare(`INSERT INTO assignments (id, group_id, santa_id, giftee_id) SELECT ?2, ?1, ?3, CASE WHEN ${active} THEN ?4 END WHERE ${OPEN}`).bind(gid, crypto.randomUUID(), p.santa, p.giftee)),
+      DB.prepare(`UPDATE groups SET draw_state = 'drawn', participants_at_draw = ?2, poll_options = NULL WHERE id = ?1 AND ${OPEN}`).bind(gid, participants.length),
+    ]);
+  } catch (e) {
+    if (!/NOT NULL constraint failed/.test(String(e))) throw e;
+    return fail(c, 409, "conflict", "Someone's membership changed while drawing. Draw again.");
+  }
   return out[out.length - 1].meta.changes ? c.json({ participants: participants.length }) : locked();
 });
 
@@ -49,8 +61,8 @@ drawRoutes.post("/api/groups/:id/giftee", async (c) => {
     // Drawn and not sitting out, yet no row: whoever they were giving to left the group.
     const m = await DB.prepare("SELECT sat_out FROM group_members WHERE group_id = ? AND user_id = ?").bind(gid, uid).first<{ sat_out: number }>();
     if (m?.sat_out !== 0) return fail(c, 404, "not_found", "You are not in the draw");
-    // They've seen the news, so they drop off the admin's not-opened list.
-    await DB.prepare("UPDATE group_members SET opened_match_at = COALESCE(opened_match_at, ?3) WHERE group_id = ?1 AND user_id = ?2").bind(gid, uid, c.var.deps.now().toISOString()).run();
+    // Once locked, they've seen the news and drop off the admin's not-opened list. While 'drawn' a re-draw can still fix it, so don't block it.
+    await DB.prepare("UPDATE group_members SET opened_match_at = COALESCE(opened_match_at, ?3) WHERE group_id = ?1 AND user_id = ?2 AND EXISTS (SELECT 1 FROM groups WHERE id = ?1 AND draw_state <> 'drawn')").bind(gid, uid, c.var.deps.now().toISOString()).run();
     return c.json({ giftee: null, reason: "giftee_left" });
   }
   return c.json({
@@ -67,8 +79,10 @@ drawRoutes.post("/api/groups/:id/giftee", async (c) => {
   });
 });
 
+// Only after the Santa opened (which locks the draw): before that, claims would let a Santa probe item ids for their giftee without locking anything.
 const myGiftee = (c: any, itemId: string) =>
-  c.env.DB.prepare("SELECT 1 x FROM assignments a JOIN wishlist_items w ON w.user_id = a.giftee_id AND w.group_id = a.group_id WHERE a.group_id = ? AND a.santa_id = ? AND w.id = ?")
+  c.env.DB.prepare("SELECT 1 x FROM assignments a JOIN wishlist_items w ON w.user_id = a.giftee_id AND w.group_id = a.group_id JOIN group_members m ON m.group_id = a.group_id AND m.user_id = a.santa_id " +
+    "JOIN groups g ON g.id = a.group_id WHERE a.group_id = ? AND a.santa_id = ? AND w.id = ? AND m.opened_match_at IS NOT NULL AND g.draw_state IN ('locked', 'revealed')")
     .bind(c.req.param("id"), c.var.user.id, itemId).first();
 
 drawRoutes.post("/api/groups/:id/claims", async (c) => {

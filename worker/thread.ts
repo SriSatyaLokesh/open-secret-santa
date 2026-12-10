@@ -2,7 +2,9 @@ import { Hono, type Context } from "hono";
 import { projectMates } from "./draw";
 import { bodyAllowed, guessCap } from "./game";
 import { bad, type G } from "./groups";
+import { notOpened } from "./gifts";
 import { fail } from "./http";
+import { requirePermission } from "./rbac";
 
 export const thread = new Hono<G>();
 
@@ -12,9 +14,12 @@ const notFound = (c: Context) => fail(c, 404, "not_found", "Not found");
 /** The caller's pair in group :id, seen as `as`. Game-on depends only on the group and the GIFTEE's opt-out, never the Santa's. */
 async function pair(c: Context<G>, as: string) {
   const a = (await c.env.DB.prepare(
-    `SELECT a.id, a.santa_id santa, a.giftee_id giftee, a.guessed_correct_at found, a.thread_closed tc, g.draw_state s, g.game_on on_, g.participants_at_draw p, m.game_opt_out out
-     FROM groups g LEFT JOIN assignments a ON a.group_id = g.id AND a.${as}_id = ?2 LEFT JOIN group_members m ON m.group_id = g.id AND m.user_id = a.giftee_id WHERE g.id = ?1`,
+    `SELECT a.id, a.santa_id santa, a.giftee_id giftee, a.guessed_correct_at found, a.thread_closed tc, g.draw_state s, g.game_on on_, g.participants_at_draw p, m.game_opt_out out,
+       sm.opened_match_at IS NOT NULL opened
+     FROM groups g LEFT JOIN assignments a ON a.group_id = g.id AND a.${as}_id = ?2 LEFT JOIN group_members m ON m.group_id = g.id AND m.user_id = a.giftee_id
+     LEFT JOIN group_members sm ON sm.group_id = g.id AND sm.user_id = a.santa_id WHERE g.id = ?1`,
   ).bind(c.req.param("id"), c.var.user.id).first<any>())!;
+  // A restricted partner is deliberately not reflected here: if it were, restrict/unrestrict would let an admin find their own Santa.
   return { ...a, closed: !!a.tc || a.s === "revealed" || a.santa == null, gameOn: !!a.on_ && a.p >= 6 && a.out === 0 };
 }
 const check = (c: Context, a: any) =>
@@ -35,6 +40,7 @@ thread.get("/api/groups/:id/thread", async (c) => {
   const a = await pair(c, as);
   const err = check(c, a);
   if (err) return err;
+  if (as === "santa" && !a.opened) return notOpened(c); // the giftee's questions are part of the match, so only after opening
   if (!a.gameOn) return c.json({ messages: [], left: { mine: 0, guesses: null }, gameOn: false, closed: a.closed });
   const { results } = await c.env.DB.prepare(
     "SELECT id, sender_role r, kind, body, guess_member_id gm, guess_correct ok, hidden FROM messages WHERE assignment_id = ? ORDER BY rowid",
@@ -65,6 +71,7 @@ thread.post("/api/groups/:id/thread", async (c) => {
   const a = await pair(c, as);
   const err = check(c, a);
   if (err) return err;
+  if (as === "santa" && !a.opened) return notOpened(c);
   if (a.closed) return fail(c, 409, "thread_closed", "This thread is closed");
   if (!a.gameOn) return fail(c, 409, "game_off", "Hint & Guess is off for this pair");
   const DB = c.env.DB;
@@ -93,29 +100,30 @@ thread.post("/api/groups/:id/thread", async (c) => {
   return c.json({ id: mid, correct: !!r.ok, ...(r.ok && { santa: { id: r.id, name: r.name } }) }, 201);
 });
 
-// Only the recipient may report; guesses can't be reported. Anything else is not_found.
+// Only the recipient, still an unrestricted member of the group, may report; guesses can't be reported. Anything else is not_found.
+// This route sits outside /api/groups/:id, so the membership check that rbac.requireGroupAccess does elsewhere is in the statement.
 thread.post("/api/messages/:messageId/report", async (c) => {
   const r = await c.env.DB.prepare(
     `UPDATE messages SET reported = 1 WHERE id = ?1 AND kind <> 'guess' AND EXISTS (SELECT 1 FROM assignments a WHERE a.id = messages.assignment_id
-       AND ((messages.sender_role = 'santa' AND a.giftee_id = ?2) OR (messages.sender_role = 'giftee' AND a.santa_id = ?2)))`,
+       AND ((messages.sender_role = 'santa' AND a.giftee_id = ?2) OR (messages.sender_role = 'giftee' AND a.santa_id = ?2))
+       AND EXISTS (SELECT 1 FROM group_members m WHERE m.group_id = a.group_id AND m.user_id = ?2 AND m.restricted = 0))`,
   ).bind(c.req.param("messageId"), c.var.user.id).run();
   return r.meta.changes ? c.json({ ok: true }) : notFound(c);
 });
 
-thread.use("/api/groups/:id/admin/*", async (c, next) => (c.var.role === "admin" ? next() : fail(c, 403, "forbidden", "Only an admin can moderate")));
-
-thread.get("/api/groups/:id/admin/reports", async (c) => {
+thread.get("/api/groups/:id/admin/reports", requirePermission("moderation:read"), async (c) => {
   const { results } = await c.env.DB.prepare(
     "SELECT m.id messageId, m.body, m.created_at createdAt FROM messages m JOIN assignments a ON a.id = m.assignment_id WHERE a.group_id = ? AND m.reported = 1 AND m.hidden = 0 ORDER BY m.rowid",
   ).bind(c.req.param("id")).all();
   return c.json(results);
 });
 
+// Moderation only acts on what the recipient reported, so an admin who is in a pair can't quietly hide or close it.
 const mod = (sql: string) => async (c: Context<G>) => {
   const r = await c.env.DB.prepare(sql).bind(c.req.param("id"), c.req.param("messageId")).run();
   return r.meta.changes ? c.json({ ok: true }) : notFound(c);
 };
-thread.post("/api/groups/:id/admin/messages/:messageId/hide",
-  mod("UPDATE messages SET hidden = 1 WHERE id = ?2 AND assignment_id IN (SELECT id FROM assignments WHERE group_id = ?1)"));
-thread.post("/api/groups/:id/admin/messages/:messageId/close-thread",
-  mod("UPDATE assignments SET thread_closed = 1 WHERE group_id = ?1 AND id = (SELECT assignment_id FROM messages WHERE id = ?2)"));
+thread.post("/api/groups/:id/admin/messages/:messageId/hide", requirePermission("moderation:act"),
+  mod("UPDATE messages SET hidden = 1 WHERE id = ?2 AND reported = 1 AND assignment_id IN (SELECT id FROM assignments WHERE group_id = ?1)"));
+thread.post("/api/groups/:id/admin/messages/:messageId/close-thread", requirePermission("moderation:act"),
+  mod("UPDATE assignments SET thread_closed = 1 WHERE group_id = ?1 AND id = (SELECT assignment_id FROM messages WHERE id = ?2 AND reported = 1)"));

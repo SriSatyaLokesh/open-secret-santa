@@ -1,6 +1,6 @@
 import { env } from "cloudflare:workers";
 import { describe, expect, it } from "vitest";
-import { api, createUser } from "./helpers";
+import { api, createUser, join } from "./helpers";
 
 const deps = { now: () => new Date("2026-12-01T00:00:00Z") };
 type U = Awaited<ReturnType<typeof createUser>>;
@@ -13,11 +13,12 @@ async function drawn(n: number, prep?: (id: string, members: U[]) => Promise<unk
   const members = [admin];
   for (let i = 1; i < n; i++) {
     const u = await createUser(`M${i}`);
-    await api(u, "POST", `/api/join/${r.body.code}`, undefined, deps);
+    await join(u, r.body.code, deps);
     members.push(u);
   }
   await prep?.(id, members);
   expect((await api(admin, "POST", `/api/groups/${id}/draw`, undefined, deps)).status).toBe(200);
+  for (const m of members) await api(m, "POST", `/api/groups/${id}/giftee`, undefined, deps); // a Santa writes only after opening
   const rows = (await env.DB.prepare("SELECT id, santa_id, giftee_id FROM assignments WHERE group_id = ?").bind(id).all<any>()).results;
   const by = (uid: string) => members.find((m) => m.id === uid)!;
   const pairs = rows.map((a) => ({ aid: a.id as string, santa: by(a.santa_id), giftee: by(a.giftee_id) }));
@@ -209,6 +210,7 @@ describe("thread", () => {
   it("close-thread closes it: GET closed, POST thread_closed", async () => {
     const g = await drawn(6);
     const mid = (await hint(g.santa, g.id)).body.id;
+    expect((await api(g.giftee, "POST", `/api/messages/${mid}/report`)).status).toBe(200);
     expect((await api(g.admin, "POST", `/api/groups/${g.id}/admin/messages/${mid}/close-thread`)).status).toBe(200);
     expect((await view(g.giftee, g.id, "giftee")).body.closed).toBe(true);
     expect(code(await hint(g.santa, g.id))).toEqual([409, "thread_closed"]);

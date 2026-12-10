@@ -1,6 +1,6 @@
 import { env } from "cloudflare:workers";
 import { describe, expect, it } from "vitest";
-import { api, createUser } from "./helpers";
+import { api, createUser, join } from "./helpers";
 
 const deps = { now: () => new Date("2026-12-01T00:00:00Z") };
 
@@ -10,7 +10,7 @@ async function group(n: number) {
   const members = [admin];
   for (let i = 1; i < n; i++) {
     const u = await createUser(`M${i}`);
-    await api(u, "POST", `/api/join/${r.body.code}`, undefined, { now: () => new Date(Date.UTC(2026, 11, 1, 0, i)) }); // distinct join times, so "earliest" is defined
+    await join(u, r.body.code, { now: () => new Date(Date.UTC(2026, 11, 1, 0, i)) }); // distinct join times, so "earliest" is defined
     members.push(u);
   }
   return { id: r.body.id as string, admin, members };

@@ -69,7 +69,8 @@ export const GroupLink = ({ id, name }: { id: string; name: string }) => (
 
 /** Member tabs at /g/:id/:tab?, or with `admin`, the admin dashboard at /g/:id/admin/:section?. */
 export function Group({ admin = false }: { admin?: boolean }) {
-  const { id = "", tab, section: asked } = useParams();
+  const { id: raw = "", tab, section: asked } = useParams();
+  const id = encodeURIComponent(raw); // a crafted link can't steer API calls to another path (/g/..%2F..%2Fme)
   const section: AdminSection = asked && isSection(asked) ? asked : "overview";
   const [group, setGroup] = useState<Group | null>(null);
   const [error, setError] = useState<ApiError | null>(null);
@@ -89,9 +90,9 @@ export function Group({ admin = false }: { admin?: boolean }) {
         <Topbar />
         <main id="main" tabIndex={-1} className="grid gap-(--space-lg) min-w-0">
           <Alert variant="error" role="alert" className="d:max-w-[62ch]">
-            <h1 className="text-xl max-w-none">{error.status === 404 ? "This group isn't here" : "We couldn't load this group"}</h1>
-            <p className="muted">{error.status === 404 ? "It may have been deleted, or you aren't a member." : loadTrouble(error)}</p>
-            {error.status === 404
+            <h1 className="text-xl max-w-none">{error.code === "restricted" ? "Your access to this group is restricted" : error.status === 404 ? "This group isn't here" : "We couldn't load this group"}</h1>
+            <p className="muted">{error.code === "restricted" ? "An admin of this group has restricted your access. Ask them if you think this is a mistake." : error.status === 404 ? "It may have been deleted, or you aren't a member." : loadTrouble(error)}</p>
+            {error.status === 404 || error.code === "restricted"
               ? <Button asChild><Link to="/groups">Back to my groups</Link></Button>
               : <Button type="button" onClick={load}>Try again</Button>}
           </Alert>

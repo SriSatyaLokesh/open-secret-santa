@@ -1,6 +1,6 @@
 import { env } from "cloudflare:workers";
 import { describe, expect, it } from "vitest";
-import { api, createUser } from "./helpers";
+import { api, createUser, join } from "./helpers";
 
 const deps = { now: () => new Date("2026-12-01T00:00:00Z") };
 const sql = (q: string, ...a: unknown[]) => env.DB.prepare(q).bind(...a);
@@ -14,7 +14,7 @@ async function drawn() {
   const u = [admin];
   for (let i = 1; i < 3; i++) {
     const m = await createUser(`M${i}`);
-    await api(m, "POST", `/api/join/${r.body.code}`, undefined, deps);
+    await join(m, r.body.code, deps);
     u.push(m);
   }
   const id = r.body.id as string;
@@ -25,9 +25,9 @@ async function drawn() {
   return { id, code: r.body.code as string, u };
 }
 const opened = (gid: string, uid: string) => sql("UPDATE group_members SET opened_match_at = 'x' WHERE group_id = ? AND user_id = ?", gid, uid).run();
-const join = async (code: string, d: object = deps) => {
+const ask = async (code: string, d: object = deps) => {
   const n = await createUser("New");
-  return { n, r: await api(n, "POST", `/api/join/${code}`, undefined, d) };
+  return { n, r: await join(n, code, d) };
 };
 
 describe("join after the draw", () => {
@@ -35,8 +35,8 @@ describe("join after the draw", () => {
     const { id, code, u } = await drawn();
     await opened(id, u[0].id);
     await opened(id, u[1].id); // only u2->u0 is splice-able
-    const { n, r } = await join(code);
-    expect(r).toEqual({ status: 200, body: { id } });
+    const { n, r } = await ask(code);
+    expect(r).toEqual({ status: 200, body: { ok: true } });
     const a = await rows(id);
     expect(a.map((x: any) => [x.s, x.g, x.h])).toEqual(expect.arrayContaining([[u[2].id, n.id, null], [n.id, u[0].id, null]]));
     expect(a.find((x: any) => x.s === u[2].id && x.g === u[0].id)).toBeUndefined();
@@ -50,7 +50,7 @@ describe("join after the draw", () => {
   it("works in a locked group", async () => {
     const { id, code } = await drawn();
     await sql("UPDATE groups SET draw_state = 'locked' WHERE id = ?", id).run();
-    expect((await join(code)).r).toEqual({ status: 200, body: { id } });
+    expect((await ask(code)).r).toEqual({ status: 200, body: { ok: true } });
     expect(await rows(id)).toHaveLength(4);
   });
 
@@ -58,7 +58,7 @@ describe("join after the draw", () => {
     const { id, code, u } = await drawn();
     await opened(id, u[0].id);
     await sql("INSERT INTO messages (id, assignment_id, sender_role, kind, body, created_at) VALUES ('m', ?, 'santa', 'hint', 'hi', 'x')", `${id}-2`).run();
-    const { n, r } = await join(code);
+    const { n, r } = await ask(code);
     expect(r.status).toBe(200);
     const a = await rows(id);
     expect(a.find((x: any) => x.id === `${id}-2`)).toMatchObject({ s: u[2].id, g: u[0].id });
@@ -68,7 +68,7 @@ describe("join after the draw", () => {
   it("refuses when every Santa has opened", async () => {
     const { id, code, u } = await drawn();
     for (const m of u) await opened(id, m.id);
-    const { n, r } = await join(code);
+    const { n, r } = await ask(code);
     expect(r).toEqual({ status: 409, body: { error: { code: "group_locked", message: "Everyone has opened their match, so this group can't take new people." } } });
     expect(await one("SELECT 1 x FROM group_members WHERE group_id = ? AND user_id = ?", id, n.id)).toBeNull();
   });
@@ -76,7 +76,7 @@ describe("join after the draw", () => {
   it("refuses inside the 48h window", async () => {
     const { id, code } = await drawn();
     const { revealAt } = await one("SELECT reveal_at revealAt FROM groups WHERE id = ?", id);
-    const { r } = await join(code, { now: () => new Date(Date.parse(revealAt) - 36e5) });
+    const { r } = await ask(code, { now: () => new Date(Date.parse(revealAt) - 36e5) });
     expect(r).toEqual({ status: 409, body: { error: { code: "group_locked", message: "It's too close to the exchange to join." } } });
     expect(await rows(id)).toHaveLength(3);
   });
@@ -84,7 +84,7 @@ describe("join after the draw", () => {
   it("refuses after reveal", async () => {
     const { id, code } = await drawn();
     await sql("UPDATE groups SET draw_state = 'revealed' WHERE id = ?", id).run();
-    const { r } = await join(code);
+    const { r } = await ask(code);
     expect([r.status, r.body.error.code]).toEqual([409, "group_locked"]);
   });
 
@@ -96,16 +96,45 @@ describe("join after the draw", () => {
       sql("INSERT INTO group_members (group_id, user_id, role, joined_at) VALUES (?, ?, 'member', 'x')", id, uid),
     ]));
     const before = await rows(id);
-    const { r } = await join(code);
+    const { r } = await ask(code);
     expect([r.status, r.body.error.code]).toEqual([409, "group_full"]);
     expect(await rows(id)).toEqual(before);
     expect((await one("SELECT count(*) n FROM group_members WHERE group_id = ?", id)).n).toBe(100);
     expect((await one("SELECT participants_at_draw p FROM groups WHERE id = ?", id)).p).toBe(3);
   });
 
+  it("asking doesn't splice; only the admin's approval does", async () => {
+    const { id, code, u } = await drawn();
+    const n = await createUser("New");
+    expect((await api(n, "POST", `/api/join/${code}`, undefined, deps)).status).toBe(202);
+    expect(await rows(id)).toHaveLength(3);
+    expect(await one("SELECT 1 x FROM group_members WHERE group_id = ? AND user_id = ?", id, n.id)).toBeNull();
+    for (const m of u) await opened(id, m.id); // everyone opened while the request waited
+    const r = await api(u[0], "POST", `/api/groups/${id}/join-requests/${n.id}/approve`, undefined, deps);
+    expect([r.status, r.body.error.code]).toEqual([409, "group_locked"]);
+    expect(await rows(id)).toHaveLength(3);
+    expect(await one("SELECT 1 x FROM join_requests WHERE group_id = ? AND user_id = ?", id, n.id)).not.toBeNull();
+  });
+
+  // Otherwise restrict + a second account's join request would map which unopened pairs exist.
+  it("restricting someone doesn't change where a late joiner can go", async () => {
+    const { id, code, u } = await drawn();
+    await opened(id, u[0].id);
+    await sql("UPDATE group_members SET restricted = 1 WHERE group_id = ? AND user_id = ?", id, u[2].id).run();
+    expect((await ask(code)).r).toEqual({ status: 200, body: { ok: true } });
+    expect(await rows(id)).toHaveLength(4);
+  });
+
+  it("asking tells a stranger nothing about the draw; only approval can be refused", async () => {
+    const { id, code, u } = await drawn();
+    for (const m of u) await opened(id, m.id);
+    const n = await createUser("New");
+    expect((await api(n, "POST", `/api/join/${code}`, undefined, deps)).status).toBe(202);
+  });
+
   it("already a member -> { id }", async () => {
     const { id, code, u } = await drawn();
-    expect(await api(u[1], "POST", `/api/join/${code}`, undefined, deps)).toEqual({ status: 200, body: { id } });
+    expect(await api(u[1], "POST", `/api/join/${code}`, undefined, deps)).toEqual({ status: 200, body: { id, status: "member" } });
     expect(await rows(id)).toHaveLength(3);
   });
 });

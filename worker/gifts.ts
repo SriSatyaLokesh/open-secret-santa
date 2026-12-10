@@ -2,6 +2,7 @@ import { Hono, type Context } from "hono";
 import { bodyAllowed } from "./game";
 import type { G } from "./groups";
 import { fail } from "./http";
+import { requirePermission } from "./rbac";
 
 export type GiftState = "not_sent" | "sent" | "received" | "confirmed";
 export const giftState = (r: { sent_at: string | null; received_at: string | null }): GiftState =>
@@ -14,6 +15,7 @@ export const gifts = new Hono<G>();
 
 type C = Context<G>;
 const notFound = (c: C) => fail(c, 404, "not_found", "Not found");
+export const notOpened = (c: Context) => fail(c, 409, "not_opened", "Open your match first");
 /** Optional hint/note: null if absent, false if present but not allowed. */
 const note = async (c: C): Promise<string | null | false> => {
   const b: any = await c.req.json().catch(() => ({}));
@@ -26,10 +28,13 @@ gifts.post("/api/groups/:id/sent", async (c) => {
   const [gid, uid, DB] = [c.req.param("id"), c.var.user.id, c.env.DB];
   const hint = await note(c);
   if (hint === false) return badNote(c);
-  const r = await DB.prepare("UPDATE assignments SET sent_at = ?, hint_on_send = ? WHERE group_id = ? AND santa_id = ? AND sent_at IS NULL").bind(c.var.deps.now().toISOString(), hint, gid, uid).run();
+  // Only after opening: a Santa can't act on a pair the draw could still change.
+  const r = await DB.prepare("UPDATE assignments SET sent_at = ?1, hint_on_send = ?2 WHERE group_id = ?3 AND santa_id = ?4 AND sent_at IS NULL " +
+    "AND EXISTS (SELECT 1 FROM group_members WHERE group_id = ?3 AND user_id = ?4 AND opened_match_at IS NOT NULL)").bind(c.var.deps.now().toISOString(), hint, gid, uid).run();
   if (r.meta.changes) return c.json({ ok: true });
-  const mine = await DB.prepare("SELECT 1 x FROM assignments WHERE group_id = ? AND santa_id = ?").bind(gid, uid).first();
-  return mine ? fail(c, 409, "already_sent", "Already marked as sent") : notFound(c);
+  const mine = await DB.prepare("SELECT m.opened_match_at IS NOT NULL opened FROM assignments a JOIN group_members m ON m.group_id = a.group_id AND m.user_id = a.santa_id WHERE a.group_id = ? AND a.santa_id = ?")
+    .bind(gid, uid).first<{ opened: number }>();
+  return !mine ? notFound(c) : !mine.opened ? notOpened(c) : fail(c, 409, "already_sent", "Already marked as sent");
 });
 
 gifts.post("/api/groups/:id/received", async (c) => {
@@ -69,8 +74,7 @@ export async function namesHidden(DB: D1Database, gid: string, now: Date): Promi
   return isOverdue(r.reveal_at, null, now) || (r.sittingOut > 0 && r.joined - r.sittingOut - r.opened < 3);
 }
 
-gifts.get("/api/groups/:id/board", async (c) => {
-  if (c.var.role !== "admin") return fail(c, 403, "forbidden", "Admins only");
+gifts.get("/api/groups/:id/board", requirePermission("board:read"), async (c) => {
   const [gid, DB] = [c.req.param("id"), c.env.DB];
   const g = (await DB.prepare("SELECT reveal_at FROM groups WHERE id = ?").bind(gid).first<{ reveal_at: string }>())!;
   const [m, a, notOpened, needsBackup] = await DB.batch<any>([
@@ -86,8 +90,7 @@ gifts.get("/api/groups/:id/board", async (c) => {
   return c.json({ ...m.results[0], ...counts, overdue: windowOpen ? unreceived : 0, notOpened: hidden ? [] : notOpened.results, needsBackup: windowOpen ? needsBackup.results : [] });
 });
 
-gifts.post("/api/groups/:id/reveal", async (c) => {
-  if (c.var.role !== "admin") return fail(c, 403, "forbidden", "Admins only");
+gifts.post("/api/groups/:id/reveal", requirePermission("reveal:run"), async (c) => {
   const r = await c.env.DB.prepare("UPDATE groups SET draw_state = 'revealed', revealed_at = ? WHERE id = ? AND draw_state IN ('drawn','locked')").bind(c.var.deps.now().toISOString(), c.req.param("id")).run();
   return r.meta.changes ? c.json({ ok: true }) : fail(c, 409, "not_ready", "The draw has not happened yet, or is already revealed");
 });

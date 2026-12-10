@@ -124,7 +124,8 @@ describe("privacy sweep (spec §8)", () => {
     for (const v of [0, 3]) // admin-participant and plain member
       for (const revealed of [false, true]) {
         await reveal(d, revealed);
-        const probe = () => api(d.u[mod7(v + 1)], "GET", `/api/groups/${d.gid}/thread?as=santa`, undefined, deps);
+        // U(v+2)'s giftee changes between the worlds, and they have opened (only U4 hasn't), so their Santa thread shows it.
+        const probe = () => api(d.u[mod7(v + 2)], "GET", `/api/groups/${d.gid}/thread?as=santa`, undefined, deps);
         await world(d, A);
         const [a, pa] = [await collect(d.u[v], d), await probe()];
         await world(d, B(v));
@@ -255,14 +256,14 @@ describe("privacy sweep (spec §8)", () => {
     const r = await collect(d.out, d);
     for (const p of groupPaths) expect([p, r[`/api/groups/${d.gid}${p}`].status]).toEqual([p, 404]);
     expect(r["/api/groups"].body.map((g: any) => g.id)).toEqual([d.g2]);
-    expect(Object.keys(r[`/api/join/${d.code}`].body).sort()).toEqual(["budgetMax", "budgetMin", "drawState", "exchangeDate", "member", "memberCount", "name", "revealMode"]);
+    expect(Object.keys(r[`/api/join/${d.code}`].body).sort()).toEqual(["budgetMax", "budgetMin", "drawState", "exchangeDate", "member", "memberCount", "name", "pending", "revealMode"]);
     expect(r[`/api/join/${d.code}`].body.member).toBe(false);
   });
 
   it("join preview: id only for members (sitter included), and only that group's id", async () => {
     const d = await seed();
     for (const r of (await matrix(d)).filter((r) => r.path.startsWith("/api/join/"))) {
-      const keys = ["budgetMax", "budgetMin", "drawState", "exchangeDate", "member", "memberCount", "name", "revealMode"];
+      const keys = ["budgetMax", "budgetMin", "drawState", "exchangeDate", "member", "memberCount", "name", "pending", "revealMode"];
       if (r.c === 7) expect(Object.keys(r.body).sort(), `as caller ${r.c}`).toEqual(keys);
       else expect([Object.keys(r.body).sort(), r.body.member, r.body.id], `as caller ${r.c}`).toEqual([[...keys.slice(0, 4), "id", ...keys.slice(4)], true, d.gid]);
     }

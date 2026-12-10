@@ -1,6 +1,6 @@
 import { env } from "cloudflare:workers";
 import { describe, expect, it } from "vitest";
-import { api, createUser } from "./helpers";
+import { api, createUser, join } from "./helpers";
 
 const deps = { now: () => new Date("2026-12-01T00:00:00Z") };
 const REVEAL = Date.parse("2026-12-24T03:30:00.000Z");
@@ -13,7 +13,7 @@ async function team(n: number) {
   const members = [admin];
   for (let i = 1; i < n; i++) {
     const u = await createUser(`M${i}`);
-    await api(u, "POST", `/api/join/${r.body.code}`, undefined, deps);
+    await join(u, r.body.code, deps);
     members.push(u);
   }
   return { id, admin, members };
@@ -57,8 +57,9 @@ describe("draw", () => {
     expect(await rows(t.id)).toHaveLength(0);
 
     const u = await team(4);
-    const [a, b, c, d] = u.members;
-    await api(a, "PUT", `/api/groups/${u.id}/me`, { neverPair: [b.id, c.id, d.id] });
+    const [a, b, c] = u.members;
+    await api(a, "PUT", `/api/groups/${u.id}/me`, { neverPair: [b.id] }); // a can only pair with d both ways: a mutual pair
+    await api(c, "PUT", `/api/groups/${u.id}/me`, { neverPair: [a.id] });
     const x = await api(u.admin, "POST", `/api/groups/${u.id}/draw`, undefined, deps);
     expect([x.status, x.body.error.code]).toEqual([422, "draw_impossible"]);
     expect(await rows(u.id)).toHaveLength(0);
@@ -80,7 +81,7 @@ describe("draw", () => {
     expect((await api(members[1], "POST", `/api/groups/${id}/giftee`)).body.error.code).toBe("not_ready");
     const extra = await createUser("Sit");
     const code = (await env.DB.prepare("SELECT code FROM groups WHERE id = ?").bind(id).first<any>()).code;
-    await api(extra, "POST", `/api/join/${code}`);
+    await join(extra, code);
     await api(extra, "PUT", `/api/groups/${id}/me`, { sitOut: true });
     expect((await api(admin, "POST", `/api/groups/${id}/draw`, undefined, deps)).body).toEqual({ participants: 5 });
     expect((await api(extra, "POST", `/api/groups/${id}/giftee`)).status).toBe(404);
@@ -124,7 +125,7 @@ describe("giftee view and claims", () => {
     expect((await api(t.admin, "GET", `/api/groups/${t.id}`)).body.drawState).toBe("locked");
     const s = await team(5);
     const x = await createUser("Sitter");
-    await api(x, "POST", `/api/join/${(await env.DB.prepare("SELECT code FROM groups WHERE id = ?").bind(s.id).first<any>()).code}`);
+    await join(x, (await env.DB.prepare("SELECT code FROM groups WHERE id = ?").bind(s.id).first<any>()).code);
     await api(x, "PUT", `/api/groups/${s.id}/me`, { sitOut: true });
     await api(s.admin, "POST", `/api/groups/${s.id}/draw`, undefined, deps);
     expect((await api(x, "POST", `/api/groups/${s.id}/giftee`)).status).toBe(404);
@@ -155,6 +156,7 @@ describe("giftee view and claims", () => {
   it("claims are idempotent, scoped to the giftee, and removable", async () => {
     const t = await drawn();
     const url = `/api/groups/${t.id}/claims`;
+    await api(t.santa, "POST", `/api/groups/${t.id}/giftee`, undefined, deps);
     expect((await api(t.santa, "POST", url, { itemId: t.item.id })).status).toBe(201);
     expect((await api(t.santa, "POST", url, { itemId: t.item.id })).status).toBe(200);
     expect((await env.DB.prepare("SELECT count(*) n FROM claims WHERE item_id = ?").bind(t.item.id).first<any>()).n).toBe(1);

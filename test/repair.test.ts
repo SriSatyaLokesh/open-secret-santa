@@ -1,7 +1,7 @@
 import { env } from "cloudflare:workers";
 import { describe, expect, it } from "vitest";
 import { repairStatements } from "../worker/repair";
-import { api, createUser } from "./helpers";
+import { api, createUser, join } from "./helpers";
 
 const deps = { now: () => new Date("2026-12-01T00:00:00Z") };
 const LEFT = { giftee: null, reason: "giftee_left" };
@@ -13,7 +13,7 @@ async function team(n: number) {
   const u = [admin];
   for (let i = 1; i < n; i++) {
     const m = await createUser(`M${i}`);
-    await api(m, "POST", `/api/join/${r.body.code}`, undefined, deps);
+    await join(m, r.body.code, deps);
     u.push(m);
   }
   return { id: r.body.id as string, u };
@@ -75,6 +75,7 @@ describe("leave a group", () => {
     expect((await giftee(s, id)).body.giftee.id).toBe(x.id); // opening locks the draw
     expect((await one("SELECT draw_state d FROM groups WHERE id = ?", id)).d).toBe("locked");
     const item = await api(g, "POST", `/api/groups/${id}/wishlist`, { title: "Mug" });
+    await giftee(x, id);
     expect((await api(x, "POST", `/api/groups/${id}/claims`, { itemId: item.body.id }, deps)).status).toBe(201);
     expect((await leave(x, id)).status).toBe(200);
     expect((await one("SELECT count(*) n FROM claims WHERE item_id = ?", item.body.id)).n).toBe(0);
@@ -100,10 +101,20 @@ describe("leave a group", () => {
       const row = await rowFor(id, g.id);
       expect([row.santa_id, row.backup_needed, row.handed_on_at]).toEqual([null, backup, null]);
       expect(await giftee(s, id)).toEqual({ status: 200, body: LEFT });
-      expect((await one("SELECT opened_match_at o FROM group_members WHERE group_id = ? AND user_id = ?", id, s.id)).o).toBe(deps.now().toISOString());
+      // Still 'drawn': seeing "giftee left" is not seeing a match, so it must not block the admin's re-draw.
+      expect((await one("SELECT opened_match_at o FROM group_members WHERE group_id = ? AND user_id = ?", id, s.id)).o).toBeNull();
       expect((await one("SELECT count(*) n FROM assignments WHERE group_id = ? AND giftee_id = ?", id, x.id)).n).toBe(0);
       expect((await one("SELECT participants_at_draw p FROM groups WHERE id = ?", id)).p).toBe(n);
     });
+
+  it("a Santa whose giftee left in a drawn group can still be re-drawn after opening", async () => {
+    const { id, u } = await cycle(5);
+    await sql("UPDATE assignments SET sent_at = 's' WHERE id = ?", `${id}-2`).run();
+    await leave(u[2], id);
+    expect(await giftee(u[1], id)).toEqual({ status: 200, body: LEFT });
+    expect((await api(u[0], "POST", `/api/groups/${id}/draw`, undefined, deps)).body).toEqual({ participants: 4 });
+    expect((await giftee(u[1], id)).body.giftee).not.toBeNull();
+  });
 
   it("a hand-on whose rows changed after the reads rolls back whole", async () => {
     const { id, u } = await cycle(5);
@@ -127,7 +138,7 @@ describe("leave a group", () => {
   const codeOf = async (gid: string) => (await one("SELECT code FROM groups WHERE id = ?", gid)).code as string;
   const lateJoin = async (gid: string) => {
     const n = await createUser("New");
-    expect((await api(n, "POST", `/api/join/${await codeOf(gid)}`, undefined, deps)).status).toBe(200);
+    expect((await join(n, await codeOf(gid), deps)).status).toBe(200);
     return n;
   };
   /** Marks everyone but `keep` as opened, so the only splice-able pairs are those `keep` gives in. */
@@ -173,6 +184,7 @@ describe("leave a group", () => {
     const { id, u } = await cycle(6);
     await msg("m-45", `${id}-4`);
     expect((await leave(u[1], id)).status).toBe(200);
+    await sql("UPDATE group_members SET opened_match_at = 'x' WHERE group_id = ? AND user_id = ?", id, u[4].id).run(); // a Santa reads their thread after opening
     const t = await api(u[4], "GET", `/api/groups/${id}/thread?as=santa`, undefined, deps);
     expect([t.body.gameOn, t.body.messages.length]).toEqual([true, 1]);
   });

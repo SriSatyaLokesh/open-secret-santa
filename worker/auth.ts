@@ -44,10 +44,13 @@ export const auth = new Hono<AppEnv>();
 const devLogin = (c: Context<AppEnv>) =>
   c.env.DEV_LOGIN === "1" && ["localhost", "127.0.0.1", "[::1]"].includes(new URL(c.req.url).hostname);
 
-auth.get("/auth/dev", async (c) => {
+// POST, so a link or an <img> can't sign a browser in.
+auth.post("/auth/dev", async (c) => {
   if (!devLogin(c)) return c.notFound();
-  const email = (c.req.query("email") ?? "").trim().toLowerCase();
-  const next = safeNext(c.req.query("next"));
+  const form = await c.req.parseBody();
+  const field = (k: string) => (typeof form[k] === "string" ? (form[k] as string) : undefined);
+  const email = (field("email") ?? "").trim().toLowerCase();
+  const next = safeNext(field("next"));
   if (!/^[^\s@]+@[^\s@]+$/.test(email)) {
     // The form itself is a page of the web app, so it looks like the rest of it.
     return c.redirect(`/dev-sign-in?next=${encodeURIComponent(next)}${email ? "&error=email" : ""}`);
@@ -55,7 +58,7 @@ auth.get("/auth/dev", async (c) => {
   const now = c.var.deps.now();
   const user = (await c.env.DB.prepare("SELECT id FROM users WHERE email = ? ORDER BY created_at LIMIT 1").bind(email).first<{ id: string }>())
     ?? await c.env.DB.prepare("INSERT INTO users (id, google_sub, email, name, created_at) VALUES (?, ?, ?, ?, ?) RETURNING id")
-      .bind(crypto.randomUUID(), `dev:${email}`, email, c.req.query("name")?.trim() || email.split("@")[0], now.toISOString()).first<{ id: string }>();
+      .bind(crypto.randomUUID(), `dev:${email}`, email, field("name")?.trim() || email.split("@")[0], now.toISOString()).first<{ id: string }>();
   const token = randHex();
   await c.env.DB.prepare("INSERT INTO sessions (id, user_id, expires_at) VALUES (?, ?, ?)")
     .bind(hex(await sha256(token)), user!.id, new Date(now.getTime() + SESSION_MS).toISOString()).run();

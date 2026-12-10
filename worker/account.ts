@@ -2,7 +2,7 @@ import { Hono } from "hono";
 import { deleteCookie } from "hono/cookie";
 import type { AppEnv } from "./env";
 import { fail } from "./http";
-import { repairStatements } from "./repair";
+import { abortIf, repairStatements } from "./repair";
 
 export const account = new Hono<AppEnv>();
 
@@ -29,16 +29,28 @@ account.delete("/api/me", async (c) => {
       return fail(c, 409, "conflict", "Something changed in one of your groups. Try again.");
     }
   }
-  await c.env.DB.batch([
-    // Where I'm the only admin, hand admin to the earliest-joined other member (the 20-group cap is deliberately not applied: succession must always leave the group an admin);
-    // the IN is false for NULL, so groups with nobody else are untouched.
-    c.env.DB.prepare(
-      "UPDATE group_members SET role = 'admin' WHERE (group_id, user_id) IN (SELECT m.group_id, (SELECT o.user_id FROM group_members o " +
-        "WHERE o.group_id = m.group_id AND o.user_id <> ? ORDER BY o.joined_at, o.user_id LIMIT 1) FROM group_members m WHERE m.user_id = ? AND m.role = 'admin' AND NOT EXISTS (SELECT 1 FROM group_members a WHERE a.group_id = m.group_id AND a.role = 'admin' AND a.user_id <> ?))",
-    ).bind(me, me, me),
-    c.env.DB.prepare(`DELETE FROM groups WHERE id IN (${mine}) AND NOT EXISTS (SELECT 1 FROM group_members o WHERE o.group_id = groups.id AND o.user_id <> ?)`).bind(me, me),
-    c.env.DB.prepare("DELETE FROM users WHERE id = ?").bind(me),
-  ]);
+  try {
+    await c.env.DB.batch([
+      // A live draw that names me as giftee again (a re-draw after the repairs above) would lose that row to the cascade and strand its Santa.
+      abortIf(c.env.DB, "EXISTS (SELECT 1 FROM assignments a JOIN groups g ON g.id = a.group_id JOIN group_members m ON m.group_id = a.group_id AND m.user_id = ?1 " +
+        "WHERE a.giftee_id = ?1 AND g.draw_state IN ('drawn', 'locked'))", me),
+      // Where I'm the only admin, hand admin to the earliest-joined other unrestricted member (the 20-group cap is deliberately not applied: succession must always
+      // leave the group an admin); the IN is false for NULL, so groups with nobody else are untouched, and those with only restricted members are deleted below.
+      c.env.DB.prepare(
+        "UPDATE group_members SET role = 'admin' WHERE (group_id, user_id) IN (SELECT m.group_id, (SELECT o.user_id FROM group_members o " +
+          "WHERE o.group_id = m.group_id AND o.user_id <> ? AND o.restricted = 0 ORDER BY o.joined_at, o.user_id LIMIT 1) FROM group_members m WHERE m.user_id = ? AND m.role = 'admin' AND NOT EXISTS (SELECT 1 FROM group_members a WHERE a.group_id = m.group_id AND a.role = 'admin' AND a.user_id <> ?))",
+      ).bind(me, me, me),
+      c.env.DB.prepare(`DELETE FROM groups WHERE id IN (${mine}) AND NOT EXISTS (SELECT 1 FROM group_members o WHERE o.group_id = groups.id AND o.user_id <> ? AND o.restricted = 0)`).bind(me, me),
+      c.env.DB.prepare("DELETE FROM never_pair WHERE other_id = ?").bind(me),
+      // A row that still names me as Santa in a live draw (a race the repairs above didn't see) asks for a backup instead of silently losing its Santa.
+      c.env.DB.prepare("UPDATE assignments SET santa_id = NULL, backup_needed = CASE WHEN sent_at IS NULL AND received_at IS NULL THEN 1 ELSE backup_needed END " +
+        "WHERE santa_id = ? AND group_id IN (SELECT id FROM groups WHERE draw_state IN ('drawn', 'locked'))").bind(me),
+      c.env.DB.prepare("DELETE FROM users WHERE id = ?").bind(me),
+    ]);
+  } catch (e) {
+    if (!/NOT NULL constraint failed/.test(String(e))) throw e;
+    return fail(c, 409, "conflict", "Something changed in one of your groups. Try again.");
+  }
   deleteCookie(c, "ss_session", { path: "/" });
   return c.json({ ok: true });
 });

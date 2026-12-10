@@ -30,7 +30,8 @@ function toGo(revealAt: string) {
 }
 
 export default function Reveal() {
-  const { id = "" } = useParams();
+  const { id: raw = "" } = useParams();
+  const id = encodeURIComponent(raw);
   const url = `/api/groups/${id}`;
   const [data, setData] = useState<Data | null>(null);
   const [head, setHead] = useState<Group | null>(null); // the group alone, so the tabs show before the rest loads

@@ -1,6 +1,6 @@
 import { env } from "cloudflare:workers";
 import { describe, expect, it } from "vitest";
-import { api, createUser } from "./helpers";
+import { api, createUser, join } from "./helpers";
 
 const deps = { now: () => new Date("2026-12-01T00:00:00Z") };
 const grp = (over: object = {}) => ({ name: "Team", budgetMin: 500, budgetMax: 1000, exchangeDate: "2026-12-24", ...over });
@@ -28,7 +28,7 @@ describe("write limits", () => {
     const id = (await api(u, "POST", "/api/groups", grp(), deps)).body.id;
     const code = (await api(u, "GET", `/api/groups/${id}`)).body.code;
     const members = [u];
-    for (let m = 1; m < 6; m++) { const x = await createUser(`Proj${m}`); await api(x, "POST", `/api/join/${code}`); members.push(x); }
+    for (let m = 1; m < 6; m++) { const x = await createUser(`Proj${m}`); await join(x, code); members.push(x); }
     for (let i = 0; i < 50; i++) expect((await api(members[i % 5], "POST", `/api/groups/${id}/projects`, { name: `P${i}` })).status).toBe(200);
     expect(await api(members[5], "POST", `/api/groups/${id}/projects`, { name: "P51" })).toEqual(limit);
     const again = await api(members[5], "POST", `/api/groups/${id}/projects`, { name: "p0" });
@@ -39,7 +39,7 @@ describe("write limits", () => {
     const a = await createUser("PA"), b = await createUser("PB");
     const id = (await api(a, "POST", "/api/groups", grp(), deps)).body.id;
     const code = (await api(a, "GET", `/api/groups/${id}`)).body.code;
-    await api(b, "POST", `/api/join/${code}`);
+    await join(b, code);
     for (let i = 0; i < 10; i++) expect((await api(a, "POST", `/api/groups/${id}/projects`, { name: `A${i}` })).status).toBe(200);
     expect((await api(a, "POST", `/api/groups/${id}/projects`, { name: "A10" })).body.error.code).toBe("limit_reached");
     expect((await api(a, "POST", `/api/groups/${id}/projects`, { name: "a0" })).status).toBe(200);

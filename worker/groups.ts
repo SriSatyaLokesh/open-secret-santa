@@ -2,7 +2,8 @@ import { Hono, type Context } from "hono";
 import type { AppEnv } from "./env";
 import { isOverdue, namesHidden } from "./gifts";
 import { fail } from "./http";
-import { repairStatements } from "./repair";
+import { can, requirePermission } from "./rbac";
+import { abortIf, repairStatements } from "./repair";
 import { revealAtUtc } from "./time";
 
 export type G = { Bindings: AppEnv["Bindings"]; Variables: AppEnv["Variables"] & { role: string } };
@@ -10,6 +11,7 @@ export const groups = new Hono<G>();
 
 const ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
 const CAP = 100;
+const newCode = (rng: () => number) => Array.from({ length: 6 }, () => ALPHABET[Math.floor(rng() * ALPHABET.length)]).join("");
 export const bad = (c: Context, message: string) => fail(c, 400, "invalid_input", message);
 export const body = (c: Context): Promise<any> => c.req.json().catch(() => ({})).then((b) => (b && typeof b === "object" ? b : {}));
 export const int = (v: unknown, min: number) => Number.isInteger(v) && (v as number) >= min;
@@ -52,7 +54,7 @@ groups.post("/api/groups", async (c) => {
   if (typeof g === "string") return bad(c, g);
   const id = crypto.randomUUID();
   for (let attempt = 0; attempt < 5; attempt++) {
-    const code = Array.from({ length: 6 }, () => ALPHABET[Math.floor(c.var.deps.rng() * ALPHABET.length)]).join("");
+    const code = newCode(c.var.deps.rng);
     try {
       // The cap check is part of the insert, so racing creates can't both slip past 20.
       const [made] = await c.env.DB.batch([
@@ -71,89 +73,128 @@ groups.post("/api/groups", async (c) => {
 
 groups.get("/api/groups", async (c) => {
   const { results } = await c.env.DB.prepare(
-    "SELECT g.id, g.name, m.role, g.draw_state drawState, g.exchange_date exchangeDate FROM group_members m JOIN groups g ON g.id = m.group_id WHERE m.user_id = ? ORDER BY g.created_at",
-  ).bind(c.var.user.id).all();
-  return c.json(results);
+    "SELECT g.id, g.name, m.role, g.draw_state drawState, g.exchange_date exchangeDate, m.restricted FROM group_members m JOIN groups g ON g.id = m.group_id WHERE m.user_id = ? ORDER BY g.created_at",
+  ).bind(c.var.user.id).all<any>();
+  // Restricted groups stay listed (no details), so the group doesn't just vanish.
+  return c.json(results.map((r) => ({ ...r, restricted: !!r.restricted })));
 });
 
-// -- joining ---------------------------------------------------------------
+// -- joining: anyone with the code may ask; only an admin's approval makes them a member ----------
 
-// Per signed-in user, so guessing codes is slow; preview (GET) and join (POST) get separate budgets.
+// Per signed-in user, so guessing codes is slow; preview, ask and withdraw share one budget.
 groups.use("/api/join/:code", async (c, next) =>
-  (await c.env.JOIN_RL.limit({ key: `${c.req.method}:${c.var.user.id}` })).success ? next() : fail(c, 429, "rate_limited", "Too many tries. Wait a minute and try again."));
+  (await c.env.JOIN_RL.limit({ key: c.var.user.id })).success ? next() : fail(c, 429, "rate_limited", "Too many tries. Wait a minute and try again."));
 
 const byCode = (c: Context<G>) =>
   c.env.DB.prepare("SELECT id, name, budget_min budgetMin, budget_max budgetMax, exchange_date exchangeDate, draw_state drawState, reveal_at revealAt, reveal_mode revealMode, (SELECT count(*) FROM group_members WHERE group_id = groups.id) memberCount FROM groups WHERE code = ?")
     .bind(c.req.param("code")!.toUpperCase()).first<any>();
 
+/** The caller in group `gid`: restricted is null for a non-member. */
+const standing = (c: Context<G>, gid: string) =>
+  c.env.DB.prepare("SELECT (SELECT restricted FROM group_members WHERE group_id = ?1 AND user_id = ?2) restricted, EXISTS (SELECT 1 FROM join_requests WHERE group_id = ?1 AND user_id = ?2) pending")
+    .bind(gid, c.var.user.id).first<{ restricted: number | null; pending: number }>().then((r) => r!);
+
+const noGroup = (c: Context) => fail(c, 404, "not_found", "No group with that code");
+const restrictedHere = (c: Context) => fail(c, 403, "restricted", "Your access to this group has been restricted by an admin.");
+const revealedLocked = (c: Context) => fail(c, 409, "group_locked", "The draw has happened; this group is closed");
+
 groups.get("/api/join/:code", async (c) => {
   const g = await byCode(c);
-  if (!g) return fail(c, 404, "not_found", "No group with that code");
-  const member = !!(await c.env.DB.prepare("SELECT 1 x FROM group_members WHERE group_id = ? AND user_id = ?").bind(g.id, c.var.user.id).first());
-  // The group id is only for members, so they can be sent back to their group.
-  return c.json({ name: g.name, budgetMin: g.budgetMin, budgetMax: g.budgetMax, exchangeDate: g.exchangeDate, memberCount: g.memberCount, drawState: g.drawState, revealMode: g.revealMode, member, ...(member && { id: g.id }) });
+  if (!g) return noGroup(c);
+  const s = await standing(c, g.id);
+  // The group id is only for active members, so they can be sent back to their group.
+  return c.json({
+    name: g.name, budgetMin: g.budgetMin, budgetMax: g.budgetMax, exchangeDate: g.exchangeDate, memberCount: g.memberCount, drawState: g.drawState, revealMode: g.revealMode,
+    member: s.restricted !== null, pending: !!s.pending, ...(s.restricted === 1 && { restricted: true }), ...(s.restricted === 0 && { id: g.id }),
+  });
 });
 
 groups.post("/api/join/:code", async (c) => {
   const g = await byCode(c);
-  if (!g) return fail(c, 404, "not_found", "No group with that code");
-  const uid = c.var.user.id;
-  const member = () => c.env.DB.prepare("SELECT 1 x FROM group_members WHERE group_id = ? AND user_id = ?").bind(g.id, uid).first();
-  if (await member()) return c.json({ id: g.id });
-  if (g.drawState === "drawn" || g.drawState === "locked") return lateJoin(c, g.id, g.revealAt, member);
-  // One statement, so two racing joins cannot both squeeze past the cap.
-  const r = await c.env.DB.prepare(
-    "INSERT OR IGNORE INTO group_members (group_id, user_id, role, joined_at) SELECT id, ?, 'member', ? FROM groups WHERE id = ? AND draw_state = 'open' AND (SELECT count(*) FROM group_members WHERE group_id = ?) < ?",
-  ).bind(uid, c.var.deps.now().toISOString(), g.id, g.id, CAP).run();
-  if (r.meta.changes) return c.json({ id: g.id });
-  // A racing join by this same user may have won; that still counts as joined.
-  if (await member()) return c.json({ id: g.id });
-  return g.drawState !== "open" ? fail(c, 409, "group_locked", "The draw has happened; this group is closed") : fail(c, 409, "group_full", "This group is full");
+  if (!g) return noGroup(c);
+  const [DB, gid, uid] = [c.env.DB, g.id as string, c.var.user.id];
+  const s = await standing(c, gid);
+  if (s.restricted === 1) return restrictedHere(c);
+  if (s.restricted === 0) return c.json({ id: gid, status: "member" });
+  if (g.drawState === "revealed") return revealedLocked(c);
+  // Nothing is spliced until an admin approves, and asking says nothing about the draw (which pairs are still open); only the public date can refuse here.
+  if (g.drawState !== "open" && isOverdue(g.revealAt, null, c.var.deps.now())) return tooLate(c);
+  const pending = () => c.json({ pending: true, name: g.name }, 202);
+  // Members and waiting requests are each capped, so strangers can't flood a group's queue.
+  const r = await DB.prepare(
+    "INSERT OR IGNORE INTO join_requests (group_id, user_id, requested_at) SELECT ?1, ?2, ?3 WHERE (SELECT count(*) FROM group_members WHERE group_id = ?1) < ?4 " +
+    "AND (SELECT count(*) FROM join_requests WHERE group_id = ?1) < ?4 AND NOT EXISTS (SELECT 1 FROM group_members WHERE group_id = ?1 AND user_id = ?2)",
+  ).bind(gid, uid, c.var.deps.now().toISOString(), CAP).run();
+  if (r.meta.changes || s.pending) return pending();
+  // Refused: a racing request by this same user won, an admin approved meanwhile, or the group is full.
+  const now = await standing(c, gid);
+  if (now.restricted === 1) return restrictedHere(c);
+  if (now.restricted === 0) return c.json({ id: gid, status: "member" });
+  return now.pending ? pending() : fail(c, 409, "group_full", "This group is full");
 });
 
-/** Join after the draw (spec 5.3): splice N into a random unopened, unsettled, message-free pair A->B, giving A->N and N->B. */
-async function lateJoin(c: Context<G>, gid: string, revealAt: string, member: () => Promise<unknown>) {
-  const [DB, uid, now] = [c.env.DB, c.var.user.id, c.var.deps.now()];
-  if (isOverdue(revealAt, null, now)) return fail(c, 409, "group_locked", "It's too close to the exchange to join.");
-  const { results } = await DB.prepare(
-    "SELECT a.id, a.santa_id s, a.giftee_id g FROM assignments a JOIN group_members m ON m.group_id = a.group_id AND m.user_id = a.santa_id " +
+groups.delete("/api/join/:code", async (c) => {
+  const g = await byCode(c);
+  if (!g) return noGroup(c);
+  await c.env.DB.prepare("DELETE FROM join_requests WHERE group_id = ? AND user_id = ?").bind(g.id, c.var.user.id).run();
+  return c.json({ ok: true });
+});
+
+type Pair = { id: string; s: string; g: string };
+
+const tooLate = (c: Context) => fail(c, 409, "group_locked", "It's too close to the exchange to join.");
+
+/**
+ * Pairs a late joiner N can go into (spec 5.3): unopened, unsettled, message-free, both ends members. Or why there are none.
+ * Restriction is ignored on purpose: if it narrowed the choice, restrict/unrestrict plus approve would let an admin map the pairs.
+ */
+async function splicePairs(c: Context<G>, gid: string, revealAt: string): Promise<Pair[] | Response> {
+  if (isOverdue(revealAt, null, c.var.deps.now())) return tooLate(c);
+  const { results } = await c.env.DB.prepare(
+    "SELECT a.id, a.santa_id s, a.giftee_id g FROM assignments a JOIN group_members m ON m.group_id = a.group_id AND m.user_id = a.santa_id JOIN group_members gm ON gm.group_id = a.group_id AND gm.user_id = a.giftee_id " +
     "WHERE a.group_id = ? AND m.opened_match_at IS NULL AND a.sent_at IS NULL AND a.received_at IS NULL AND NOT EXISTS (SELECT 1 FROM messages WHERE assignment_id = a.id)",
-  ).bind(gid).all<{ id: string; s: string; g: string }>();
-  if (!results.length) return fail(c, 409, "group_locked", "Everyone has opened their match, so this group can't take new people.");
-  const p = results[Math.floor(c.var.deps.rng() * results.length)];
+  ).bind(gid).all<Pair>();
+  return results.length ? results : fail(c, 409, "group_locked", "Everyone has opened their match, so this group can't take new people.");
+}
+
+/** Admit `uid` into an open group. The membership insert needs the request to still be there, so a withdrawn or declined request can't be approved. */
+const admitOpen = (DB: D1Database, gid: string, uid: string, now: Date) => DB.batch([
+  DB.prepare("INSERT OR IGNORE INTO group_members (group_id, user_id, role, joined_at) SELECT id, ?2, 'member', ?3 FROM groups WHERE id = ?1 AND draw_state = 'open' " +
+    "AND (SELECT count(*) FROM group_members WHERE group_id = ?1) < ?4 AND EXISTS (SELECT 1 FROM join_requests WHERE group_id = ?1 AND user_id = ?2)").bind(gid, uid, now.toISOString(), CAP),
+  DB.prepare("DELETE FROM join_requests WHERE group_id = ?1 AND user_id = ?2 AND EXISTS (SELECT 1 FROM group_members WHERE group_id = ?1 AND user_id = ?2)").bind(gid, uid),
+]);
+
+/** Admit `uid` after the draw: splice N into a random spliceable pair A->B, giving A->N and N->B. */
+async function admitLate(c: Context<G>, gid: string, uid: string, revealAt: string): Promise<Response | null> {
+  const pairs = await splicePairs(c, gid, revealAt);
+  if (pairs instanceof Response) return pairs;
+  const [DB, now] = [c.env.DB, c.var.deps.now()];
+  const p = pairs[Math.floor(c.var.deps.rng() * pairs.length)];
   const s = (sql: string, ...a: unknown[]) => DB.prepare(sql).bind(...a);
   const isMember = "EXISTS (SELECT 1 FROM group_members WHERE group_id = ?2 AND user_id = ?1)";
-  // If the membership insert is refused (cap, state) everything else no-ops. If the pair changed since the read, A->B survives,
-  // giftee_id is NULL and the NOT NULL constraint rolls the whole batch back. UNIQUE (group_id, santa_id) / UNIQUE (group_id, giftee_id) also refuse
-  // a racing leave's hand-on and this splice both taking the same Santa or giftee.
-  const pairGone = `CASE WHEN NOT EXISTS (SELECT 1 FROM assignments WHERE id = ?3) THEN`;
+  // If the membership insert is refused (cap, state, request gone) everything else no-ops. If A->B changed since the read, or A or B left,
+  // giftee_id is NULL and the NOT NULL constraint rolls the whole batch back. UNIQUE (group_id, santa_id) / UNIQUE (group_id, giftee_id)
+  // also refuse a racing leave's hand-on and this splice both taking the same Santa or giftee.
+  const intact = "CASE WHEN NOT EXISTS (SELECT 1 FROM assignments WHERE id = ?3) AND (SELECT count(*) FROM group_members WHERE group_id = ?2 AND user_id IN (?4, ?5) AND sat_out = 0) = 2 THEN";
   try {
     await DB.batch([
-      s("INSERT OR IGNORE INTO group_members (group_id, user_id, role, joined_at) SELECT id, ?, 'member', ? FROM groups WHERE id = ? AND draw_state IN ('drawn', 'locked') AND (SELECT count(*) FROM group_members WHERE group_id = ?) < ?",
-        uid, now.toISOString(), gid, gid, CAP),
-      s(`DELETE FROM assignments WHERE id = ?3 AND santa_id = ?4 AND sent_at IS NULL AND received_at IS NULL AND NOT EXISTS (SELECT 1 FROM messages WHERE assignment_id = ?3) ` +
-        `AND EXISTS (SELECT 1 FROM group_members WHERE group_id = ?2 AND user_id = ?4 AND opened_match_at IS NULL) AND ${isMember}`, uid, gid, p.id, p.s),
-      s(`INSERT INTO assignments (id, group_id, santa_id, giftee_id) SELECT ?5, ?2, ?4, ${pairGone} ?1 END WHERE ${isMember}`, uid, gid, p.id, p.s, crypto.randomUUID()),
-      s(`INSERT INTO assignments (id, group_id, santa_id, giftee_id) SELECT ?5, ?2, ?1, ${pairGone} ?4 END WHERE ${isMember}`, uid, gid, p.id, p.g, crypto.randomUUID()),
+      abortIf(DB, isMember, uid, gid), // already a member (a racing approval): splicing them again would break their pairs
+      s("INSERT OR IGNORE INTO group_members (group_id, user_id, role, joined_at) SELECT id, ?1, 'member', ?3 FROM groups WHERE id = ?2 AND draw_state IN ('drawn', 'locked') " +
+        "AND (SELECT count(*) FROM group_members WHERE group_id = ?2) < ?4 AND EXISTS (SELECT 1 FROM join_requests WHERE group_id = ?2 AND user_id = ?1)", uid, gid, now.toISOString(), CAP),
+      s(`DELETE FROM assignments WHERE id = ?3 AND santa_id = ?4 AND giftee_id = ?5 AND sent_at IS NULL AND received_at IS NULL AND NOT EXISTS (SELECT 1 FROM messages WHERE assignment_id = ?3) ` +
+        `AND EXISTS (SELECT 1 FROM group_members WHERE group_id = ?2 AND user_id = ?4 AND opened_match_at IS NULL) AND ${isMember}`, uid, gid, p.id, p.s, p.g),
+      s(`INSERT INTO assignments (id, group_id, santa_id, giftee_id) SELECT ?6, ?2, ?4, ${intact} ?1 END WHERE ${isMember}`, uid, gid, p.id, p.s, p.g, crypto.randomUUID()),
+      s(`INSERT INTO assignments (id, group_id, santa_id, giftee_id) SELECT ?6, ?2, ?1, ${intact} ?5 END WHERE ${isMember}`, uid, gid, p.id, p.s, p.g, crypto.randomUUID()),
+      s(`DELETE FROM join_requests WHERE group_id = ?2 AND user_id = ?1 AND ${isMember}`, uid, gid),
     ]);
   } catch (e) {
     if (!/(NOT NULL|UNIQUE) constraint failed/.test(String(e))) throw e;
-    if (await member()) return c.json({ id: gid }); // a racing join by this same user won
-    return fail(c, 409, "conflict", "Something changed in the group while you were joining. Try again.");
+    return fail(c, 409, "conflict", "Something changed in the group. Try approving again.");
   }
-  if (await member()) return c.json({ id: gid });
-  const d = await DB.prepare("SELECT draw_state d FROM groups WHERE id = ?").bind(gid).first<{ d: string }>();
-  return d?.d === "drawn" || d?.d === "locked" ? fail(c, 409, "group_full", "This group is full") : fail(c, 409, "group_locked", "The draw has happened; this group is closed");
+  return null;
 }
 
-// -- everything below needs membership of :id (non-members get 404); index.ts registers mustBeMember --
-
-export const mustBeMember = async (c: Context<G>, next: () => Promise<void>) => {
-  const m = await c.env.DB.prepare("SELECT role FROM group_members WHERE group_id = ? AND user_id = ?").bind(c.req.param("id"), c.var.user.id).first<{ role: string }>();
-  if (!m) return fail(c, 404, "not_found", "Not found");
-  c.set("role", m.role);
-  await next();
-};
+// -- everything below needs active membership of :id; index.ts registers rbac.requireGroupAccess --
 
 const draw = (c: Context<G>) => c.env.DB.prepare("SELECT draw_state s FROM groups WHERE id = ?").bind(c.req.param("id")).first<{ s: string }>().then((r) => r!.s);
 
@@ -165,8 +206,7 @@ groups.get("/api/groups/:id", async (c) => {
   return c.json({ ...rest, gameOn: !!gameOn, role: c.var.role, certificate: p == null ? null : { participants: p } });
 });
 
-groups.patch("/api/groups/:id", async (c) => {
-  if (c.var.role !== "admin") return fail(c, 403, "forbidden", "Only an admin can change the group");
+groups.patch("/api/groups/:id", requirePermission("group:update"), async (c) => {
   const cur = await c.env.DB.prepare("SELECT name, budget_min budgetMin, budget_max budgetMax, house_rules houseRules, exchange_date exchangeDate, timezone, game_on gameOn, reveal_mode revealMode, theme, draw_state drawState FROM groups WHERE id = ?")
     .bind(c.req.param("id")).first<any>();
   const g = parseGroup(await body(c), { ...cur, gameOn: !!cur.gameOn }, c.var.deps.now());
@@ -181,23 +221,25 @@ groups.patch("/api/groups/:id", async (c) => {
   return c.json({ ok: true });
 });
 
-// Names and roles: who organises a group isn't secret, and the never-pair and guess pickers need nothing more.
+// Names and roles: who organises a group isn't secret, and the never-pair and guess pickers need nothing more. Only admins see who is restricted.
 groups.get("/api/groups/:id/members", async (c) => {
-  const { results } = await c.env.DB.prepare("SELECT u.id, u.name, m.role FROM group_members m JOIN users u ON u.id = m.user_id WHERE m.group_id = ? ORDER BY u.name").bind(c.req.param("id")).all();
-  return c.json(results);
+  const { results } = await c.env.DB.prepare("SELECT u.id, u.name, m.role, m.restricted FROM group_members m JOIN users u ON u.id = m.user_id WHERE m.group_id = ? ORDER BY u.name").bind(c.req.param("id")).all<any>();
+  const admin = can(c.var.role, "group:manage_members");
+  return c.json(results.map(({ restricted, ...r }) => (admin ? { ...r, restricted: !!restricted } : r)));
 });
 
 // Admin changes are single guarded statements, so racing requests can't exceed 3 admins or remove the last one.
-groups.post("/api/groups/:id/admins", async (c) => {
-  if (c.var.role !== "admin") return fail(c, 403, "forbidden", "Only an admin can do this");
+groups.post("/api/groups/:id/admins", requirePermission("group:manage_admins"), async (c) => {
   const target = (await body(c)).userId;
   const gid = c.req.param("id");
   if (typeof target !== "string") return bad(c, "userId is required");
-  const m = await c.env.DB.prepare("SELECT role FROM group_members WHERE group_id = ? AND user_id = ?").bind(gid, target).first<{ role: string }>();
+  const m = await c.env.DB.prepare("SELECT role, restricted FROM group_members WHERE group_id = ? AND user_id = ?").bind(gid, target).first<{ role: string; restricted: number }>();
   if (!m) return fail(c, 404, "not_found", "Not found");
   if (m.role === "admin") return c.json({ ok: true });
+  const restrictedMember = () => fail(c, 409, "restricted_member", "Unrestrict this member before making them an admin.");
+  if (m.restricted) return restrictedMember();
   const r = await c.env.DB.prepare(
-    "UPDATE group_members SET role = 'admin' WHERE group_id = ?1 AND user_id = ?2 AND role = 'member' AND (SELECT count(*) FROM group_members WHERE group_id = ?1 AND role = 'admin') < 3 AND (SELECT count(*) FROM group_members WHERE user_id = ?2 AND role = 'admin') < 20",
+    "UPDATE group_members SET role = 'admin' WHERE group_id = ?1 AND user_id = ?2 AND role = 'member' AND restricted = 0 AND (SELECT count(*) FROM group_members WHERE group_id = ?1 AND role = 'admin') < 3 AND (SELECT count(*) FROM group_members WHERE user_id = ?2 AND role = 'admin') < 20",
   ).bind(gid, target).run();
   if (r.meta.changes) return c.json({ ok: true });
   const [n, theirs] = await Promise.all([
@@ -206,76 +248,143 @@ groups.post("/api/groups/:id/admins", async (c) => {
   ]);
   if (n!.n >= 3) return fail(c, 409, "limit_reached", "A group can have up to 3 admins.");
   if (theirs!.n >= 20) return fail(c, 409, "limit_reached", "They're already organising 20 groups.");
-  return c.json({ ok: true }); // a racing request already made them admin
+  const now = await c.env.DB.prepare("SELECT role, restricted FROM group_members WHERE group_id = ? AND user_id = ?").bind(gid, target).first<{ role: string; restricted: number }>();
+  if (!now) return fail(c, 404, "not_found", "Not found");
+  return now.role === "admin" ? c.json({ ok: true }) : restrictedMember(); // a racing request made them admin, or restricted them
 });
 
-groups.delete("/api/groups/:id/admins/me", async (c) => {
-  if (c.var.role !== "admin") return fail(c, 403, "forbidden", "Only an admin can do this");
+groups.delete("/api/groups/:id/admins/me", requirePermission("group:manage_admins"), async (c) => {
   const r = await c.env.DB.prepare(
     "UPDATE group_members SET role = 'member' WHERE group_id = ?1 AND user_id = ?2 AND role = 'admin' AND (SELECT count(*) FROM group_members WHERE group_id = ?1 AND role = 'admin') > 1",
   ).bind(c.req.param("id"), c.var.user.id).run();
   return r.meta.changes ? c.json({ ok: true }) : fail(c, 409, "last_admin", "Make someone else an admin before you step down.");
 });
 
-groups.delete("/api/groups/:id/members/me", async (c) => {
-  const [gid, uid, DB] = [c.req.param("id"), c.var.user.id, c.env.DB];
-  const n = (await DB.prepare("SELECT count(*) n, sum(role = 'admin') admins FROM group_members WHERE group_id = ?").bind(gid).first<{ n: number; admins: number }>())!;
-  if (n.n === 1) {
-    await DB.prepare("DELETE FROM groups WHERE id = ?").bind(gid).run();
-    return c.json({ ok: true });
-  }
-  if (c.var.role === "admin" && n.admins === 1) return fail(c, 409, "last_admin", "Make someone else an admin before you leave.");
+/**
+ * Takes `uid` out of group `gid` in one batch, repairing the draw (spec 5.2). The membership delete goes first and only happens if `guard` holds;
+ * if it doesn't, abortIf rolls the repair back too. Returns false when the batch was refused or something changed meanwhile.
+ */
+async function removeMember(c: Context<G>, gid: string, uid: string, guard: string): Promise<boolean> {
+  const DB = c.env.DB;
   try {
     await DB.batch([
+      DB.prepare(`DELETE FROM group_members WHERE group_id = ?1 AND user_id = ?2 AND ${guard}`).bind(gid, uid),
+      abortIf(DB, "EXISTS (SELECT 1 FROM group_members WHERE group_id = ?1 AND user_id = ?2)", gid, uid),
       ...(await repairStatements(DB, gid, uid, c.var.deps.now())),
-      // Others' never-pair rows naming me and my claims on others' wishlists aren't tied to my membership, so they go explicitly.
+      // Others' never-pair rows naming them and their claims on others' wishlists aren't tied to their membership, so they go explicitly.
       DB.prepare("DELETE FROM never_pair WHERE group_id = ? AND other_id = ?").bind(gid, uid),
       DB.prepare("DELETE FROM claims WHERE santa_id = ? AND item_id IN (SELECT id FROM wishlist_items WHERE group_id = ?)").bind(uid, gid),
-      DB.prepare("DELETE FROM group_members WHERE group_id = ? AND user_id = ?").bind(gid, uid),
     ]);
+    return true;
   } catch (e) {
     if (!/(NOT NULL|UNIQUE) constraint failed/.test(String(e))) throw e;
-    return fail(c, 409, "conflict", "Something changed in the group while you were leaving. Try again.");
+    return false;
   }
-  return c.json({ ok: true });
+}
+const roleOf = (c: Context<G>, gid: string, uid: string) =>
+  c.env.DB.prepare("SELECT role FROM group_members WHERE group_id = ? AND user_id = ?").bind(gid, uid).first<{ role: string }>();
+const changed = (c: Context) => fail(c, 409, "conflict", "Something changed in the group. Try again.");
+
+groups.delete("/api/groups/:id/members/me", async (c) => {
+  const [gid, uid, DB] = [c.req.param("id"), c.var.user.id, c.env.DB];
+  // The last one out deletes the group; the count is in the statement, so someone admitted meanwhile isn't deleted with it.
+  if (await DB.prepare("DELETE FROM groups WHERE id = ?1 AND (SELECT count(*) FROM group_members WHERE group_id = ?1) = 1 RETURNING id").bind(gid).first()) return c.json({ ok: true });
+  const lastAdmin = () => fail(c, 409, "last_admin", "Make someone else an admin before you leave.");
+  if (c.var.role === "admin" && (await DB.prepare("SELECT count(*) n FROM group_members WHERE group_id = ? AND role = 'admin'").bind(gid).first<{ n: number }>())!.n === 1) return lastAdmin();
+  // The admin count is in the guard too, so two admins leaving at once can't both go.
+  if (await removeMember(c, gid, uid, "(role <> 'admin' OR (SELECT count(*) FROM group_members WHERE group_id = ?1 AND role = 'admin') > 1)")) return c.json({ ok: true });
+  return (await roleOf(c, gid, uid))?.role === "admin" ? lastAdmin() : changed(c);
 });
 
 // Admin view: name, role, join date, card progress and (under the board's hiding rules) whether they opened. A sitter reads as a non-opener.
-groups.get("/api/groups/:id/admin/members", async (c) => {
-  if (c.var.role !== "admin") return fail(c, 403, "forbidden", "Admins only");
+groups.get("/api/groups/:id/admin/members", requirePermission("group:manage_members"), async (c) => {
   const [gid, DB] = [c.req.param("id"), c.env.DB];
   const hidden = (await draw(c)) === "open" || (await namesHidden(DB, gid, c.var.deps.now()));
   const { results } = await DB.prepare(
-    `SELECT u.id, u.name, m.role, m.joined_at joinedAt, m.opened_match_at IS NOT NULL opened,
+    `SELECT u.id, u.name, m.role, m.restricted, m.joined_at joinedAt, m.opened_match_at IS NOT NULL opened,
        EXISTS (SELECT 1 FROM member_projects p WHERE p.group_id = m.group_id AND p.user_id = m.user_id)
        + EXISTS (SELECT 1 FROM wishlist_items w WHERE w.group_id = m.group_id AND w.user_id = m.user_id)
        + EXISTS (SELECT 1 FROM member_cards k WHERE k.group_id = m.group_id AND k.user_id = m.user_id AND (k.about <> '' OR k.allergies <> '' OR k.please_no <> ''))
        + EXISTS (SELECT 1 FROM member_cards k WHERE k.group_id = m.group_id AND k.user_id = m.user_id AND coalesce(k.address, '') <> '') cardParts
      FROM group_members m JOIN users u ON u.id = m.user_id WHERE m.group_id = ? ORDER BY u.name`,
   ).bind(gid).all<any>();
-  return c.json(results.map((r) => ({ ...r, opened: hidden ? null : !!r.opened })));
+  return c.json(results.map((r) => ({ ...r, restricted: !!r.restricted, opened: hidden ? null : !!r.opened })));
 });
 
-groups.delete("/api/groups/:id/members/:userId", async (c) => {
-  if (c.var.role !== "admin") return fail(c, 403, "forbidden", "Admins only");
-  const [gid, target, DB] = [c.req.param("id"), c.req.param("userId"), c.env.DB];
+// Same clean-up and draw repair as leaving; nothing about pairs comes back to the admin.
+groups.delete("/api/groups/:id/members/:userId", requirePermission("group:manage_members"), async (c) => {
+  const [gid, target] = [c.req.param("id"), c.req.param("userId")];
   if (target === c.var.user.id) return bad(c, "Use Leave group to leave.");
-  const m = await DB.prepare("SELECT role FROM group_members WHERE group_id = ? AND user_id = ?").bind(gid, target).first<{ role: string }>();
+  const isAdmin = () => fail(c, 409, "is_admin", "Admins can't be removed. They can step down first.");
+  const m = await roleOf(c, gid, target);
   if (!m) return fail(c, 404, "not_found", "Not found");
-  if (m.role === "admin") return fail(c, 409, "is_admin", "Admins can't be removed. They can step down first.");
-  const locked = () => fail(c, 409, "group_locked", "Members can only be removed before the draw.");
-  if ((await draw(c)) !== "open") return locked();
-  // The guarded member delete goes first; the follow-ups only run once the member is really gone (own rows cascade).
-  const [r] = await DB.batch([
-    DB.prepare("DELETE FROM group_members WHERE group_id = ?1 AND user_id = ?2 AND role = 'member' AND (SELECT draw_state FROM groups WHERE id = ?1) = 'open'").bind(gid, target),
-    DB.prepare("DELETE FROM never_pair WHERE group_id = ?1 AND other_id = ?2 AND NOT EXISTS (SELECT 1 FROM group_members WHERE group_id = ?1 AND user_id = ?2)").bind(gid, target),
-    DB.prepare("DELETE FROM claims WHERE santa_id = ?2 AND item_id IN (SELECT id FROM wishlist_items WHERE group_id = ?1) AND NOT EXISTS (SELECT 1 FROM group_members WHERE group_id = ?1 AND user_id = ?2)").bind(gid, target),
-  ]);
-  if (r.meta.changes) return c.json({ ok: true });
-  // Lost a race: say what the row looks like now.
-  const now = await DB.prepare("SELECT role FROM group_members WHERE group_id = ? AND user_id = ?").bind(gid, target).first<{ role: string }>();
-  return !now ? fail(c, 404, "not_found", "Not found") : now.role === "admin" ? fail(c, 409, "is_admin", "Admins can't be removed. They can step down first.") : locked();
+  if (m.role === "admin") return isAdmin();
+  if (await removeMember(c, gid, target, "role = 'member'")) return c.json({ ok: true });
+  const now = await roleOf(c, gid, target);
+  return !now ? fail(c, 404, "not_found", "Not found") : now.role === "admin" ? isAdmin() : changed(c);
 });
+
+// Pending requests, for admins only. The Google-verified email lets an admin tell two people of the same name apart before letting one in.
+groups.get("/api/groups/:id/join-requests", requirePermission("group:manage_members"), async (c) => {
+  const { results } = await c.env.DB.prepare("SELECT u.id userId, u.name, u.email, r.requested_at requestedAt FROM join_requests r JOIN users u ON u.id = r.user_id WHERE r.group_id = ? ORDER BY r.requested_at, u.name")
+    .bind(c.req.param("id")).all();
+  return c.json(results);
+});
+
+// Approving never returns pair data: where a late joiner was spliced in stays secret, from admins too.
+groups.post("/api/groups/:id/join-requests/:userId/approve", requirePermission("group:manage_members"), async (c) => {
+  const [gid, uid, DB] = [c.req.param("id"), c.req.param("userId"), c.env.DB];
+  const g = (await DB.prepare("SELECT draw_state s, reveal_at r, EXISTS (SELECT 1 FROM join_requests WHERE group_id = ?1 AND user_id = ?2) asked, EXISTS (SELECT 1 FROM group_members WHERE group_id = ?1 AND user_id = ?2) m FROM groups WHERE id = ?1")
+    .bind(gid, uid).first<{ s: string; r: string; asked: number; m: number }>())!;
+  if (!g.asked) return fail(c, 404, "not_found", "Not found");
+  if (g.m) { // a stale request from someone already in: drop it, never splice them again
+    await DB.prepare("DELETE FROM join_requests WHERE group_id = ? AND user_id = ?").bind(gid, uid).run();
+    return c.json({ ok: true });
+  }
+  if (g.s === "revealed") return revealedLocked(c);
+  if (g.s === "open") await admitOpen(DB, gid, uid, c.var.deps.now());
+  else {
+    const refused = await admitLate(c, gid, uid, g.r);
+    if (refused) return refused;
+  }
+  const now = (await DB.prepare("SELECT draw_state s, EXISTS (SELECT 1 FROM group_members WHERE group_id = ?1 AND user_id = ?2) m, EXISTS (SELECT 1 FROM join_requests WHERE group_id = ?1 AND user_id = ?2) asked FROM groups WHERE id = ?1")
+    .bind(gid, uid).first<{ s: string; m: number; asked: number }>())!;
+  if (now.m) return c.json({ ok: true });
+  if (!now.asked) return fail(c, 404, "not_found", "Not found"); // withdrawn or declined meanwhile
+  return now.s === g.s ? fail(c, 409, "group_full", "This group is full") : fail(c, 409, "conflict", "Something changed in the group. Try approving again.");
+});
+
+groups.post("/api/groups/:id/join-requests/:userId/decline", requirePermission("group:manage_members"), async (c) => {
+  const r = await c.env.DB.prepare("DELETE FROM join_requests WHERE group_id = ? AND user_id = ?").bind(c.req.param("id"), c.req.param("userId")).run();
+  return r.meta.changes ? c.json({ ok: true }) : fail(c, 404, "not_found", "Not found");
+});
+
+// A leaked code stops working at once. Waiting requests stay, so colleagues who already asked aren't dropped; admins decline the rest.
+groups.post("/api/groups/:id/code/rotate", requirePermission("group:manage_members"), async (c) => {
+  for (let attempt = 0; attempt < 5; attempt++) {
+    const code = newCode(c.var.deps.rng);
+    try {
+      await c.env.DB.prepare("UPDATE groups SET code = ? WHERE id = ?").bind(code, c.req.param("id")).run();
+      return c.json({ code });
+    } catch (e) {
+      if (!String(e).includes("UNIQUE")) throw e;
+    }
+  }
+  return fail(c, 500, "code_exhausted", "Could not allocate a join code, try again");
+});
+
+// Restrict blocks every group read and action; assignments stay as they are (Remove is what repairs the draw).
+const setRestricted = (on: boolean) => async (c: Context<G>) => {
+  const [gid, target, DB] = [c.req.param("id"), c.req.param("userId"), c.env.DB];
+  if (target === c.var.user.id) return bad(c, "You can't restrict yourself.");
+  // Admins can't be restricted (they step down first), so co-admins can't lock each other out.
+  const r = await DB.prepare("UPDATE group_members SET restricted = ?3 WHERE group_id = ?1 AND user_id = ?2 AND role = 'member'").bind(gid, target, +on).run();
+  if (r.meta.changes) return c.json({ ok: true });
+  const m = await DB.prepare("SELECT 1 x FROM group_members WHERE group_id = ? AND user_id = ?").bind(gid, target).first();
+  return m ? fail(c, 409, "is_admin", "Admins can't be restricted. They can step down first.") : fail(c, 404, "not_found", "Not found");
+};
+groups.post("/api/groups/:id/members/:userId/restrict", requirePermission("group:manage_members"), setRestricted(true));
+groups.post("/api/groups/:id/members/:userId/unrestrict", requirePermission("group:manage_members"), setRestricted(false));
 
 groups.get("/api/groups/:id/projects", async (c) => {
   const { results } = await c.env.DB.prepare("SELECT id, name FROM projects WHERE group_id = ? ORDER BY lower(name)").bind(c.req.param("id")).all();
@@ -318,9 +427,6 @@ groups.get("/api/groups/:id/me", async (c) => {
 groups.put("/api/groups/:id/me", async (c) => {
   const [gid, uid, DB] = [c.req.param("id"), c.var.user.id, c.env.DB];
   const b = await body(c);
-  if (("projects" in b || "neverPair" in b || "sitOut" in b) && (await draw(c)) !== "open")
-    return fail(c, 409, "group_locked", "The draw has happened; this can no longer change");
-  if ("keepSecret" in b && (await draw(c)) === "revealed") return fail(c, 409, "group_locked", "The reveal has happened; this can no longer change");
   for (const k of ["sitOut", "gameOptOut", "leaderboardOptIn", "keepSecret"]) if (k in b && typeof b[k] !== "boolean") return bad(c, `${k} must be true or false`);
   if ("cardShare" in b && !["santa", "projects", "group"].includes(b.cardShare)) return bad(c, "cardShare must be santa, projects or group");
   const ids = async (key: string, sql: string, self = false) => {
@@ -333,6 +439,12 @@ groups.put("/api/groups/:id/me", async (c) => {
   const never = await ids("neverPair", "SELECT user_id id FROM group_members WHERE group_id = ?", true);
   if (projects === false) return bad(c, "projects must be ids of projects in this group");
   if (never === false) return bad(c, "neverPair must be ids of other members of this group");
+  if (never) {
+    // One person blocking nearly everyone could probe, by whether the draw stays possible, who blocked them.
+    const n = (await DB.prepare("SELECT count(*) n FROM group_members WHERE group_id = ? AND restricted = 0").bind(gid).first<{ n: number }>())!.n;
+    const max = Math.min(5, Math.floor(n / 3));
+    if (never.length > max) return bad(c, `You can choose at most ${max} people to never be paired with in this group`);
+  }
   const card: Record<string, string | null> = { about: null, allergies: null, please_no: null, address: null };
   if ("card" in b) {
     const given = b.card && typeof b.card === "object" ? b.card : {};
@@ -344,15 +456,29 @@ groups.put("/api/groups/:id/me", async (c) => {
     }
   }
   const s = (sql: string, ...a: unknown[]) => DB.prepare(sql).bind(...a);
-  await DB.batch([
-    s("UPDATE group_members SET sat_out = COALESCE(?, sat_out), game_opt_out = COALESCE(?, game_opt_out), leaderboard_opt_in = COALESCE(?, leaderboard_opt_in), keep_secret = COALESCE(?, keep_secret), card_share = COALESCE(?, card_share) WHERE group_id = ? AND user_id = ?",
+  // Checked inside the batch, so a draw or reveal landing after the reads rolls the whole write back.
+  const locked = [
+    ...("projects" in b || "neverPair" in b || "sitOut" in b ? ["draw_state <> 'open'"] : []),
+    ...("keepSecret" in b ? ["draw_state = 'revealed'"] : []),
+    ...(card.address !== null ? ["revealed_at <= ?2"] : []), // the cron purges addresses 30 days after the reveal; they mustn't come back
+  ];
+  const purgedBefore = new Date(c.var.deps.now().getTime() - 30 * 864e5).toISOString();
+  try {
+    await DB.batch([
+      ...(locked.length ? [abortIf(DB, `EXISTS (SELECT 1 FROM groups WHERE id = ?1 AND (${locked.join(" OR ")}))`, gid, ...(card.address !== null ? [purgedBefore] : []))] : []),
+      s("UPDATE group_members SET sat_out = COALESCE(?, sat_out), game_opt_out = COALESCE(?, game_opt_out), leaderboard_opt_in = COALESCE(?, leaderboard_opt_in), keep_secret = COALESCE(?, keep_secret), card_share = COALESCE(?, card_share) WHERE group_id = ? AND user_id = ?",
       ...["sitOut", "gameOptOut", "leaderboardOptIn", "keepSecret"].map((k) => (k in b ? +b[k] : null)), b.cardShare ?? null, gid, uid),
     s("INSERT OR IGNORE INTO member_cards (group_id, user_id) VALUES (?, ?)", gid, uid),
     s("UPDATE member_cards SET about = COALESCE(?, about), allergies = COALESCE(?, allergies), please_no = COALESCE(?, please_no), address = COALESCE(?, address) WHERE group_id = ? AND user_id = ?",
       card.about, card.allergies, card.please_no, card.address, gid, uid),
     ...(projects ? [s("DELETE FROM member_projects WHERE group_id = ? AND user_id = ?", gid, uid), ...projects.map((p) => s("INSERT INTO member_projects (group_id, user_id, project_id) VALUES (?, ?, ?)", gid, uid, p))] : []),
     ...(never ? [s("DELETE FROM never_pair WHERE group_id = ? AND user_id = ?", gid, uid), ...never.map((o) => s("INSERT INTO never_pair (group_id, user_id, other_id) VALUES (?, ?, ?)", gid, uid, o))] : []),
-  ]);
+    ]);
+  } catch (e) {
+    if (/FOREIGN KEY constraint failed/.test(String(e))) return fail(c, 404, "not_found", "Not found"); // removed from the group meanwhile
+    if (!/NOT NULL constraint failed/.test(String(e))) throw e;
+    return fail(c, 409, "group_locked", "The draw or reveal has happened; this can no longer change");
+  }
   return c.json({ ok: true });
 });
 
@@ -360,7 +486,7 @@ groups.put("/api/groups/:id/me", async (c) => {
 groups.get("/api/groups/:id/shared-cards", async (c) => {
   const [gid, uid, DB] = [c.req.param("id"), c.var.user.id, c.env.DB];
   const { results } = await DB.prepare(
-    `SELECT u.id, u.name FROM group_members m JOIN users u ON u.id = m.user_id WHERE m.group_id = ?1 AND m.user_id != ?2 AND (m.card_share = 'group' OR (m.card_share = 'projects' AND EXISTS (
+    `SELECT u.id, u.name FROM group_members m JOIN users u ON u.id = m.user_id WHERE m.group_id = ?1 AND m.user_id != ?2 AND m.restricted = 0 AND (m.card_share = 'group' OR (m.card_share = 'projects' AND EXISTS (
        SELECT 1 FROM member_projects a JOIN member_projects b ON b.project_id = a.project_id WHERE a.group_id = ?1 AND a.user_id = m.user_id AND b.group_id = ?1 AND b.user_id = ?2))) ORDER BY u.name`,
   ).bind(gid, uid).all<{ id: string; name: string }>();
   const who = JSON.stringify(results.map((r) => r.id));

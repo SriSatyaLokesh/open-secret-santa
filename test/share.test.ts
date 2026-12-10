@@ -1,6 +1,6 @@
 import { env } from "cloudflare:workers";
 import { describe, expect, it } from "vitest";
-import { api, createUser } from "./helpers";
+import { api, createUser, join } from "./helpers";
 
 const deps = { now: () => new Date("2026-12-01T00:00:00Z") };
 const sql = (q: string, ...a: unknown[]) => env.DB.prepare(q).bind(...a);
@@ -10,7 +10,7 @@ async function setup() {
   const [a, b, c, d] = await Promise.all(["A", "B", "C", "D"].map((n) => createUser(n)));
   const g = await api(a, "POST", "/api/groups", { name: "T", budgetMin: 1, budgetMax: 2, exchangeDate: "2026-12-24" }, deps);
   const id = g.body.id as string;
-  for (const u of [b, c, d]) await api(u, "POST", `/api/join/${g.body.code}`, undefined, deps);
+  for (const u of [b, c, d]) await join(u, g.body.code, deps);
   const px = (await api(a, "POST", `/api/groups/${id}/projects`, { name: "X" })).body.id;
   const py = (await api(a, "POST", `/api/groups/${id}/projects`, { name: "Y" })).body.id;
   for (const [u, projects] of [[a, [px]], [b, [px]], [c, [py]], [d, []]] as const) {
@@ -95,7 +95,7 @@ describe("card sharing", () => {
     await t.share(t.b, "group");
     const g2 = await api(t.a, "POST", "/api/groups", { name: "T2", budgetMin: 1, budgetMax: 2, exchangeDate: "2026-12-24" }, deps);
     const id2 = g2.body.id as string;
-    for (const u of [t.b, t.c, t.d]) await api(u, "POST", `/api/join/${g2.body.code}`, undefined, deps);
+    for (const u of [t.b, t.c, t.d]) await join(u, g2.body.code, deps);
     await api(t.b, "PUT", `/api/groups/${id2}/me`, { card: { about: "g2 about", address: "g2 addr B" } }, deps);
     const view2 = (u: typeof t.a) => api(u, "GET", `/api/groups/${id2}/shared-cards`);
     const r = await view2(t.c);
