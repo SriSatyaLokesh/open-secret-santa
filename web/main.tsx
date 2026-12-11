@@ -2,6 +2,7 @@ import { StrictMode, useEffect, useRef } from "react";
 import { createRoot } from "react-dom/client";
 import { createBrowserRouter, Link, Outlet, RouterProvider, ScrollRestoration, useLocation, useNavigationType } from "react-router-dom";
 import { Button } from "@/components/ui/button";
+import { BackButton } from "./components/BackButton";
 import { Card } from "@/components/ui/card";
 import { Topbar } from "./components/Topbar";
 import { Group } from "./pages/Group";
@@ -24,7 +25,7 @@ function Notice({ title }: { title: string }) {
           <h1>{title}</h1>
           <p className="muted">The link may be old or mistyped.</p>
           {/* "/" sends signed-in people on to their groups */}
-          <Button asChild className="justify-self-start"><Link to="/">Back to Secret Santa</Link></Button>
+          <BackButton to="/" variant="default">Back to Secret Santa</BackButton>
         </Card>
       </main>
     </div>

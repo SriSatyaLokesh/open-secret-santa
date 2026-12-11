@@ -8,6 +8,7 @@ import { Topbar } from "../components/Topbar";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { BackButton } from "../components/BackButton";
 import { Skeleton } from "@/components/ui/skeleton";
 
 type Preview = {
@@ -93,7 +94,7 @@ function InviteStep({ code }: { code: string }) {
     const known = ERRORS[error];
     if (known) {
       const [title, body] = known(g?.name);
-      return <Problem title={title} body={body} action={<Button asChild><Link to="/groups">{error === "not_found" ? "Enter a different code" : "Back to my groups"}</Link></Button>} />;
+      return <Problem title={title} body={body} action={error === "not_found" ? <Button asChild><Link to="/groups">Enter a different code</Link></Button> : <BackButton to="/groups" variant="default">Back to my groups</BackButton>} />;
     }
     const [title, body] = error === "rate_limited"
       ? ["Too many tries. Wait a minute.", "You've tried a lot of invites in a short time. Wait a minute, then try again."]
@@ -128,7 +129,7 @@ function InviteStep({ code }: { code: string }) {
         <>
           {/* The Join button that had focus is gone; land on the reason instead of the page body. */}
           <Alert role="alert" tabIndex={-1} ref={(el) => el?.focus()}><AlertDescription>{refused.message}</AlertDescription></Alert>
-          <Button asChild><Link to="/groups">Back to my groups</Link></Button>
+          <BackButton to="/groups" variant="default">Back to my groups</BackButton>
         </>
       ) : g.pending ? (
         <>
@@ -136,7 +137,7 @@ function InviteStep({ code }: { code: string }) {
           {/* Focus moves here from the Join button that just went away. */}
           <p className="lede" role="status" tabIndex={-1} ref={(el) => el?.focus()}>An admin of {g.name} needs to approve you. Once they do, the group shows up in My groups.</p>
           <div className="flex flex-wrap gap-3 items-center">
-            <Button asChild><Link to="/groups">Back to my groups</Link></Button>
+            <BackButton to="/groups" variant="default">Back to my groups</BackButton>
             <Button variant="ghost" type="button" onClick={withdraw} disabled={busy}>{busy ? "Withdrawing…" : "Withdraw request"}</Button>
           </div>
         </>
@@ -152,7 +153,7 @@ function InviteStep({ code }: { code: string }) {
             <AlertTitle>{ERRORS.group_locked()[0]}</AlertTitle>
             <AlertDescription>{ERRORS.group_locked()[1]}</AlertDescription>
           </Alert>
-          <Button asChild><Link to="/groups">Back to my groups</Link></Button>
+          <BackButton to="/groups" variant="default">Back to my groups</BackButton>
         </>
       )}
     </GiftTag>

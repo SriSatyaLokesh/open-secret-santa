@@ -18,7 +18,7 @@ const buttonVariants = cva(
         default: `${stock} bg-primary text-primary-foreground ease-spring shadow-[0_var(--edge)_0_0_var(--color-accent-deep),2px_calc(var(--edge)+4px)_10px_-3px_color-mix(in_oklab,var(--color-ink)_32%,transparent)] disabled:opacity-100 disabled:bg-paper-3 disabled:text-muted disabled:shadow-none aria-disabled:opacity-100 aria-disabled:bg-paper-3 aria-disabled:text-muted aria-disabled:shadow-none`,
         // .btn: card stock
         secondary: `${stock} bg-secondary shadow-[inset_0_0_0_1px_var(--color-rule),0_var(--edge)_0_0_var(--color-edge)]`,
-        // .quiet: underlined text action, styled like a link (sizing in compoundVariants so it beats `size`)
+        // Quiet action: an outlined button, never underlined text, so it reads as a control (sizing in compoundVariants so it beats `size`)
         ghost: "",
       },
       size: {
@@ -27,7 +27,7 @@ const buttonVariants = cva(
       },
     },
     compoundVariants: [
-      { variant: "ghost", class: "min-h-11 min-w-11 px-2 text-base bg-transparent text-ink underline decoration-(--link-line) underline-offset-[0.16em] hover:decoration-2 active:bg-paper-3" },
+      { variant: "ghost", class: "min-h-11 min-w-11 px-4 text-[0.9375rem] bg-transparent text-ink shadow-[inset_0_0_0_1.5px_color-mix(in_oklab,currentColor_45%,transparent)] transition-[background-color,translate] duration-(--dur-micro) hover:bg-paper-3 active:bg-paper-3 active:translate-y-px disabled:hover:bg-transparent" },
     ],
     defaultVariants: {
       variant: "default",
