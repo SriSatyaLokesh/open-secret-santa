@@ -1,6 +1,6 @@
 import { StrictMode, useEffect, useRef } from "react";
 import { createRoot } from "react-dom/client";
-import { createBrowserRouter, Link, Outlet, RouterProvider, ScrollRestoration, useLocation, useNavigationType } from "react-router-dom";
+import { createBrowserRouter, Outlet, RouterProvider, ScrollRestoration, useLocation, useNavigationType } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import { BackButton } from "./components/BackButton";
 import { Card } from "@/components/ui/card";

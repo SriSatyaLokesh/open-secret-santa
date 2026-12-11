@@ -105,7 +105,7 @@ export function Landing() {
             )}
           </GiftTag>
         )}
-        <p className="small text-center"><Link to="/privacy">Privacy notice</Link></p>
+        <Button variant="ghost" size="sm" className="justify-self-center" asChild><Link to="/privacy">Privacy notice</Link></Button>
       </div>
 
       <section className="how grid gap-4 content-center d:order-first" aria-labelledby="how-h">
