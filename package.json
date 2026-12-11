@@ -1,5 +1,22 @@
 {
   "name": "secret-santa",
+  "description": "Ad-free, open-source Secret Santa for office teams: Hint & Guess, project-mate matching, and an organizer who can't peek.",
+  "license": "MIT",
+  "homepage": "https://github.com/SriSatyaLokesh/open-secret-santa#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/SriSatyaLokesh/open-secret-santa.git"
+  },
+  "bugs": "https://github.com/SriSatyaLokesh/open-secret-santa/issues",
+  "keywords": [
+    "secret-santa",
+    "gift-exchange",
+    "kris-kringle",
+    "cloudflare-workers",
+    "d1",
+    "hono",
+    "react"
+  ],
   "private": true,
   "type": "module",
   "scripts": {

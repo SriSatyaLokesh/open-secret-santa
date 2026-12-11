@@ -1,0 +1,32 @@
+name: Feature idea
+description: Suggest something new or a change.
+labels: [enhancement]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Ideas are welcome. Two things are off the table: ads or affiliate links, and anything that lets an organizer see who drew whom.
+  - type: textarea
+    id: problem
+    attributes:
+      label: What problem does this solve?
+      description: Who runs into it, and when?
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: What would you like to happen?
+    validations:
+      required: true
+  - type: textarea
+    id: privacy
+    attributes:
+      label: Who would see what?
+      description: If this adds or shows data, who can see it? See the privacy rules in docs/wiki/Privacy-rules.md.
+  - type: checkboxes
+    id: help
+    attributes:
+      label: Contributing
+      options:
+        - label: I'd like to work on this myself
