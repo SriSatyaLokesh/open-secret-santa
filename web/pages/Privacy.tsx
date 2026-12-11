@@ -1,6 +1,7 @@
 import { useEffect } from "react";
 import { Topbar } from "../components/Topbar";
 import { Card } from "@/components/ui/card";
+import { BackButton } from "../components/BackButton";
 
 const SEES: [string, string][] = [
   ["Who drew whom", "Nobody until the reveal. Your Santa knows you are their giftee. After the reveal you see your own Santa, never the full list. The organizer never sees pairs."],
@@ -18,6 +19,7 @@ export function Privacy() {
     <div className="app">
       <Topbar home="/" />
       <main id="main" tabIndex={-1} className="grid gap-(--space-lg) min-w-0">
+        <BackButton to="/">Back to Secret Santa</BackButton>
       <Card asChild className="grid gap-6 w-full max-w-[640px] mx-auto"><article>
         <h1>Privacy notice</h1>
         <p className="lede">Secret Santa is for adults, 18 and over. It has no ads and no affiliate links, and we never sell or share your data.</p>

@@ -5,6 +5,7 @@ import { Topbar } from "../components/Topbar";
 import { useGroupTheme, type ThemeValue } from "../components/ThemePicker";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
+import { BackButton } from "../components/BackButton";
 import { Skeleton } from "@/components/ui/skeleton";
 import { KeyRound, LayoutDashboard, Settings as SettingsIcon, ShieldAlert, Users } from "lucide-react";
 import { Admins } from "./admin/Admins";
@@ -64,7 +65,7 @@ export function GroupTabs({ group, current }: { group: Pick<Group, "id" | "drawS
 
 /** The group's name in the top bar, after the wordmark. Wraps rather than truncates (WCAG 1.4.10). */
 export const GroupLink = ({ id, name }: { id: string; name: string }) => (
-  <Link className="inline-flex items-center min-w-0 min-h-11 text-sm min-[520px]:text-base font-medium text-muted leading-tight no-underline hover:underline hover:text-ink [overflow-wrap:anywhere]" to={`/g/${id}`}>{name}</Link>
+  <Link className="inline-flex items-center min-w-0 min-h-11 text-sm min-[520px]:text-base font-medium text-muted leading-tight no-underline rounded-stock px-2 -mx-2 hover:bg-paper-3 hover:text-ink [overflow-wrap:anywhere]" to={`/g/${id}`}>{name}</Link>
 );
 
 /** Member tabs at /g/:id/:tab?, or with `admin`, the admin dashboard at /g/:id/admin/:section?. */
@@ -93,7 +94,7 @@ export function Group({ admin = false }: { admin?: boolean }) {
             <h1 className="text-xl max-w-none">{error.code === "restricted" ? "Your access to this group is restricted" : error.status === 404 ? "This group isn't here" : "We couldn't load this group"}</h1>
             <p className="muted">{error.code === "restricted" ? "An admin of this group has restricted your access. Ask them if you think this is a mistake." : error.status === 404 ? "It may have been deleted, or you aren't a member." : loadTrouble(error)}</p>
             {error.status === 404 || error.code === "restricted"
-              ? <Button asChild><Link to="/groups">Back to my groups</Link></Button>
+              ? <BackButton to="/groups" variant="default" className="">Back to my groups</BackButton>
               : <Button type="button" onClick={load}>Try again</Button>}
           </Alert>
         </main>
@@ -125,7 +126,7 @@ export function Group({ admin = false }: { admin?: boolean }) {
               <Alert className="d:max-w-[62ch]">
                 <h1 className="text-xl max-w-none">This part is for the group's admins</h1>
                 <p className="muted">Admins run the draw and change the settings. Ask one of them if something needs changing.</p>
-                <Button asChild className="justify-self-start"><Link to={`/g/${id}`}>Back to my card</Link></Button>
+                <BackButton to={`/g/${id}`} variant="default">Back to my card</BackButton>
               </Alert>
             </>
           ) : (

@@ -247,7 +247,7 @@ function Leave({ group, members, satOut }: Pick<TabProps, "group"> & { members: 
       <h2 id="leave-h" className="text-md">Leave this group</h2>
       <AlertDialog onOpenChange={(o) => !o && setError("")}>
         <AlertDialogTrigger asChild>
-          <Button variant="ghost" className="-ms-2 text-error" type="button" disabled={lastAdmin} aria-describedby={lastAdmin ? "leave-why" : undefined}>Leave group</Button>
+          <Button variant="ghost" className="text-error" type="button" disabled={lastAdmin} aria-describedby={lastAdmin ? "leave-why" : undefined}>Leave group</Button>
         </AlertDialogTrigger>
         <AlertDialogContent onEscapeKeyDown={(e) => busy && e.preventDefault()}>
           <AlertDialogTitle>Leave {group.name}?</AlertDialogTitle>

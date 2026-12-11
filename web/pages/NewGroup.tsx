@@ -5,6 +5,7 @@ import { GiftTag } from "../components/GiftTag";
 import { Topbar } from "../components/Topbar";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { BackButton } from "../components/BackButton";
 import { Card } from "@/components/ui/card";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
@@ -102,7 +103,7 @@ export function NewGroup() {
       <main id="main" tabIndex={-1} className="grid gap-4 w-full max-w-[640px] mx-auto">
         {created ? <Invite {...created} /> : (
           <>
-            <Button variant="ghost" className="justify-self-start -ms-2" asChild><Link to="/groups">Back</Link></Button>
+            <BackButton to="/groups">My groups</BackButton>
             <Card asChild className="grid gap-4"><form onSubmit={submit} aria-labelledby="new-h">
               <h1 id="new-h">Create a group</h1>
               <div className="grid gap-1 min-w-0">

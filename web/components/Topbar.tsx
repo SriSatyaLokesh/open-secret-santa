@@ -65,9 +65,9 @@ function AccountMenu({ me }: { me: Me }) {
       </button>
       <div id={id} hidden={!open} className="card absolute end-0 top-full mt-2 z-20 w-72 max-w-[calc(100vw-2rem)] p-4 grid gap-3">
         <p className="small">Signed in as <span className="text-ink font-semibold [overflow-wrap:anywhere]">{me.name}</span></p>
-        <Link className="min-h-11 inline-flex items-center justify-self-start" to="/privacy" onClick={() => setOpen(false)}>Privacy notice</Link>
+        <Button variant="ghost" size="sm" asChild><Link to="/privacy" onClick={() => setOpen(false)}>Privacy notice</Link></Button>
         <Button variant="secondary" size="sm" type="button" onClick={signOut}>Sign out</Button>
-        <Button variant="ghost" className="justify-self-start -ms-2 text-error" type="button"
+        <Button variant="ghost" size="sm" className="text-error" type="button"
           onClick={() => { setOpen(false); setDeleting(true); }}>Delete my account</Button>
       </div>
       <DeleteAccount open={deleting} onOpenChange={setDeleting} onClosed={() => button.current?.focus()} />
