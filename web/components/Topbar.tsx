@@ -29,7 +29,7 @@ export function Topbar({ home = "/groups", children }: { home?: string; children
   return (
     <header className="topbar">
       <Link className="wordmark me-auto" to={home}>Secret Santa</Link>
-      <div className={`flex-1 min-w-0 flex items-center gap-2 ps-1${children ? " max-[519px]:order-last max-[519px]:basis-full max-[519px]:ps-0" : ""}`}>
+      <div className={`flex-1 min-w-0 flex flex-wrap items-center gap-x-2 gap-y-1 ps-1${children ? " max-[519px]:order-last max-[519px]:basis-full max-[519px]:ps-0" : ""}`}>
         {children && <span className="h-6 w-px shrink-0 bg-muted max-[519px]:hidden" aria-hidden="true" />}
         {children}
       </div>

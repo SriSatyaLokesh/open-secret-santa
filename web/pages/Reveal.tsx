@@ -6,7 +6,7 @@ import { GiftTag } from "../components/GiftTag";
 import { RevealCards } from "../components/RevealCards";
 import { GroupShell } from "../components/GroupShell";
 import { useGroupTheme } from "../components/ThemePicker";
-import { GroupLink, GroupTabs, type Group as FullGroup } from "./Group";
+import { GroupName, GroupTabs, useGroupHead, type Group as FullGroup } from "./Group";
 import type { Pair } from "../lib/revealCards";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -40,6 +40,7 @@ export default function Reveal() {
   const [failed, setFailed] = useState<unknown>(false);
   const [opened, setOpened] = useState(false);
   const theme = useGroupTheme(head?.theme, id);
+  const shown = useGroupHead(head, id, !!failed && !head);
   const [, tick] = useState(0);
   const nameRef = useRef<HTMLHeadingElement>(null);
 
@@ -80,9 +81,9 @@ export default function Reveal() {
   }, [data]);
 
   const shell = (body: ReactNode) => (
-    <GroupShell theme={theme} full name={head && <GroupLink id={id} name={head.name} />} nav={head && <GroupTabs group={{ ...head, id }} current="reveal" />}>
-        {/* A 720px column, except the reveal wall, which takes the full width. */}
-        <div className="grid gap-6 w-full min-w-0 *:w-full *:max-w-[720px] [&>.wall]:max-w-none">{body}</div>
+    <GroupShell theme={theme} full name={shown && <GroupName group={{ ...shown, id }} />} nav={shown && <GroupTabs group={{ ...shown, id }} current="reveal" />}>
+      {/* A 720px column, except the reveal wall, which takes the full width. */}
+      <div className="grid gap-6 w-full min-w-0 *:w-full *:max-w-[720px] [&>.wall]:max-w-none">{body}</div>
     </GroupShell>
   );
 

@@ -41,8 +41,8 @@ const seen = new Map<string, ThemeValue>();
  * before the group loads. Returns the theme in effect.
  */
 export function useGroupTheme(theme: ThemeValue | undefined, id?: string) {
-  if (theme && id) seen.set(id, theme);
   const t = theme ?? (id ? seen.get(id) : undefined);
+  useEffect(() => { if (theme && id) seen.set(id, theme); }, [theme, id]);
   useEffect(() => {
     const el = document.documentElement;
     if (t && t !== "hum") el.dataset.groupTheme = t;

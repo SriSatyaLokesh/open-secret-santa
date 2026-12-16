@@ -90,78 +90,78 @@ function InviteStep({ code }: { code: string }) {
   };
 
   const view = () => {
-  if (error) {
-    const known = ERRORS[error];
-    if (known) {
-      const [title, body] = known(g?.name);
-      return <Problem title={title} body={body} action={error === "not_found" ? <Button asChild><Link to="/groups">Enter a different code</Link></Button> : <BackButton to="/groups" variant="default">Back to my groups</BackButton>} />;
+    if (error) {
+      const known = ERRORS[error];
+      if (known) {
+        const [title, body] = known(g?.name);
+        return <Problem title={title} body={body} action={error === "not_found" ? <Button asChild><Link to="/groups">Enter a different code</Link></Button> : <BackButton to="/groups" variant="default">Back to my groups</BackButton>} />;
+      }
+      const [title, body] = error === "rate_limited"
+        ? ["Too many tries. Wait a minute.", "You've tried a lot of invites in a short time. Wait a minute, then try again."]
+        : ["We couldn't open this invite.", loadTrouble(error === "network" ? null : new ApiError(500, error, ""))];
+      return <Problem title={title} body={body}
+        action={<Button type="button" onClick={g ? join : load}>Try again</Button>} />;
     }
-    const [title, body] = error === "rate_limited"
-      ? ["Too many tries. Wait a minute.", "You've tried a lot of invites in a short time. Wait a minute, then try again."]
-      : ["We couldn't open this invite.", loadTrouble(error === "network" ? null : new ApiError(500, error, ""))];
-    return <Problem title={title} body={body}
-      action={<Button type="button" onClick={g ? join : load}>Try again</Button>} />;
-  }
 
-  if (!g)
+    if (!g)
+      return (
+        <div className="grid gap-4 mt-6" aria-busy="true" role="status">
+          <span className="sr-only">Loading invite…</span>
+          <Skeleton className="min-h-10 w-[70%]" />
+          <Skeleton className="min-h-[220px] rounded-card" />
+          <Skeleton className="min-h-[54px]" />
+        </div>
+      );
+
+    const remote = g.groupType === "remote";
     return (
-      <div className="grid gap-4 mt-6" aria-busy="true" role="status">
-        <span className="sr-only">Loading invite…</span>
-        <Skeleton className="min-h-10 w-[70%]" />
-        <Skeleton className="min-h-[220px] rounded-card" />
-        <Skeleton className="min-h-[54px]" />
-      </div>
-    );
-
-  const remote = g.groupType === "remote";
-  return (
-    <GiftTag className="mt-10" aria-labelledby="inv-h">
-      <div className="grid gap-1">
-        <p className="small">You're invited to</p>
-        <h1 id="inv-h" className="text-3xl d:text-[3rem] [overflow-wrap:anywhere]">{g.name}</h1>
-      </div>
-      <dl className="facts">
-        <div className="max-[520px]:col-span-2"><dt>Gift budget</dt><dd>{inr(g.budgetMin)} to {inr(g.budgetMax)}</dd></div>
-        {remote && <div className="max-[520px]:col-span-2"><dt>Exchange</dt><dd>{TYPE_LINE.remote[0]}</dd><dd className="small font-medium">{TYPE_LINE.remote[1]}</dd></div>}
-        <div className={remote ? "max-[520px]:col-span-2" : undefined}><dt>{remote ? "Gifts opened" : "Exchange date"}</dt><dd>{fmtDate(g.exchangeDate)}</dd><dd className="small font-medium">(<Countdown date={g.exchangeDate} />)</dd></div>
-        {remote && <div className="max-[520px]:col-span-2"><dt>{g.revealMode === "none" ? "Game ends" : "Santas revealed"}</dt><dd>From {fmtDate(g.revealDate!)}</dd><dd className="small font-medium">When the organizer approves</dd></div>}
-        <div className="col-span-2"><dt>Reveal</dt><dd className="small font-medium">{REVEAL_LINE[g.revealMode]}</dd></div>
-        {g.openCards && <div className="col-span-2"><dt>Cards</dt><dd className="small font-medium">Open to everyone in the group, including your wishlist and address</dd></div>}
-        <div className="col-span-2"><dt>Already in</dt><dd>{g.memberCount === 1 ? "1 person" : `${g.memberCount} people`}</dd></div>
-      </dl>
-      {refused?.code === "group_locked" ? (
-        <>
-          {/* The Join button that had focus is gone; land on the reason instead of the page body. */}
-          <Alert role="alert" tabIndex={-1} ref={(el) => el?.focus()}><AlertDescription>{refused.message}</AlertDescription></Alert>
-          <BackButton to="/groups" variant="default">Back to my groups</BackButton>
-        </>
-      ) : g.pending ? (
-        <>
-          <Badge variant="mint" className="justify-self-start">Request sent</Badge>
-          {/* Focus moves here from the Join button that just went away. */}
-          <p className="lede" role="status" tabIndex={-1} ref={(el) => el?.focus()}>An admin of {g.name} needs to approve you. Once they do, the group shows up in My groups.</p>
-          <div className="flex flex-wrap gap-3 items-center">
+      <GiftTag className="mt-10" aria-labelledby="inv-h">
+        <div className="grid gap-1">
+          <p className="small">You're invited to</p>
+          <h1 id="inv-h" className="text-3xl d:text-[3rem] [overflow-wrap:anywhere]">{g.name}</h1>
+        </div>
+        <dl className="facts">
+          <div className="max-[520px]:col-span-2"><dt>Gift budget</dt><dd>{inr(g.budgetMin)} to {inr(g.budgetMax)}</dd></div>
+          {remote && <div className="max-[520px]:col-span-2"><dt>Exchange</dt><dd>{TYPE_LINE.remote[0]}</dd><dd className="small font-medium">{TYPE_LINE.remote[1]}</dd></div>}
+          <div className={remote ? "max-[520px]:col-span-2" : undefined}><dt>{remote ? "Gifts opened" : "Exchange date"}</dt><dd>{fmtDate(g.exchangeDate)}</dd><dd className="small font-medium">(<Countdown date={g.exchangeDate} />)</dd></div>
+          {remote && <div className="max-[520px]:col-span-2"><dt>{g.revealMode === "none" ? "Game ends" : "Santas revealed"}</dt><dd>From {fmtDate(g.revealDate!)}</dd><dd className="small font-medium">When the organizer approves</dd></div>}
+          <div className="col-span-2"><dt>Reveal</dt><dd className="small font-medium">{REVEAL_LINE[g.revealMode]}</dd></div>
+          {g.openCards && <div className="col-span-2"><dt>Cards</dt><dd className="small font-medium">Open to everyone in the group, including your wishlist and address</dd></div>}
+          <div className="col-span-2"><dt>Already in</dt><dd>{g.memberCount === 1 ? "1 person" : `${g.memberCount} people`}</dd></div>
+        </dl>
+        {refused?.code === "group_locked" ? (
+          <>
+            {/* The Join button that had focus is gone; land on the reason instead of the page body. */}
+            <Alert role="alert" tabIndex={-1} ref={(el) => el?.focus()}><AlertDescription>{refused.message}</AlertDescription></Alert>
             <BackButton to="/groups" variant="default">Back to my groups</BackButton>
-            <Button variant="ghost" type="button" onClick={withdraw} disabled={busy}>{busy ? "Withdrawing…" : "Withdraw request"}</Button>
-          </div>
-        </>
-      ) : g.drawState !== "revealed" ? (
-        <>
-          <p className="small">{g.drawState !== "open" ? "Names have been drawn. Once an admin approves you, you'll get someone to give to." : "An admin of the group approves new people before they join."}</p>
-          {refused && <Alert role="alert"><AlertDescription>{refused.message}</AlertDescription></Alert>}
-          <Button type="button" onClick={join} disabled={busy}>{busy ? "Sending…" : `Ask to join ${g.name}`}</Button>
-        </>
-      ) : (
-        <>
-          <Alert role="alert">
-            <AlertTitle>{ERRORS.group_locked()[0]}</AlertTitle>
-            <AlertDescription>{ERRORS.group_locked()[1]}</AlertDescription>
-          </Alert>
-          <BackButton to="/groups" variant="default">Back to my groups</BackButton>
-        </>
-      )}
-    </GiftTag>
-  );
+          </>
+        ) : g.pending ? (
+          <>
+            <Badge variant="mint" className="justify-self-start">Request sent</Badge>
+            {/* Focus moves here from the Join button that just went away. */}
+            <p className="lede" role="status" tabIndex={-1} ref={(el) => el?.focus()}>An admin of {g.name} needs to approve you. Once they do, the group shows up in My groups.</p>
+            <div className="flex flex-wrap gap-3 items-center">
+              <BackButton to="/groups" variant="default">Back to my groups</BackButton>
+              <Button variant="ghost" type="button" onClick={withdraw} disabled={busy}>{busy ? "Withdrawing…" : "Withdraw request"}</Button>
+            </div>
+          </>
+        ) : g.drawState !== "revealed" ? (
+          <>
+            <p className="small">{g.drawState !== "open" ? "Names have been drawn. Once an admin approves you, you'll get someone to give to." : "An admin of the group approves new people before they join."}</p>
+            {refused && <Alert role="alert"><AlertDescription>{refused.message}</AlertDescription></Alert>}
+            <Button type="button" onClick={join} disabled={busy}>{busy ? "Sending…" : `Ask to join ${g.name}`}</Button>
+          </>
+        ) : (
+          <>
+            <Alert role="alert">
+              <AlertTitle>{ERRORS.group_locked()[0]}</AlertTitle>
+              <AlertDescription>{ERRORS.group_locked()[1]}</AlertDescription>
+            </Alert>
+            <BackButton to="/groups" variant="default">Back to my groups</BackButton>
+          </>
+        )}
+      </GiftTag>
+    );
   };
   return <Shell theme={theme}>{view()}</Shell>;
 }

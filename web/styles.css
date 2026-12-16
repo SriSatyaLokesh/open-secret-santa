@@ -96,7 +96,8 @@
 @layer components {
   .env, .gift-tag--coral { --color-focus: var(--color-ink); }
   .app, .shell { max-width: var(--app-max); margin: 0 auto; padding-inline: max(var(--space-md), env(safe-area-inset-left, 0px)); padding-block: var(--space-md) 120px; display: grid; gap: var(--space-lg); }
-  .ghead { display: grid; gap: var(--space-sm); min-width: 0; }
+  /* above the body and its sticky bits (savebar is 10), so the account menu covers them */
+  .ghead { position: relative; z-index: 20; display: grid; gap: var(--space-sm); min-width: 0; }
   .topbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-xs); min-height: 56px; }
   .wordmark { white-space: nowrap; font: 600 1.15rem/1 var(--font-display); letter-spacing: var(--tracking-display); color: var(--color-ink); text-decoration: none; }
   @media (min-width: 520px) { .wordmark { font-size: 1.35rem; } }
@@ -187,10 +188,13 @@
   /* a scroll box clips outlines drawn outside it; the ring on the filled tab is its ink, not blue on pear */
   .tabbar a:focus-visible { outline-offset: -3px; }
   .tabbar a[aria-current="page"]:focus-visible { outline-color: var(--color-accent-ink); }
-  @media (min-width: 700px) { .tabbar a { display: flex; align-items: center; justify-content: center; gap: 9px; min-height: 54px; padding-inline: var(--space-md); font-size: 16px; } }
+  /* narrow phones: no gaps, tight padding and text, so five tabs fit without scrolling */
+  @media (max-width: 419px) { .tabbar { gap: 0; padding: 5px; } .tabbar a { padding-inline: 2px; font-size: 12.5px; letter-spacing: -.03em; } }
+  @media (min-width: 700px) { .tabbar a { display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 54px; padding-inline: 10px; font-size: 15px; letter-spacing: 0; } }
   /* admins: Member | Admin, a segmented pill on a sunken track */
-  .modeswitch { justify-self: start; display: inline-flex; gap: var(--space-2xs); padding: var(--space-2xs); border-radius: var(--radius-pill); background: var(--color-paper-3); }
-  .modeswitch a { display: inline-flex; align-items: center; justify-content: center; min-width: 96px; min-height: 44px; padding-inline: var(--space-lg); border-radius: var(--radius-pill); color: var(--color-ink-2); font-weight: 600; font-size: .9375rem; text-decoration: none; transition: background-color var(--dur-micro) var(--ease-snap); }
+  .modeswitch { justify-self: start; flex: none; display: inline-flex; gap: var(--space-2xs); padding: var(--space-2xs); border-radius: var(--radius-pill); background: var(--color-paper-3); }
+  .modeswitch a { display: inline-flex; align-items: center; justify-content: center; min-width: 76px; min-height: 44px; padding-inline: var(--space-md); border-radius: var(--radius-pill); color: var(--color-ink-2); font-weight: 600; font-size: .9375rem; text-decoration: none; transition: background-color var(--dur-micro) var(--ease-snap); }
+  @media (min-width: 520px) { .modeswitch a { min-width: 96px; padding-inline: var(--space-lg); } }
   .modeswitch a:not([aria-current]):hover { color: var(--color-ink); background: color-mix(in oklab, var(--color-card) 60%, transparent); }
   .modeswitch a[aria-current] { background: var(--color-ink); color: var(--color-paper); box-shadow: 0 1px 0 var(--color-edge); }
   /* admin mode: section menu (the tab strip on phones, a rail from d:) beside the section */
