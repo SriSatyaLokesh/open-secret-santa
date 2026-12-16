@@ -59,8 +59,9 @@ gifts.get("/api/groups/:id/my-gift", async (c) => {
   const a = await myRow(c);
   if (!a) return notFound(c);
   const overdue = isOverdue(a.late_at, a.received_at, c.var.deps.now());
-  return c.json({ state: giftState(a), // The hint sent with the gift waits for exchange day too, unless the group is revealed.
-    hintOnSend: !a.hints_at || a.hints_at <= c.var.deps.now().toISOString() || a.draw_state === "revealed" ? a.hint_on_send : null, receivedAt: a.received_at, thanked: !!a.thanked, overdue,canRequestBackup: overdue && !a.backup_needed });
+  // The hint sent with the gift waits for exchange day too, unless the group is revealed.
+  const hintOnSend = !a.hints_at || a.hints_at <= c.var.deps.now().toISOString() || a.draw_state === "revealed" ? a.hint_on_send : null;
+  return c.json({ state: giftState(a), hintOnSend, receivedAt: a.received_at, thanked: !!a.thanked, overdue,canRequestBackup: overdue && !a.backup_needed });
 });
 
 gifts.post("/api/groups/:id/backup-request", async (c) => {

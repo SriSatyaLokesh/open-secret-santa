@@ -240,7 +240,8 @@ describe("remote groups", () => {
         for (const n of ["Bo", "Cy", "Di", "Ed", "Fay", "Gus"]) { const u = await createUser(n); await join(u, body.code, deps); ms.push(u); }
         await api(ms[0], "PUT", `/api/groups/${body.id}/me`, { sitOut: true }, deps);
         await api(ms[1], "PUT", `/api/groups/${body.id}/me`, { card: { address: "Home 1" } }, deps);
-        await api(ms[2], "PUT", `/api/groups/${body.id}/me`, { card: { address: "  " } }, deps);
+        await api(ms[2], "PUT", `/api/groups/${body.id}/me`, { card: { about: "x" } }, deps); // the card route trims, so the blank is set by SQL
+        await env.DB.prepare("UPDATE member_cards SET address = '  ' WHERE group_id = ? AND user_id = ?").bind(body.id, ms[2].id).run();
         return { id: body.id, admin, ms };
       };
 

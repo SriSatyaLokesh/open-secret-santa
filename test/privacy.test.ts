@@ -1,11 +1,12 @@
 import { env } from "cloudflare:workers";
-import { describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it } from "vitest";
 import { api, createUser } from "./helpers";
 
 // Spec §8 sweep: a 7-person drawn group (U0 is admin AND a participant) seeded directly, every GET route called as
 // every member and an outsider. Pairs live in "worlds" (cycles over user indexes) so the differential test can
 // swap everyone else's pairs while keeping the viewer's own pair fixed.
-const deps = { now: () => new Date("2026-12-01T00:00:00Z") };
+const at = (iso: string) => ({ now: () => new Date(iso) });
+let deps = at("2026-12-01T00:00:00Z"); // each sweep sets its own clock in beforeEach
 type U = Awaited<ReturnType<typeof createUser>>;
 type D = Awaited<ReturnType<typeof seed>>;
 const s = (sql: string, ...a: unknown[]) => env.DB.prepare(sql).bind(...a);
@@ -109,7 +110,14 @@ const walk = (v: any, f: (k: string, x: any) => void): void => {
 };
 const strings = (v: any): string[] => (typeof v === "string" ? [v] : v && typeof v === "object" ? Object.values(v).flatMap(strings) : []);
 
-describe.each([false, true])("privacy sweep, remote %s (spec §8)", (remote) => {
+// The remote group is swept before hints_at (threads are the fixed empty view) and on the day after (game on, late window open, not revealed).
+describe.each([
+  { remote: false, now: "2026-12-01T00:00:00Z" },
+  { remote: true, now: "2026-12-01T00:00:00Z" },
+  { remote: true, now: "2026-12-25T00:00:00Z" },
+])("privacy sweep, remote $remote at $now (spec §8)", ({ remote, now }) => {
+  beforeEach(() => { deps = at(now); });
+
   it("who drew whom: santa/giftee-keyed ids are only the caller's own pair", async () => {
     const d = await seed(remote);
     const ids = new Set([...d.u, d.sit].map((x) => x.id));
@@ -128,12 +136,12 @@ describe.each([false, true])("privacy sweep, remote %s (spec §8)", (remote) => 
       for (const revealed of [false, true]) {
         await reveal(d, revealed);
         // U(v+2)'s giftee changes between the worlds, and they have opened (only U4 hasn't), so their Santa thread shows it.
-        const probe = () => api(d.u[mod7(v + 2)], "GET", `/api/groups/${d.gid}/thread?as=santa`, undefined, { now: () => new Date("2026-12-25T00:00:00Z") }); // after hints_at, or a remote thread is empty
+        const probe = () => api(d.u[mod7(v + 2)], "GET", `/api/groups/${d.gid}/thread?as=santa`, undefined, deps);
         await world(d, A);
         const [a, pa] = [await collect(d.u[v], d), await probe()];
         await world(d, B(v));
         const [b, pb] = [await collect(d.u[v], d), await probe()];
-        expect(pb, "worlds really differ for someone else").not.toEqual(pa);
+        if (!remote || now > "2026-12-24") expect(pb, "worlds really differ for someone else").not.toEqual(pa); // before hints_at a remote thread is empty in every world, so there is nothing to differ
         expect(b, `U${v} revealed=${revealed}`).toEqual(a);
       }
   });
@@ -244,14 +252,14 @@ describe.each([false, true])("privacy sweep, remote %s (spec §8)", (remote) => 
 
   it("board: aggregates plus notOpened and needsBackup names; needsBackup skips the viewer and received gifts", async () => {
     const d = await seed(remote);
-    const b = await api(d.u[0], "GET", `/api/groups/${d.gid}/board`, undefined, deps);
+    const b = await api(d.u[0], "GET", `/api/groups/${d.gid}/board`, undefined, at("2026-12-01T00:00:00Z"));
     const name = (i: number) => ({ id: d.u[i].id, name: d.u[i].name });
     // One sitter and only one player still waiting: names hide so the survivors don't single anyone out.
     // needsBackup stays empty until the overdue window opens (owner decision 2026-12-08, so a deleted Santa's flag can't be tied to the deletion).
     expect(b.body).toEqual({ joined: 8, sittingOut: 1, opened: 6, sent: 2, received: 1, confirmed: 1, overdue: 0, notOpened: [], needsBackup: [], ...(remote && { missingAddress: [] }) });
-    const inWindow = await api(d.u[0], "GET", `/api/groups/${d.gid}/board`, undefined, { now: () => new Date("2026-12-23T00:00:00Z") });
+    const inWindow = await api(d.u[0], "GET", `/api/groups/${d.gid}/board`, undefined, at("2026-12-23T00:00:00Z"));
     expect(inWindow.body.needsBackup).toEqual([name(5)]);
-    expect((await api(d.u[3], "GET", `/api/groups/${d.gid}/board`, undefined, deps)).status).toBe(403);
+    expect((await api(d.u[3], "GET", `/api/groups/${d.gid}/board`, undefined, at("2026-12-01T00:00:00Z"))).status).toBe(403);
   });
 
   it("outsider: every group route 404s; group list and join preview give nothing away", async () => {

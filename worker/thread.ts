@@ -10,6 +10,7 @@ export const thread = new Hono<G>();
 
 const KINDS: Record<string, string[]> = { santa: ["hint", "answer"], giftee: ["question", "guess"] };
 const notFound = (c: Context) => fail(c, 404, "not_found", "Not found");
+const notStarted = (c: Context) => fail(c, 409, "game_not_started", "Hint & Guess starts on exchange day");
 
 /** The caller's pair in group :id, seen as `as`. Game-on depends only on the group and the GIFTEE's opt-out, never the Santa's. */
 async function pair(c: Context<G>, as: string) {
@@ -45,7 +46,6 @@ thread.get("/api/groups/:id/thread", async (c) => {
   if (err) return err;
   if (as === "santa" && !a.opened) return notOpened(c); // the giftee's questions are part of the match, so only after opening
   if (!a.gameOn) return c.json({ messages: [], left: { mine: 0, guesses: null }, gameOn: false, closed: a.closed, startsAt: null });
-  if (a.startsAt) return c.json({ messages: [], left: { mine: 10, guesses: null }, gameOn: true, closed: false, startsAt: a.startsAt });
   const { results } = await c.env.DB.prepare(
     "SELECT id, sender_role r, kind, body, guess_member_id gm, guess_correct ok, hidden FROM messages WHERE assignment_id = ? ORDER BY rowid",
   ).bind(a.id).all<any>();
@@ -62,7 +62,7 @@ thread.get("/api/groups/:id/thread", async (c) => {
     messages,
     // ponytail: the Santa gets guesses: null so the count can't leak how many wrong guesses were made
     left: { mine, guesses: as === "giftee" ? (a.found ? 0 : Math.max(0, Math.min(mine, (await cap(c, a.giftee, a.p)) - guesses))) : null },
-    gameOn: true, closed: a.closed, startsAt: null,
+    gameOn: true, closed: a.closed, startsAt: a.startsAt,
   });
 });
 
@@ -78,7 +78,7 @@ thread.post("/api/groups/:id/thread", async (c) => {
   if (as === "santa" && !a.opened) return notOpened(c);
   if (a.closed) return fail(c, 409, "thread_closed", "This thread is closed");
   if (!a.gameOn) return fail(c, 409, "game_off", "Hint & Guess is off for this pair");
-  if (a.startsAt) return fail(c, 409, "game_not_started", "Hint & Guess starts on exchange day");
+  if (a.startsAt) return notStarted(c);
   const DB = c.env.DB;
   const gm = isGuess ? b.guessMemberId : null;
   if (isGuess && (typeof gm !== "string" || gm === c.var.user.id
@@ -90,18 +90,18 @@ thread.post("/api/groups/:id/thread", async (c) => {
     DB.prepare(`INSERT INTO messages (id, assignment_id, sender_role, kind, body, guess_member_id, guess_correct, created_at)
       SELECT ?1, a.id, ?2, ?3, ?4, ?5, CASE WHEN ?3 = 'guess' THEN (a.santa_id IS ?5) END, ?6
       FROM assignments a JOIN groups g ON g.id = a.group_id
-      WHERE a.id = ?7 AND a.thread_closed = 0 AND a.santa_id IS NOT NULL AND g.draw_state IN ('drawn','locked') AND g.game_on = 1 AND (g.hints_at IS NULL OR g.hints_at <= ?9)
+      WHERE a.id = ?7 AND a.thread_closed = 0 AND a.santa_id IS NOT NULL AND g.draw_state IN ('drawn','locked') AND g.game_on = 1 AND (g.hints_at IS NULL OR g.hints_at <= ?6)
         AND NOT EXISTS (SELECT 1 FROM group_members m WHERE m.group_id = a.group_id AND m.user_id = a.giftee_id AND m.game_opt_out = 1)
         AND (SELECT count(*) FROM messages WHERE assignment_id = a.id AND sender_role = ?2) < 10
         AND (?3 <> 'guess' OR ((SELECT count(*) FROM messages WHERE assignment_id = a.id AND kind = 'guess') < ?8 AND a.guessed_correct_at IS NULL))`)
-      .bind(mid, as, kind, isGuess ? "" : b.body.trim(), gm, now, a.id, isGuess ? await cap(c, a.giftee, a.p) : 0, now),
+      .bind(mid, as, kind, isGuess ? "" : b.body.trim(), gm, now, a.id, isGuess ? await cap(c, a.giftee, a.p) : 0),
     DB.prepare("UPDATE assignments SET guessed_correct_at = ?1 WHERE id = ?2 AND guessed_correct_at IS NULL AND EXISTS (SELECT 1 FROM messages WHERE id = ?3 AND guess_correct = 1)")
       .bind(now, a.id, mid),
     DB.prepare("SELECT m.guess_correct ok, u.id, u.name FROM messages m JOIN assignments a ON a.id = m.assignment_id LEFT JOIN users u ON u.id = a.santa_id WHERE m.id = ?").bind(mid),
   ]);
   if (!ins.meta.changes) {
     const p = await pair(c, as);
-    return !p.gameOn ? fail(c, 409, "game_off", "Hint & Guess is off for this pair") : p.startsAt ? fail(c, 409, "game_not_started", "Hint & Guess starts on exchange day") : fail(c, 409, "limit_reached", "No messages left");
+    return !p.gameOn ? fail(c, 409, "game_off", "Hint & Guess is off for this pair") : p.startsAt ? notStarted(c) : fail(c, 409, "limit_reached", "No messages left");
   }
   const r = row.results[0];
   if (!isGuess) return c.json({ id: mid }, 201);
