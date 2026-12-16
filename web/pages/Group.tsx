@@ -112,7 +112,7 @@ export function Group({ admin = false }: { admin?: boolean }) {
   const section: AdminSection = asked && isSection(asked) ? asked : "overview";
   const [group, setGroup] = useState<Group | null>(null);
   const [error, setError] = useState<ApiError | null>(null);
-  const theme = useGroupTheme(group?.theme, id);
+  const theme = useGroupTheme(group?.id === raw ? group.theme : undefined, id);
   const head = useGroupHead(group, id, !!error);
   const current = tab ?? "card";
   const load = () => api<Group>("GET", `/api/groups/${id}`).then((g) => (setGroup(g), setError(null)), setError);

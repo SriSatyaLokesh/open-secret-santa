@@ -181,7 +181,7 @@
   .big { --size: clamp(2.6rem, 14vw, 4.4rem); font-size: min(var(--size), max(1.5rem, 100cqi / (var(--chars) * 0.8))); line-height: .98; max-width: 100%; overflow-wrap: anywhere; }
   @media (min-width: 900px) { .env { padding: var(--space-2xl); } .big { --size: clamp(3.6rem, 6vw, 6rem); } }
 
-  /* group page: section tabs (links, deep-linkable). One line on a rule; scrolls sideways when narrow. */
+  /* group page: section tabs (links, deep-linkable). A raised bar, the current one filled; scrolls sideways when narrow. */
   .tabbar { display: flex; gap: 4px; padding: 6px; overflow-x: auto; scrollbar-width: none; border-radius: 20px; background: var(--color-card); color: var(--color-ink); box-shadow: 0 0 0 1px oklch(0% 0 0 / 0.05), 0 5px 0 var(--color-edge), 0 18px 30px -12px oklch(0% 0 0 / 0.6); }
   .tabbar::-webkit-scrollbar { display: none; }
   /* icon above the label; they sit beside each other from 700px */
@@ -201,6 +201,8 @@
   @media (min-width: 520px) { .modeswitch a { min-width: 96px; padding-inline: var(--space-lg); } }
   .modeswitch a:not([aria-current]):hover { color: var(--color-ink); background: color-mix(in oklab, var(--color-card) 60%, transparent); }
   .modeswitch a[aria-current] { background: var(--color-ink); color: var(--color-paper); box-shadow: 0 1px 0 var(--color-edge); }
+  /* forced colours drop the fills that mark the current tab */
+  @media (forced-colors: active) { :is(.tabbar, .modeswitch) a[aria-current] { border: 2px solid Highlight; } }
   /* admin mode: section menu (the tab strip on phones, a rail from d:) beside the section */
   .adminv { display: grid; gap: var(--space-lg); grid-template-columns: minmax(0, 1fr); }
   .nextstep { justify-self: start; display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-2xs) var(--space-sm); margin-top: var(--space-xs); padding: var(--space-xs) var(--space-md); border-radius: var(--radius-stock); background: var(--color-paper-3); font-weight: 600; }

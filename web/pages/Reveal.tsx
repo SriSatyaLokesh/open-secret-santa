@@ -40,7 +40,7 @@ export default function Reveal() {
   const [head, setHead] = useState<Group | null>(null); // the group alone, so the tabs show before the rest loads
   const [failed, setFailed] = useState<unknown>(false);
   const [opened, setOpened] = useState(false);
-  const theme = useGroupTheme(head?.theme, id);
+  const theme = useGroupTheme(head?.id === raw ? head.theme : undefined, id);
   const shown = useGroupHead(head, id, !!failed && !head);
   const [, tick] = useState(0);
   const nameRef = useRef<HTMLHeadingElement>(null);
