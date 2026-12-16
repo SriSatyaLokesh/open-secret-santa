@@ -23,7 +23,7 @@ async function pair(c: Context<G>, as: string) {
   // A restricted partner is deliberately not reflected here: if it were, restrict/unrestrict would let an admin find their own Santa.
   const [closed, gameOn] = [!!a.tc || a.s === "revealed" || a.santa == null, !!a.on_ && a.p >= 6 && a.out === 0];
   // Remote groups: nothing is sent before exchange day. An early reveal closes the thread, so startsAt is null then.
-  const startsAt: string | null = !closed && gameOn && a.hints_at > c.var.deps.now().toISOString() ? a.hints_at : null;
+  const startsAt: string | null = !closed && gameOn && !!a.hints_at && a.hints_at > c.var.deps.now().toISOString() ? a.hints_at : null;
   return { ...a, closed, gameOn, startsAt };
 }
 const check = (c: Context, a: any) =>

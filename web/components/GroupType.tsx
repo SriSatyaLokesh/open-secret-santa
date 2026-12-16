@@ -71,7 +71,7 @@ export function GroupType({ value, drawn = false, revealed = false, none = false
           <Label htmlFor="exchangeDate">Exchange date</Label>
           <Input type="date" value={ex} min={floor(ex, addDays(today, remote ? 7 : 1), errors.exchangeDate)} max={addDays(today, 366)} onChange={(e) => setEx(day(e.target.value))} {...exF.props} />
           {exF.error}
-          <span id="exchangeDate-help" className="text-sm text-muted">{remote ? "Everyone opens their gift. Hints and guessing start." : "The day everyone hands over their gift. Names are revealed at 9 am that day."}</span>
+          <span id="exchangeDate-help" className="text-sm text-muted">{remote ? "Everyone opens their gift. Hints and guessing start." : none ? "The day everyone hands over their gift. The game ends at 9 am that day." : "The day everyone hands over their gift. Names are revealed at 9 am that day."}</span>
         </div>
         {remote && (
           <div className="grid gap-1 min-w-0">

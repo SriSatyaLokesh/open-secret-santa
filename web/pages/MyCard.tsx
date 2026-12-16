@@ -215,7 +215,7 @@ function CardForm({ me, mine, projects: allProjects, members, gift, group, locke
             <Button type="button" variant="secondary" size="sm" onClick={() => goTo("address", "#address")}>Add my address</Button>
           </Alert>
         )}
-        {gift && <Received gid={gid} gift={gift} remote={remote} wrapped={remote && todayIn(group.timezone) < group.exchangeDate ? `Keep it wrapped until ${fmtDate(group.exchangeDate)}.` : ""} reload={reloadGift} />}
+        {gift && <Received gid={gid} gift={gift} remote={remote} wrapped={remote && group.drawState !== "revealed" && todayIn(group.timezone) < group.exchangeDate ? `Keep it wrapped until ${fmtDate(group.exchangeDate)}.` : ""} reload={reloadGift} />}
         <div className="grid gap-3">
           {all.map(([k, t, who, body, ok]) => (
             <details key={k} id={`sec-${k}`} className="acc" open={open === k}

@@ -17,7 +17,7 @@ export const gifts = new Hono<G>();
 /** The party reveal carries guess results: one predicate for the wall and the group's pre-reveal count. */
 export const RESULTS_SHOWN = "reveal_mode = 'party' AND show_guesses = 1 AND game_on = 1 AND participants_at_draw >= 6";
 // Opted out of the game reads as "No", even after a solve.
-const OPTED_OUT = "EXISTS (SELECT 1 FROM group_members WHERE group_id = a.group_id AND user_id = a.giftee_id AND game_opt_out = 1)";
+export const OPTED_OUT = "EXISTS (SELECT 1 FROM group_members WHERE group_id = a.group_id AND user_id = a.giftee_id AND game_opt_out = 1)";
 
 type C = Context<G>;
 const notFound = (c: C) => fail(c, 404, "not_found", "Not found");
@@ -97,7 +97,7 @@ gifts.get("/api/groups/:id/board", requirePermission("board:read"), async (c) =>
   const windowOpen = isOverdue(g.late_at, null, c.var.deps.now());
   const hidden = await namesHidden(DB, gid, c.var.deps.now());
   // Near the swap, "who hasn't opened" plus the backup list could single out a Santa; only the count (joined - sittingOut - opened) stays.
-  return c.json({ ...m.results[0], ...counts, overdue: windowOpen ? unreceived : 0, notOpened: hidden ? [] : notOpened.results, needsBackup: windowOpen ? needsBackup.results : [], ...(g.remote && { missingAddress: missing.results }) });
+  return c.json({ ...m.results[0], ...counts, overdue: windowOpen ? unreceived : 0, notOpened: hidden ? [] : notOpened.results, needsBackup: windowOpen ? needsBackup.results : [], ...(g.remote ? { missingAddress: missing.results } : {}) });
 });
 
 gifts.post("/api/groups/:id/reveal", requirePermission("reveal:run"), async (c) => {
@@ -142,5 +142,5 @@ gifts.get("/api/groups/:id/reveal-wall", async (c) => {
     "LEFT JOIN users s ON s.id = a.santa_id LEFT JOIN group_members sm ON sm.group_id = a.group_id AND sm.user_id = a.santa_id WHERE a.group_id = ? ORDER BY s.name, s.id",
   ).bind(gid).all<any>();
   if (results.some((r) => r.k !== 0)) return c.json({ pairs: null }); // keep-secret, or no Santa (null k)
-  return c.json({ pairs: results.map((r) => ({ santa: { id: r.sid, name: r.sname }, giftee: { id: r.gid, name: r.gname }, ...(g.sg && { guesses: r.gs }) })) });
+  return c.json({ pairs: results.map((r) => ({ santa: { id: r.sid, name: r.sname }, giftee: { id: r.gid, name: r.gname }, ...(g.sg ? { guesses: r.gs } : {}) })) });
 });

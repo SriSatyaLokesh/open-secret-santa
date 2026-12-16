@@ -169,6 +169,20 @@ describe("remote groups", () => {
     expect(await get(d.admin, d.id)).toMatchObject({ revealDate: "2027-01-10", revealAt: "2027-01-24T03:30:00.000Z" });
   });
 
+  it("a concurrent schedule change returns conflict, not group_locked", async () => {
+    const race = (id: string) => {
+      let n = 0;
+      return { now: () => { if (++n === 2) void env.DB.prepare("UPDATE groups SET reveal_date = '2027-01-10', reveal_at = '2027-01-24T03:30:00.000Z' WHERE id = ?").bind(id).run(); return new Date("2026-12-01T00:00:00Z"); } };
+    };
+    const d = await drawnRemote(5);
+    const r1 = await api(d.admin, "PATCH", `/api/groups/${d.id}`, { revealDate: "2027-01-12" }, race(d.id));
+    expect([r1.status, r1.body.error.code, r1.body.error.message]).toEqual([409, "conflict", "Someone else changed these settings. Reload and try again."]);
+    const admin = await createUser("OpenAdmin");
+    const open = await api(admin, "POST", "/api/groups", REMOTE, deps);
+    const r2 = await api(admin, "PATCH", `/api/groups/${open.body.id}`, { exchangeDate: "2026-12-26" }, race(open.body.id));
+    expect([r2.status, r2.body.error.code, r2.body.error.message]).toEqual([409, "conflict", "Someone else changed these settings. Reload and try again."]);
+  });
+
   describe("Hint & Guess starts on exchange day", () => {
     const HINTS = "2026-12-24T03:30:00.000Z";
     const url = (d: { id: string }, p = "thread") => `/api/groups/${d.id}/${p}`;
@@ -183,7 +197,7 @@ describe("remote groups", () => {
     const send = (u: any, d: any, b: object, now: string) => api(u, "POST", url(d), b, at(now));
     const sendAll = (p: any, now: string) => [
       send(p.santa, p, { as: "santa", kind: "hint", body: "x" }, now), send(p.santa, p, { as: "santa", kind: "answer", body: "x" }, now),
-      send(p.giftee, p, { as: "giftee", kind: "question", body: "x" }, now), send(p.giftee, p, { as: "giftee", kind: "guess", guessMemberId: p.admin.id }, now),
+      send(p.giftee, p, { as: "giftee", kind: "question", body: "x" }, now), send(p.giftee, p, { as: "giftee", kind: "guess", guessMemberId: p.members.find((m: any) => m !== p.giftee)!.id }, now),
     ];
 
     it("nothing can be sent before exchange day", async () => {
@@ -197,7 +211,7 @@ describe("remote groups", () => {
     it("the game opens at 9 am on exchange day", async () => {
       const p = await pairOf();
       expect((await send(p.santa, p, { as: "santa", kind: "hint", body: "x" }, HINTS)).status).toBe(201);
-      expect((await send(p.giftee, p, { as: "giftee", kind: "guess", guessMemberId: p.admin.id }, HINTS)).status).toBe(201);
+      expect((await send(p.giftee, p, { as: "giftee", kind: "guess", guessMemberId: p.members.find((m) => m !== p.giftee)!.id }, HINTS)).status).toBe(201);
       expect((await api(p.giftee, "GET", url(p) + "?as=giftee", undefined, at(HINTS))).body.startsAt).toBeNull();
     });
 
