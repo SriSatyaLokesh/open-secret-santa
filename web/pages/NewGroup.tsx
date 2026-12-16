@@ -11,11 +11,10 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
+import { GroupType } from "../components/GroupType";
 import { RevealMode, type RevealModeValue } from "../components/RevealMode";
 import { ThemePicker, type ThemeValue } from "../components/ThemePicker";
-
-const ymd = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
-const tomorrow = () => { const d = new Date(); d.setDate(d.getDate() + 1); return ymd(d); };
+import { refusedDate, scheduleFields } from "../lib/dates";
 
 function Invite({ name, code }: { name: string; code: string }) {
   const link = `${location.origin}/join/${code}`;
@@ -55,6 +54,7 @@ export function NewGroup() {
   const [budgetError, setBudgetError] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [none, setNone] = useState(false); // "No reveal" renames the reveal date
   useEffect(() => { document.title = "Create a group · Secret Santa"; }, []);
 
   const submit = async (e: FormEvent<HTMLFormElement>) => {
@@ -78,6 +78,7 @@ export function NewGroup() {
         budgetMax,
         houseRules: String(d.get("houseRules")),
         exchangeDate: String(d.get("exchangeDate")),
+        ...scheduleFields(d),
         timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
         gameOn: d.get("gameOn") === "on",
         revealMode: d.get("revealMode") as RevealModeValue,
@@ -87,7 +88,7 @@ export function NewGroup() {
     } catch (err) {
       const m = err instanceof ApiError && err.code === "invalid_input" ? err.message : "";
       setError(
-        m.startsWith("exchangeDate") ? "Pick an exchange date after today."
+        refusedDate(m) ? refusedDate(m)
         : m.startsWith("budget") ? "Budgets are whole rupees, and the highest needs to be at least the lowest."
         : m.startsWith("name") ? "Give your group a name of up to 60 characters."
         : m ? `Check the form: ${m}.`
@@ -104,7 +105,7 @@ export function NewGroup() {
         {created ? <Invite {...created} /> : (
           <>
             <BackButton to="/groups">My groups</BackButton>
-            <Card asChild className="grid gap-4"><form onSubmit={submit} aria-labelledby="new-h">
+            <Card asChild className="grid gap-4"><form onSubmit={submit} onChange={(e) => { const t = e.target as unknown as HTMLInputElement; if (t.name === "revealMode") setNone(t.value === "none"); }} aria-labelledby="new-h">
               <h1 id="new-h">Create a group</h1>
               <div className="grid gap-1 min-w-0">
                 <Label htmlFor="name">Group name</Label>
@@ -126,11 +127,7 @@ export function NewGroup() {
                 <Label htmlFor="houseRules">House rules</Label>
                 <Textarea id="houseRules" name="houseRules" maxLength={1000} placeholder="No mugs, no candles. Something you would want yourself." />
               </div>
-              <div className="grid gap-1 min-w-0">
-                <Label htmlFor="exchangeDate">Exchange date</Label>
-                <Input id="exchangeDate" name="exchangeDate" type="date" required min={tomorrow()} aria-describedby="date-help" />
-                <span id="date-help" className="text-sm text-muted">The day everyone hands over their gift. Names are revealed at 9 am that day.</span>
-              </div>
+              <GroupType none={none} />
               <Label className="flex gap-3 items-start min-h-11 cursor-pointer text-base text-ink">
                 <Checkbox name="gameOn" defaultChecked />
                 <span><b className="block font-semibold">Hint &amp; Guess</b><span className="small">Giftees can send anonymous hints, and you can guess who your Santa is.</span></span>

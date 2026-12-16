@@ -23,6 +23,7 @@ export type Group = {
   exchangeDate: string; timezone: string; revealAt: string; gameOn: boolean; revealMode: "private" | "party" | "none"; theme: ThemeValue;
   drawState: "open" | "drawn" | "locked" | "revealed"; memberCount: number; role: "admin" | "member";
   certificate: { participants: number } | null;
+  groupType: "in_person" | "remote"; revealDate: string | null; graceDays: number; hintsAt: string | null; lateAt: string;
 };
 /** What every tab gets: the group, and a way to re-read it after a change (draw, settings, reveal). */
 export type TabProps = { group: Group; reload: () => Promise<unknown> | void };
