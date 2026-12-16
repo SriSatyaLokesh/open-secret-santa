@@ -22,4 +22,4 @@ Before the draw, leaving just removes the membership. A sole member leaving dele
 
 ## Joining after the draw
 
-Allowed if the group is drawn or locked (not revealed), it is before the 48-hour window (`reveal_at` minus 48h), the cap of 100 is not reached, and some row A to B is splice-able: A has not opened their match, the row is not settled, and it has no thread messages. One such row is chosen at random and replaced by A to N and N to B. Otherwise `409 group_locked`. A group at the cap answers `409 group_full` instead.
+Allowed if the group is drawn or locked (not revealed), it is before the late window opens (`late_at`: 48 hours before `reveal_at` for an in-person group, 5 days before exchange day for a remote one; it never moves after the draw), the cap of 100 is not reached, and some row A to B is splice-able: A has not opened their match, the row is not settled, and it has no thread messages. One such row is chosen at random and replaced by A to N and N to B. Otherwise `409 group_locked`. A group at the cap answers `409 group_full` instead.

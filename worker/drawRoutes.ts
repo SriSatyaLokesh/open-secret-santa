@@ -1,6 +1,6 @@
 import { Hono } from "hono";
 import { draw } from "./draw";
-import { giftState, isOverdue } from "./gifts";
+import { giftState, isOverdue, LATE_AT } from "./gifts";
 import { fail } from "./http";
 import type { G } from "./groups";
 import { requirePermission } from "./rbac";
@@ -46,7 +46,7 @@ drawRoutes.post("/api/groups/:id/draw", requirePermission("draw:run"), async (c)
 // POST: opening records opened_match_at and locks the draw, so it must not be a GET (prefetch, link previews, CSRF).
 drawRoutes.post("/api/groups/:id/giftee", async (c) => {
   const [gid, uid, DB] = [c.req.param("id"), c.var.user.id, c.env.DB];
-  const g = (await DB.prepare("SELECT draw_state s, reveal_at r FROM groups WHERE id = ?").bind(gid).first<{ s: string; r: string }>())!;
+  const g = (await DB.prepare(`SELECT draw_state s, ${LATE_AT} r FROM groups WHERE id = ?`).bind(gid).first<{ s: string; r: string }>())!;
   if (g.s === "open") return fail(c, 409, "not_ready", "The draw has not happened yet");
   // Open and lock first, then read, all in one batch: what is shown is the stored assignment, and a re-run can no longer change it.
   const mine = "EXISTS (SELECT 1 FROM assignments WHERE group_id = ?1 AND santa_id = ?2)";

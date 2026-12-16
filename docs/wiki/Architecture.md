@@ -21,7 +21,7 @@ One Cloudflare Worker serves the API (Hono) and the built React app (static asse
 | `game.ts` | guess cap and message checks |
 | `account.ts` | account deletion |
 | `cron.ts` | scheduled reveal and purges |
-| `time.ts` | exchange-date to UTC reveal time |
+| `time.ts` | exchange-date to UTC moments: `moments` gives a group's hints, late-window and reveal times (remote groups have a separate reveal date plus grace period) |
 | `http.ts` | error response helper |
 
 ## `web/`
