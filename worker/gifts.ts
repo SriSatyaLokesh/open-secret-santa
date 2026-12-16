@@ -14,6 +14,10 @@ export const giftState = (r: { sent_at: string | null; received_at: string | nul
 export const isOverdue = (lateAt: string, receivedAt: string | null, now: Date): boolean => !receivedAt && now.getTime() >= Date.parse(lateAt);
 
 export const gifts = new Hono<G>();
+/** The party reveal carries guess results: one predicate for the wall and the group's pre-reveal count. */
+export const RESULTS_SHOWN = "reveal_mode = 'party' AND show_guesses = 1 AND game_on = 1 AND participants_at_draw >= 6";
+// Opted out of the game reads as "No", even after a solve.
+const OPTED_OUT = "EXISTS (SELECT 1 FROM group_members WHERE group_id = a.group_id AND user_id = a.giftee_id AND game_opt_out = 1)";
 
 type C = Context<G>;
 const notFound = (c: C) => fail(c, 404, "not_found", "Not found");
@@ -126,12 +130,13 @@ gifts.get("/api/groups/:id/leaderboard", async (c) => {
 // so one hidden or missing Santa gives the same { pairs: null } as many.
 gifts.get("/api/groups/:id/reveal-wall", async (c) => {
   const gid = c.req.param("id");
-  const g = await c.env.DB.prepare("SELECT draw_state s, reveal_mode m FROM groups WHERE id = ?").bind(gid).first<{ s: string; m: string }>();
+  const g = await c.env.DB.prepare("SELECT draw_state s, reveal_mode m, " + RESULTS_SHOWN + " sg FROM groups WHERE id = ?").bind(gid).first<{ s: string; m: string; sg: number }>();
   if (g?.s !== "revealed" || g.m !== "party") return fail(c, 409, "not_revealed", "Not revealed yet");
   const { results } = await c.env.DB.prepare(
-    "SELECT s.id sid, s.name sname, sm.keep_secret k, u.id gid, u.name gname FROM assignments a JOIN users u ON u.id = a.giftee_id " +
+    "SELECT s.id sid, s.name sname, sm.keep_secret k, u.id gid, u.name gname, " +
+    "CASE WHEN a.guessed_correct_at IS NOT NULL AND NOT " + OPTED_OUT + " THEN (SELECT count(*) FROM messages WHERE assignment_id = a.id AND kind = 'guess') END gs FROM assignments a JOIN users u ON u.id = a.giftee_id " +
     "LEFT JOIN users s ON s.id = a.santa_id LEFT JOIN group_members sm ON sm.group_id = a.group_id AND sm.user_id = a.santa_id WHERE a.group_id = ? ORDER BY s.name, s.id",
   ).bind(gid).all<any>();
   if (results.some((r) => r.k !== 0)) return c.json({ pairs: null }); // keep-secret, or no Santa (null k)
-  return c.json({ pairs: results.map((r) => ({ santa: { id: r.sid, name: r.sname }, giftee: { id: r.gid, name: r.gname } })) });
+  return c.json({ pairs: results.map((r) => ({ santa: { id: r.sid, name: r.sname }, giftee: { id: r.gid, name: r.gname }, ...(g.sg && { guesses: r.gs }) })) });
 });

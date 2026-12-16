@@ -1,6 +1,6 @@
 import { Hono, type Context } from "hono";
 import type { AppEnv } from "./env";
-import { isOverdue, LATE_AT, namesHidden } from "./gifts";
+import { isOverdue, LATE_AT, namesHidden, RESULTS_SHOWN } from "./gifts";
 import { fail } from "./http";
 import { can, requirePermission } from "./rbac";
 import { abortIf, repairStatements } from "./repair";
@@ -72,7 +72,7 @@ groups.post("/api/groups", async (c) => {
     try {
       // The cap check is part of the insert, so racing creates can't both slip past 20.
       const [made] = await c.env.DB.batch([
-        c.env.DB.prepare("INSERT INTO groups (id, name, code, budget_min, budget_max, house_rules, exchange_date, timezone, reveal_at, game_on, reveal_mode, theme, created_at, group_type, reveal_date, grace_days, hints_at, late_at) SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ? WHERE (SELECT count(*) FROM group_members WHERE user_id = ? AND role = 'admin') < 20")
+        c.env.DB.prepare("INSERT INTO groups (id, name, code, budget_min, budget_max, house_rules, exchange_date, timezone, reveal_at, game_on, reveal_mode, theme, show_guesses, created_at, group_type, reveal_date, grace_days, hints_at, late_at) SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?, ?, ?, ? WHERE (SELECT count(*) FROM group_members WHERE user_id = ? AND role = 'admin') < 20")
           .bind(id, g.name, code, g.budgetMin, g.budgetMax, g.houseRules, g.exchangeDate, g.timezone, g.revealAt, +g.gameOn, g.revealMode, g.theme, now.toISOString(), g.groupType, g.revealDate, g.graceDays, g.hintsAt, g.lateAt, c.var.user.id),
         c.env.DB.prepare("INSERT INTO group_members (group_id, user_id, role, joined_at) SELECT id, ?, 'admin', ? FROM groups WHERE id = ?").bind(c.var.user.id, now.toISOString(), id),
       ]);
@@ -214,10 +214,13 @@ const draw = (c: Context<G>) => c.env.DB.prepare("SELECT draw_state s FROM group
 
 groups.get("/api/groups/:id", async (c) => {
   const g = await c.env.DB.prepare(
-    `SELECT id, name, code, budget_min budgetMin, budget_max budgetMax, house_rules houseRules, exchange_date exchangeDate, timezone, reveal_at revealAt, game_on gameOn, reveal_mode revealMode, theme, draw_state drawState, participants_at_draw p, group_type groupType, reveal_date revealDate, grace_days graceDays, hints_at hintsAt, ${LATE_AT} lateAt, (SELECT count(*) FROM group_members WHERE group_id = groups.id) memberCount FROM groups WHERE id = ?`,
+    `SELECT id, name, code, budget_min budgetMin, budget_max budgetMax, house_rules houseRules, exchange_date exchangeDate, timezone, reveal_at revealAt, game_on gameOn, reveal_mode revealMode, theme, draw_state drawState, participants_at_draw p, group_type groupType, reveal_date revealDate, grace_days graceDays, hints_at hintsAt, ${LATE_AT} lateAt, (SELECT count(*) FROM group_members WHERE group_id = groups.id) memberCount, ` +
+    // Only a count before the reveal (the wall carries the results after), never which giftees; opted-out solvers don't count.
+    `CASE WHEN ${RESULTS_SHOWN} AND draw_state <> 'revealed' THEN (SELECT count(guessed_correct_at) FROM assignments a WHERE group_id = groups.id AND NOT EXISTS (SELECT 1 FROM group_members WHERE group_id = a.group_id AND user_id = a.giftee_id AND game_opt_out = 1)) END gf,`
+    + " (SELECT count(*) FROM assignments WHERE group_id = groups.id) gt FROM groups WHERE id = ?",
   ).bind(c.req.param("id")).first<any>();
-  const { p, gameOn, ...rest } = g;
-  return c.json({ ...rest, gameOn: !!gameOn, role: c.var.role, certificate: p == null ? null : { participants: p } });
+  const { p, gameOn, gf, gt, ...rest } = g;
+  return c.json({ ...rest, gameOn: !!gameOn, guessed: gf == null ? null : { found: gf, total: gt }, role: c.var.role, certificate: p == null ? null : { participants: p } });
 });
 
 groups.patch("/api/groups/:id", requirePermission("group:update"), async (c) => {

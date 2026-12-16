@@ -167,3 +167,82 @@ describe("reveal wall", () => {
     expect((await wall(t)).status).toBe(409);
   });
 });
+
+describe("guess results at the party reveal", () => {
+  const msg = (t: T, i: number, ok: number) => sql("INSERT INTO messages (id, assignment_id, sender_role, kind, guess_correct, created_at) VALUES (?, ?, 'giftee', 'guess', ?, 'x')", crypto.randomUUID(), `${t.id}-${(i + 5) % 6}`, ok).run();
+  const results = async (n = 6) => {
+    const t = await drawn(n, "party");
+    await msg(t, 1, 0); await msg(t, 1, 1); await msg(t, 2, 0);
+    await guessed(t, 1);
+    await sql("UPDATE group_members SET game_opt_out = 1 WHERE group_id = ? AND user_id = ?", t.id, t.u[3].id).run();
+    return t;
+  };
+
+  it("party wall says who guessed", async () => {
+    const t = await results();
+    await reveal(t);
+    for (const x of [...t.u, t.sit]) {
+      const pairs = (await wall(t, x)).body.pairs as any[];
+      expect([1, 2, 3, 4].map((i) => pairs.find((p) => p.giftee.id === t.u[i].id).guesses)).toEqual([2, null, null, null]);
+    }
+  });
+
+  it("a solver who opts out reads as no result, and leaves the count", async () => {
+    const t = await results();
+    await guessed(t, 2);
+    expect((await api(t.u[0], "GET", `/api/groups/${t.id}`)).body.guessed).toEqual({ found: 2, total: 6 });
+    await sql("UPDATE group_members SET game_opt_out = 1 WHERE group_id = ? AND user_id = ?", t.id, t.u[1].id).run();
+    expect((await api(t.u[0], "GET", `/api/groups/${t.id}`)).body.guessed).toEqual({ found: 1, total: 6 });
+    await reveal(t);
+    const pairs = (await wall(t)).body.pairs as any[];
+    expect([1, 2].map((i) => pairs.find((p) => p.giftee.id === t.u[i].id).guesses)).toEqual([null, 1]);
+    expect((await api(t.u[0], "GET", `/api/groups/${t.id}`)).body.guessed).toBeNull();
+  });
+
+  it("one hidden Santa still hides everything", async () => {
+    const t = await results();
+    await secret(t, 4);
+    await reveal(t);
+    expect(JSON.stringify((await wall(t)).body)).toBe('{"pairs":null}');
+  });
+
+  it("results are left out", async () => {
+    const off = await results();
+    await sql("UPDATE groups SET show_guesses = 0 WHERE id = ?", off.id).run();
+    const gameOff = await results();
+    await sql("UPDATE groups SET game_on = 0 WHERE id = ?", gameOff.id).run();
+    const small = await results(5);
+    for (const t of [off, gameOff, small]) {
+      await reveal(t);
+      for (const p of (await wall(t)).body.pairs) expect(p).not.toHaveProperty("guesses");
+    }
+  });
+
+  it("before the reveal, only a count", async () => {
+    const t = await results();
+    await guessed(t, 2);
+    for (const x of t.u) expect((await api(x, "GET", `/api/groups/${t.id}`)).body.guessed).toEqual({ found: 2, total: 6 });
+    expect((await wall(t)).status).toBe(409);
+    const before = (await api(t.u[0], "GET", `/api/groups/${t.id}`)).body;
+    await sql("UPDATE assignments SET guessed_correct_at = NULL WHERE group_id = ?", t.id).run();
+    await guessed(t, 4); await guessed(t, 5);
+    expect((await api(t.u[0], "GET", `/api/groups/${t.id}`)).body).toEqual(before);
+  });
+
+  it("no count where results aren't shown", async () => {
+    const mk = async (mode: string, flag = 1) => {
+      const t = await drawn(6, mode);
+      await sql("UPDATE groups SET show_guesses = ? WHERE id = ?", flag, t.id).run();
+      return t;
+    };
+    const undrawn = await createUser("U");
+    const r = await api(undrawn, "POST", "/api/groups", { name: "P", budgetMin: 1, budgetMax: 2, exchangeDate: "2026-12-24", revealMode: "party" }, deps);
+    const off = await mk("party");
+    await sql("UPDATE groups SET game_on = 0 WHERE id = ?", off.id).run();
+    const small = await drawn(5, "party");
+    await sql("UPDATE groups SET show_guesses = 1 WHERE id = ?", small.id).run();
+    const cases = [await mk("private"), await mk("none"), await mk("party", 0), off, small];
+    for (const t of cases) expect((await api(t.u[0], "GET", `/api/groups/${t.id}`)).body.guessed).toBeNull();
+    expect((await api(undrawn, "GET", `/api/groups/${r.body.id}`)).body.guessed).toBeNull();
+  });
+});
