@@ -16,35 +16,42 @@ const ZONES: string[] = Intl.supportedValuesOf?.("timeZone") ?? [Intl.DateTimeFo
 
 export function Settings({ group, reload }: TabProps) {
   const [msg, setMsg] = useState<[string, boolean]>(["", false]);
-  const [live, setLive] = useState<{ groupType?: string; revealMode?: string }>({}); // unsaved choices other fields' wording depends on
+  const [live, setLive] = useState<{ groupType?: string; revealMode?: string; timezone?: string }>({}); // unsaved choices other fields depend on
+  const [busy, setBusy] = useState(false);
   const drawn = group.drawState !== "open", revealed = group.drawState === "revealed";
+  const none = (live.revealMode ?? group.revealMode) === "none";
   const remote = (live.groupType ?? group.groupType) === "remote";
   // Chrome lists legacy names (Asia/Calcutta); keep the stored one selectable.
   const zones = ZONES.includes(group.timezone) ? ZONES : [group.timezone, ...ZONES].sort();
   const change = (e: FormEvent<HTMLFormElement>) => {
     if (msg[0]) setMsg(["", false]);
     const { name, value } = e.target as HTMLInputElement;
-    if (name === "groupType" || name === "revealMode") setLive((l) => ({ ...l, [name]: value }));
+    if (name === "groupType" || name === "revealMode" || name === "timezone") setLive((l) => ({ ...l, [name]: value }));
   };
   const save = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
+    if (busy) return;
     const d = new FormData(e.currentTarget);
+    // Re-read the group, then forget the choices that were saved; anything picked meanwhile stays.
+    const refresh = async () => { await reload(); setLive((l) => (l === live ? {} : l)); };
+    setBusy(true);
     try {
-      await api("PATCH", `/api/groups/${group.id}`, {
+      const all = {
         name: String(d.get("name")).trim(), budgetMin: Number(d.get("budgetMin")), budgetMax: Number(d.get("budgetMax")),
         houseRules: String(d.get("houseRules")), exchangeDate: String(d.get("exchangeDate")), ...scheduleFields(d), timezone: drawn ? group.timezone : String(d.get("timezone")), gameOn: d.get("gameOn") === "on", revealMode: String(d.get("revealMode") ?? group.revealMode), theme: String(d.get("theme") ?? group.theme),
-      });
+      };
+      // Only what changed: resending the rest from a stale tab would undo another admin's save.
+      await api("PATCH", `/api/groups/${group.id}`, Object.fromEntries(Object.entries(all).filter(([k, v]) => v !== group[k as keyof typeof group])));
+      await refresh();
       setMsg(["Settings saved.", true]);
-      reload();
     } catch (err) {
       // A stale tab: another admin drew, or the group was revealed, since this page loaded. Re-read so the fields lock.
       if (err instanceof ApiError && err.code === "group_locked") {
-        reload(); setLive({});
+        await refresh();
         setMsg([drawn ? `${err.message}.` : "Names have been drawn, so the date, time zone and reveal mode are now fixed.", false]);
-        return;
-      }
-      setMsg([err instanceof ApiError && err.code === "conflict" ? err.message : err instanceof ApiError && err.code === "invalid_input" ? refusedDate(err.message) || `Check the settings: ${err.message}.` : "We couldn't save. Your changes are still here.", false]);
+      } else setMsg([err instanceof ApiError && err.code === "conflict" ? err.message : err instanceof ApiError && err.code === "invalid_input" ? refusedDate(err.message, none) || `Check the settings: ${err.message}.` : "We couldn't save. Your changes are still here.", false]);
     }
+    setBusy(false);
   };
   return (
     <div className="grid gap-4 d:max-w-[640px]">
@@ -57,11 +64,11 @@ export function Settings({ group, reload }: TabProps) {
           <div className="grid gap-1 min-w-0"><Label htmlFor="s-max">Budget up to (₹)</Label><Input id="s-max" name="budgetMax" type="number" inputMode="numeric" required min={1} step={1} defaultValue={group.budgetMax} /></div>
         </div>
         <div className="grid gap-1 min-w-0"><Label htmlFor="s-rules">House rules</Label><Textarea id="s-rules" name="houseRules" maxLength={1000} defaultValue={group.houseRules} /></div>
-        <GroupType key={`${group.groupType}-${group.exchangeDate}-${group.revealDate}-${group.graceDays}-${group.drawState}`} value={group} drawn={drawn} revealed={revealed}
-          none={(live.revealMode ?? group.revealMode) === "none"} />
+        <GroupType key={`${group.groupType}-${group.exchangeDate}-${group.revealDate}-${group.graceDays}-${group.drawState}`} value={{ ...group, timezone: live.timezone ?? group.timezone }}
+          drawn={drawn} revealed={revealed} none={none} />
         <div className="grid gap-1 min-w-0">
           <Label htmlFor="s-tz">Time zone</Label>
-          <select key={String(drawn)} id="s-tz" name="timezone" className={SELECT} disabled={drawn} aria-describedby={drawn ? "s-date-help" : remote ? undefined : "s-tz-help"} defaultValue={group.timezone}>
+          <select key={`${group.timezone}-${drawn}`} id="s-tz" name="timezone" className={SELECT} disabled={drawn} aria-describedby={drawn ? "s-date-help" : remote ? undefined : "s-tz-help"} defaultValue={group.timezone}>
             {zones.map((z) => <option key={z} value={z}>{z.replace(/_/g, " ")}</option>)}
           </select>
         </div>
@@ -72,7 +79,7 @@ export function Settings({ group, reload }: TabProps) {
         <RevealMode key={`${group.revealMode}-${drawn}`} value={group.revealMode} drawn={drawn} />
         <ThemePicker key={group.theme} value={group.theme} />
         <p className={msg[1] ? "text-sm text-mint-deep" : "err-text"} role="status">{msg[0]}</p>
-        <Button variant="secondary" className="justify-self-start" type="submit">Save settings</Button>
+        <Button variant="secondary" className="justify-self-start" type="submit" aria-disabled={busy}>{busy ? "Saving…" : "Save settings"}</Button>
       </form>
       {!drawn && <BudgetPoll group={group} reload={reload} />}
     </div>

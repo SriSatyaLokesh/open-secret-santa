@@ -15,6 +15,7 @@ export const REFUSED = {
   range: "Pick a reveal date within 60 days after the exchange date.",
   grace: "Pick a whole number of days from 1 to 30.",
   now: "That would reveal everyone's Santa right away. Use Reveal now on the Overview instead.",
+  nowNone: "That would end the game right away. Use End the game now on the Overview instead.",
 };
 
 /** The server's date rules (parseGroup), checked before sending. Values that match the saved group `cur` are left alone, as they are there. */
@@ -32,11 +33,11 @@ export function scheduleErrors(s: Schedule, cur: Schedule | undefined, today: st
   return { ...(exchangeDate && { exchangeDate }), ...(revealDate && { revealDate }), ...(graceDays && { graceDays }) };
 }
 
-/** The server's own date refusals in plain words, for what the form can't catch; "" for any other message. */
-export const refusedDate = (message: string): string =>
+/** The server's own date refusals in plain words, for what the form can't catch; "" for any other message. `none` is the "No reveal" mode. */
+export const refusedDate = (message: string, none = false): string =>
   message.startsWith("exchangeDate") ? (message.includes("7 days") ? REFUSED.soon : message.includes("a year") ? REFUSED.far : REFUSED.past)
   : message.startsWith("revealDate") ? (message.includes("60 days") ? REFUSED.range : REFUSED.revealPast)
-  : message.startsWith("graceDays") ? (message.includes("right away") ? REFUSED.now : REFUSED.grace)
+  : message.startsWith("graceDays") ? (message.includes("right away") ? (none ? REFUSED.nowNone : REFUSED.now) : REFUSED.grace)
   : "";
 
 /** The three date fields as the API takes them; in person sends only the type. */

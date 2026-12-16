@@ -61,14 +61,16 @@ export function Overview({ group, reload }: TabProps) {
   const hidden = waiting > board.notOpened.length;
   const n = group.certificate?.participants ?? playing;
   const remote = group.groupType === "remote";
+  const none = group.revealMode === "none"; // the game ends, but no Santa is ever shown
   const late = Date.now() >= Date.parse(group.lateAt);
   const due = remote && todayIn(group.timezone) > group.revealDate!; // the planned day is over and nobody approved
   // People can still join after the draw, until the late window (spec 5.3).
   const invite = !drawn || (group.drawState !== "revealed" && !late);
+  const now = none ? "End the game now" : "Reveal now";
   const short = 4 - playing;
-  const next = group.drawState === "revealed" ? "Revealed"
-    : remote && drawn && due ? "Reveal everyone's Santa"
-    : remote && drawn && late ? `Reveal planned for ${fmtDate(group.revealDate!)}`
+  const next = group.drawState === "revealed" ? (none ? "Game ended" : "Revealed")
+    : remote && drawn && due ? (none ? "End the game" : "Reveal everyone's Santa")
+    : remote && drawn && late ? `${none ? "Game ends on" : "Reveal planned for"} ${fmtDate(group.revealDate!)}`
     : locked ? "Gifts are on their way"
     : drawn ? "Waiting for everyone to open their match"
     : short > 0 ? `${short} more ${short === 1 ? "person" : "people"} needed to draw`
@@ -158,29 +160,31 @@ export function Overview({ group, reload }: TabProps) {
 
       {(group.drawState === "drawn" || group.drawState === "locked") && (
         <section className="grid gap-2 content-start">
-          <h2>Reveal</h2>
+          <h2>{none ? "End the game" : "Reveal"}</h2>
           {confirm === "reveal"
-            ? confirmBox(`Reveal everyone's Santa now? This ends the game${due ? "" : " early"} and can't be undone. You'll find out your own Santa too.`, "Yes, reveal now", () => act("reveal", reload), due, "reveal-btn")
+            ? confirmBox(none ? "End the game now? Hints and guesses stop, and nobody's Santa is shown. This can't be undone."
+                : `Reveal everyone's Santa now? This ends the game${due ? "" : " early"} and can't be undone. You'll find out your own Santa too.`,
+              none ? "Yes, end it now" : "Yes, reveal now", () => act("reveal", reload), due, "reveal-btn")
             : remote ? (
               <>
-                <p>{due ? `The planned day, ${fmtDate(group.revealDate!)}, has passed.` : `Planned for ${fmtDate(group.revealDate!)}.`} Nothing is revealed until an admin approves.</p>
-                <p className="small">If nobody does, it happens on its own on {fmtDate(addDays(group.revealDate!, group.graceDays))} at 9:00 am, {group.timezone.replace(/_/g, " ")} time.</p>
+                <p>{due ? `The planned day, ${fmtDate(group.revealDate!)}, has passed.` : `Planned for ${fmtDate(group.revealDate!)}.`} {none ? "The game goes on until an admin ends it." : "Nothing is revealed until an admin approves."}</p>
+                <p className="small">If nobody does, it {none ? "ends" : "happens"} on its own on {fmtDate(addDays(group.revealDate!, group.graceDays))} at 9:00 am, {group.timezone.replace(/_/g, " ")} time.</p>
                 {late && board.overdue > 0 && <p className="font-semibold">{board.overdue === 1 ? "1 gift hasn't" : `${board.overdue} gifts haven't`} been marked received.</p>}
                 <div className="flex flex-wrap gap-3 items-center mt-2">
-                  <Button id="reveal-btn" variant={due ? "default" : "secondary"} type="button" onClick={() => setConfirm("reveal")}>Reveal now</Button>
+                  <Button id="reveal-btn" variant={due ? "default" : "secondary"} type="button" onClick={() => setConfirm("reveal")}>{now}</Button>
                   <Button variant="ghost" asChild><Link to={`/g/${gid}/admin/settings`}>Change the date</Link></Button>
                 </div>
               </>
             ) : (
               <>
-                <p className="small">Reveal happens on its own at 9:00 am on {fmtDate(group.exchangeDate)}, {group.timezone.replace(/_/g, " ")} time.</p>
-                <Button id="reveal-btn" variant="secondary" className="justify-self-start" type="button" onClick={() => setConfirm("reveal")}>Reveal now</Button>
+                <p className="small">{none ? "The game ends" : "Reveal happens"} on its own at 9:00 am on {fmtDate(group.exchangeDate)}, {group.timezone.replace(/_/g, " ")} time.</p>
+                <Button id="reveal-btn" variant="secondary" className="justify-self-start" type="button" onClick={() => setConfirm("reveal")}>{now}</Button>
               </>
             )}
           {errNote("reveal")}
         </section>
       )}
-      {group.drawState === "revealed" && <p className="small span-all" role="status">Revealed. Everyone can see their Santa now.</p>}
+      {group.drawState === "revealed" && <p className="small span-all" role="status">{none ? "The game has ended." : "Revealed. Everyone can see their Santa now."}</p>}
 
       {!!board.missingAddress?.length && (
         <section className="grid gap-2 content-start" aria-labelledby="na-h">

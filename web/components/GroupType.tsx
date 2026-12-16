@@ -35,6 +35,7 @@ export function GroupType({ value, drawn = false, revealed = false, none = false
   const floor = (v: string, min: string, error?: string) => (v && !error && v < min ? v : min);
   const auto = rv && !errors.revealDate && !errors.graceDays ? addDays(rv, Number(grace)) : "";
 
+  const fixed = none ? "Fixed after the game ends." : "Fixed after the reveal.";
   const see = (name: string) => setSeen((s) => ({ ...s, [name]: true }));
   const field = (name: keyof typeof errors, locked: boolean) => {
     const error = seen[name] && !locked ? errors[name] : undefined;
@@ -77,7 +78,7 @@ export function GroupType({ value, drawn = false, revealed = false, none = false
             <Label htmlFor="revealDate">{none ? "Game ends" : "Reveal date"}</Label>
             <Input type="date" value={rv} min={floor(rv, addDays(ex > today ? ex : today, 1), errors.revealDate)} max={ex ? addDays(ex, 60) : undefined} onChange={(e) => setPicked(day(e.target.value))} {...rvF.props} />
             {rvF.error}
-            <span id="revealDate-help" className="text-sm text-muted">{revealed ? "Fixed after the reveal." : none ? "An admin ends the game on or after this day." : "An admin approves the reveal on or after this day."}</span>
+            <span id="revealDate-help" className="text-sm text-muted">{revealed ? fixed : none ? "An admin ends the game on or after this day." : "An admin approves the reveal on or after this day."}</span>
           </div>
         )}
       </div>
@@ -86,7 +87,7 @@ export function GroupType({ value, drawn = false, revealed = false, none = false
           <Label htmlFor="graceDays">{none ? "If nobody approves, end it after (days)" : "If nobody approves, reveal after (days)"}</Label>
           <Input type="number" inputMode="numeric" min={1} max={30} step={1} value={grace} onChange={(e) => setGrace(e.target.value)} {...grF.props} className={`${grF.props.className} max-w-32`} />
           {grF.error}
-          <span id="graceDays-help" className="text-sm text-muted">{revealed ? "Fixed after the reveal." : "From 1 to 30."}</span>
+          <span id="graceDays-help" className="text-sm text-muted">{revealed ? fixed : "From 1 to 30."}</span>
         </div>
       )}
       {remote && !revealed && (
