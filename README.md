@@ -60,13 +60,13 @@ It was built for Indian office teams ("Chris Mom" / Kris Kringle games over What
 
 ## How it works
 
-1. Create a group and set the budget, exchange date and reveal mode.
+1. Create a group, in person or remote, and set the budget, dates and reveal mode.
 2. Share the invite link. Admins approve who gets in.
 3. Members fill in their card: projects, wishlist, about me, address.
 4. An admin runs the draw. Each Santa opens their giftee.
 5. Santas send hints; giftees guess.
 6. Both sides mark the gift as sent and received.
-7. On the exchange date, everyone finds out who their Santa was.
+7. On the exchange date, everyone finds out who their Santa was. Remote groups open their gifts that day, then send hints and guess until an admin approves the reveal. If nobody does, it happens on its own after the grace period.
 
 ## Tech stack
 

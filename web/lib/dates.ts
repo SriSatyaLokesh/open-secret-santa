@@ -4,6 +4,9 @@ export const addDays = (date: string, n: number): string => new Date(Date.parse(
 export const sendBy = (exchangeDate: string): string => addDays(exchangeDate, -7);
 /** Today in `timeZone`, or in the browser's zone. */
 export const todayIn = (timeZone?: string, now = new Date()): string => new Intl.DateTimeFormat("en-CA", { timeZone }).format(now);
+/** When the reveal is planned, in ms: the automatic reveal less the grace days; in person, the reveal itself. An hour off across a clock change. */
+export const plannedAt = (g: { groupType: string; revealAt: string; graceDays: number }): number =>
+  Date.parse(g.revealAt) - (g.groupType === "remote" ? g.graceDays * 864e5 : 0);
 
 export type Schedule = { groupType: "in_person" | "remote"; exchangeDate: string; revealDate: string | null; graceDays: number };
 

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 
 import { api, ApiError, hasLink, loadTrouble, fmtDate, inr } from "../api";
 import { daysUntil } from "../components/Countdown";
 import { GiftTag } from "../components/GiftTag";
+import { sendBy, todayIn } from "../lib/dates";
 import type { TabProps } from "./Group";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -67,12 +68,25 @@ export function Giftee({ group }: TabProps) {
 
   const { giftee: g, gift } = data;
   const date = fmtDate(group.exchangeDate);
-  const days = Math.max(0, daysUntil(group.exchangeDate));
+  const remote = group.groupType === "remote";
+  const unsent = gift.state === "not_sent";
+  const groupToday = todayIn(group.timezone);
+  // Remote: the send-by date until it's sent, then exchange day, both on the group's calendar.
+  const left = remote ? daysUntil(unsent ? sendBy(group.exchangeDate) : group.exchangeDate, new Date(`${groupToday}T00:00:00`)) : daysUntil(group.exchangeDate);
+  const days = Math.max(0, left);
+  const what = `${days === 1 ? "day" : "days"} ${!remote ? "left" : unsent ? "left to send" : "until gifts are opened"}`;
   const count = (
-    <div className="count" role="timer" aria-label={days === 0 ? "Today is the day" : `${days} ${days === 1 ? "day" : "days"} left`}>
-      <b>{days}</b><span>{days === 1 ? "day" : "days"} left</span>
+    <div className="grid gap-2">
+      {remote && days === 0 ? <div className="count" role="timer"><strong className="font-semibold text-2xl leading-tight tracking-(--tracking-display)">{unsent ? "Send it now" : "Gifts are open"}</strong></div> : (
+        <div className="count" role="timer" aria-label={days === 0 ? "Today is the day" : `${days} ${what}`}>
+          <b>{days}</b><span>{what}</span>
+        </div>
+      )}
+      {remote && unsent && <p className="small text-center">{left < 0 ? "The send-by date was" : "Send by"} {fmtDate(sendBy(group.exchangeDate))}</p>}
     </div>
   );
+  // A hint sent before exchange day reaches the giftee only then.
+  const hintLater = !!group.hintsAt && group.drawState !== "revealed" && Date.now() < Date.parse(group.hintsAt);
   const sendBtn = (cls: string) => gift.state === "not_sent" && (
     <Button className={cls} type="button" onClick={() => setSheetOpen(true)}>Mark as sent</Button>
   );
@@ -137,7 +151,9 @@ export function Giftee({ group }: TabProps) {
               {group.houseRules && <p className="muted measure [overflow-wrap:anywhere]">{group.houseRules}</p>}
             </section>
             <section className="grid gap-2"><h2>Where to send it</h2>
-              <p className="[overflow-wrap:anywhere] whitespace-pre-line">{g.card.address || <span className="muted">No address given. Hand it over on the day.</span>}</p>
+              <p className="[overflow-wrap:anywhere] whitespace-pre-line">{g.card.address || (remote && group.drawState !== "revealed"
+                ? <span className="block measure">No address yet. The organizer can see who's missing one and can remind them, so you don't need to ask.</span>
+                : <span className="muted">No address given.{!remote && " Hand it over on the day."}</span>)}</p>
               {g.card.address && <p className="small">Keep this address to yourself.</p>}
             </section>
           </>
@@ -170,7 +186,7 @@ export function Giftee({ group }: TabProps) {
             <section className="grid gap-3"><h2>Gift status</h2>
               {gift.overdue && !gift.receivedAt && (
                 <div className="late" role="status"><strong>Your gift is running late</strong>
-                  <span>{g.name} hasn't marked it received and the swap is {date}. If it's on its way, mark it sent so the group knows.</span></div>
+                  <span>{g.name} hasn't marked it received{remote ? `, and gifts ${groupToday > group.exchangeDate ? "were" : "are"} opened on` : " and the swap is"} {date}. If it's on its way, mark it sent so the group knows.</span></div>
               )}
               <ol className="track" aria-label="Gift status">
                 {STEPS.map(([s, label], i) => (
@@ -181,19 +197,19 @@ export function Giftee({ group }: TabProps) {
               </ol>
               {gift.hintOnSend && <p className="hintnote">Your hint: {gift.hintOnSend}</p>}
               {gift.receivedNote && <p className="hintnote">A thank-you from {g.name}: {gift.receivedNote}</p>}
-              {gift.state === "sent" && <p className="small">{g.name} confirms when it arrives.</p>}
+              {gift.state === "sent" && <p className="small">{g.name} {gift.hintOnSend && hintLater ? `sees your hint on ${date}, and confirms when the gift arrives.` : "confirms when it arrives."}</p>}
             </section>
             {sendBtn("only-m")}
           </>
         )}
       </Card>
-      <SentSheet open={sheetOpen} setOpen={setSheetOpen} gid={group.id} code={group.code} name={g.name} onSent={load} />
+      <SentSheet open={sheetOpen} setOpen={setSheetOpen} gid={group.id} code={group.code} name={g.name} hintOn={hintLater ? date : undefined} onSent={load} />
     </div>
     </>
   );
 }
 
-function SentSheet({ open, setOpen, gid, code, name, onSent }: { open: boolean; setOpen: (o: boolean) => void; gid: string; code: string; name: string; onSent: () => void }) {
+function SentSheet({ open, setOpen, gid, code, name, hintOn, onSent }: { open: boolean; setOpen: (o: boolean) => void; gid: string; code: string; name: string; hintOn?: string; onSent: () => void }) {
   const [checks, setChecks] = useState<Record<string, boolean>>({});
   const ticks = Object.values(checks).filter(Boolean).length;
   const [hint, setHint] = useState("");
@@ -238,7 +254,7 @@ function SentSheet({ open, setOpen, gid, code, name, onSent }: { open: boolean; 
           </fieldset>
           <div className="grid gap-1 min-w-0"><Label htmlFor="hint">Add a hint for {name} (optional)</Label>
             <Textarea id="hint" maxLength={280} value={hint} onChange={(e) => setHint(e.currentTarget.value)} aria-describedby="hint-help" aria-invalid={bad} />
-            <p id="hint-help" className="text-sm text-muted">{hint.length} of 280. Text only, no links.</p>
+            <p id="hint-help" className="text-sm text-muted">{hint.length} of 280. Text only, no links.{hintOn && ` ${name} sees this on ${hintOn}.`}</p>
             {bad && <span className="err-text" role="alert">Hints can't have links.</span>}
           </div>
           {error && <p className="err-text" role="alert">{error}</p>}

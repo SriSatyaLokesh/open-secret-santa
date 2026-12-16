@@ -4,9 +4,9 @@ import { Card } from "@/components/ui/card";
 import { BackButton } from "../components/BackButton";
 
 const SEES: [string, string][] = [
-  ["Who drew whom", "Nobody until the reveal. Your Santa knows you are their giftee. After the reveal you see your own Santa, never the full list. The organizer never sees pairs."],
+  ["Who drew whom", "Nobody until the reveal, not even the organizer. Only your Santa knows you are their giftee, and you find out early only by guessing them. After the reveal you see your own Santa, and in party groups everyone sees all the pairs. If a Santa chose to stay secret, they aren't shown and neither is the full list. Some groups have no reveal."],
   ["Your wishlist, about me and allergies", "You and your Santa, plus your project mates or the whole group if you choose to share your card."],
-  ["Your address", "You and your Santa, plus your project mates or the whole group if you choose to share your card."],
+  ["Your address", "You and your Santa, plus your project mates or the whole group if you choose to share your card. In remote groups, admins also see who hasn't added one."],
   ["Who is buying something on your wishlist", "Only the Santa buying it. Never you."],
   ["Sitting out, and people you'd rather not draw", "Only you."],
   ["Projects you've worked on", "Everyone in the group, because names are drawn with them."],

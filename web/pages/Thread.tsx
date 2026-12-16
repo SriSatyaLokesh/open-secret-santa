@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { api, ApiError, hasLink, loadTrouble, type Me } from "../api";
+import { api, ApiError, fmtDate, hasLink, loadTrouble, type Me } from "../api";
 import { GiftTag, tagClass } from "../components/GiftTag";
+import type { TabProps } from "./Group";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -12,7 +13,7 @@ import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 type As = "santa" | "giftee";
 type Kind = "hint" | "question" | "answer" | "guess";
 type Msg = { id: string; from: "me" | "them"; kind: Kind; body: string; guess?: { memberId: string; correct: boolean }; hidden?: boolean };
-type Data = { messages: Msg[]; left: { mine: number; guesses: number | null }; gameOn: boolean; closed: boolean };
+type Data = { messages: Msg[]; left: { mine: number; guesses: number | null }; gameOn: boolean; closed: boolean; startsAt: string | null };
 type Member = { id: string; name: string };
 
 const KIND: Record<Kind, string> = { hint: "Hint", question: "Question", answer: "Answer", guess: "Guess" };
@@ -29,7 +30,7 @@ const STARTERS: Record<As, string[]> = {
 };
 
 /** Thread for both sides of the caller's pairs: "My Santa" (as=giftee) and "My giftee" (as=santa). */
-export default function Thread({ groupId }: { groupId: string }) {
+export default function Thread({ group }: Pick<TabProps, "group">) {
   const [as, setAs] = useState<As>("giftee");
   const [data, setData] = useState<Data | null>(null);
   const [fail, setFail] = useState<ApiError | null>(null);
@@ -37,7 +38,7 @@ export default function Thread({ groupId }: { groupId: string }) {
   const [draft, setDraft] = useState("");
   const asRef = useRef(as);
   asRef.current = as;
-  const url = `/api/groups/${groupId}`;
+  const url = `/api/groups/${group.id}`;
 
   const peopleRef = useRef(people);
 
@@ -124,6 +125,15 @@ export default function Thread({ groupId }: { groupId: string }) {
       <Card asChild className="grid gap-2"><section>
         <h2 className="text-xl">Hint & Guess isn't running for this pair</h2>
         <p className="muted">Your gift exchange works the same.</p>
+      </section></Card>,
+    );
+
+  // Remote groups, before exchange day: the 30-second refresh swaps this for the board.
+  if (data.startsAt)
+    return wrap(
+      <Card asChild className="grid gap-2"><section>
+        <h2 className="text-xl">Hint & Guess starts on {fmtDate(group.exchangeDate)}</h2>
+        <p className="muted">Hints and guesses open at 9:00 am, {group.timezone.replace(/_/g, " ")} time.</p>
       </section></Card>,
     );
 
@@ -260,8 +270,8 @@ function Composer({ as, url, draft, setDraft, reload, others, guessBlock }: {
     api("POST", `${url}/thread`, { as, kind: k, ...body })
       .then(() => { setDraft(""); setPick(null); document.getElementById("draft")?.focus(); return reload(); })
       .catch((e: ApiError) => {
-        // closed / game off: the refetch shows the read-only state, worded neutrally.
-        if (e.code === "thread_closed" || e.code === "game_off") return reload();
+        // closed / game off / not started: the refetch shows that state, worded neutrally.
+        if (["thread_closed", "game_off", "game_not_started"].includes(e.code)) return reload();
         setErr(SEND_ERR[e.code] ?? e.message);
         if (e.code === "limit_reached") return reload();
       })
