@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { useEffect, useRef, useState, type CSSProperties, type FormEvent, type ReactNode } from "react";
 import { Link, useParams } from "react-router-dom";
 import { api, ApiError, fmtDate, hasLink, loadTrouble } from "../api";
 import { plannedAt } from "../lib/dates";
@@ -178,9 +178,9 @@ export default function Reveal() {
       <div>
         <div className="env env--open" aria-hidden="true"><span className="small text-ink justify-self-start">Opened</span></div>
         {/* The tag swings out of the envelope; under reduced motion it simply appears (styles.css). */}
-        <GiftTag variant="swing" className="gift-tag--coral relative z-1 -mt-6 text-center justify-items-center gap-2 d:px-16">
+        <GiftTag variant="swing" className="gift-tag--coral @container relative z-1 -mt-6 text-center justify-items-center gap-2 d:px-16">
           <p id="santa-was">Your Santa was</p>
-          <h1 ref={nameRef} tabIndex={-1} className="big" aria-describedby="santa-was">{santa.name}</h1>
+          <h1 ref={nameRef} tabIndex={-1} className="big" style={{ "--chars": Math.max(...santa.name.split(/[\s-]+/).map((w) => w.length)) } as CSSProperties} aria-describedby="santa-was">{santa.name}</h1>
         </GiftTag>
       </div>
       {group.revealMode === "party" && group.drawState === "revealed" && <RevealCards pairs={data.wall} />}

@@ -170,8 +170,9 @@
   .env > * { position: relative; }
   .env--open { padding: var(--space-md) var(--space-lg) var(--space-xl); }
   .env--open::before { inset: auto 0 0 0; clip-path: polygon(0 100%, 100% 100%, 50% 0); }
-  .big { font-size: clamp(2.6rem, 14vw, 4.4rem); line-height: .98; max-width: none; hyphens: auto; }
-  @media (min-width: 900px) { .env { padding: var(--space-2xl); } .big { font-size: clamp(3.6rem, 6vw, 6rem); } }
+  /* A Santa's name. --chars is its longest word: the size shrinks until that word fits the tag (0.8em a letter covers all capitals), and only below 1.5rem may a word break. */
+  .big { --size: clamp(2.6rem, 14vw, 4.4rem); font-size: min(var(--size), max(1.5rem, 100cqi / (var(--chars) * 0.8))); line-height: .98; max-width: 100%; overflow-wrap: anywhere; }
+  @media (min-width: 900px) { .env { padding: var(--space-2xl); } .big { --size: clamp(3.6rem, 6vw, 6rem); } }
 
   /* group page: section tabs (links, deep-linkable). One line on a rule; scrolls sideways when narrow. */
   .tabbar { display: flex; overflow-x: auto; scrollbar-width: none; border-bottom: 1px solid var(--color-rule); }
