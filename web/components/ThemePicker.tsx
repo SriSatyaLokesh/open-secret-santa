@@ -2,12 +2,12 @@ import { useEffect } from "react";
 
 export type ThemeValue = "hum" | "christmas" | "diwali" | "winter";
 
-// Swatch colours are literal on purpose: they preview a theme that isn't applied yet (light --color-accent, --color-accent-3).
+// Swatch colours are literal on purpose: they preview a theme that isn't applied yet (its light button colour and one more).
 const THEMES: Record<ThemeValue, { title: string; line: string; swatch: [string, string] }> = {
-  hum: { title: "Hum", line: "Cream paper and pear yellow.", swatch: ["oklch(87% 0.175 96)", "oklch(70% 0.2 22)"] },
-  christmas: { title: "Christmas", line: "Pine green and holly red.", swatch: ["oklch(80% 0.13 145)", "oklch(68% 0.19 25)"] },
-  diwali: { title: "Diwali", line: "Marigold and magenta.", swatch: ["oklch(82% 0.15 70)", "oklch(68% 0.2 350)"] },
-  winter: { title: "Winter", line: "Icy blue and berry.", swatch: ["oklch(86% 0.07 225)", "oklch(70% 0.15 5)"] },
+  hum: { title: "Hum", line: "Cream paper and pear yellow. No decoration.", swatch: ["oklch(87% 0.175 96)", "oklch(70% 0.2 22)"] },
+  christmas: { title: "Christmas", line: "Pine garland, twinkling lights and red bows.", swatch: ["oklch(50% 0.19 26)", "oklch(45% 0.12 152)"] },
+  diwali: { title: "Diwali", line: "Marigolds, lamps and gold arches.", swatch: ["oklch(80% 0.16 68)", "oklch(50% 0.19 350)"] },
+  winter: { title: "Winter", line: "Icicles, snowflakes and falling snow.", swatch: ["oklch(43% 0.13 252)", "oklch(84% 0.075 225)"] },
 };
 
 /** The group's look: an uncontrolled radio group named "theme". */

@@ -40,8 +40,6 @@
 .env { @variant dark { &::before { background: oklch(0% 0 0 / 0.16); } } }
 /* 60% pear over a dark card is mid-tone: neither ink reads on it */
 .kind--hint { @variant dark { background: color-mix(in oklab, var(--color-accent) 28%, var(--color-card)); } }
-/* switch thumb is --color-ink (light) and would vanish on pear */
-.sw input:checked { @variant dark { &::after { background: var(--color-accent-ink); } } }
 /* muted text fails on the deep coral/kraft/blue fills; inside them, secondary text is ink-2 */
 .env, .gift-tag--coral, .callout, .msg--mine .bub { @variant dark { --color-muted: var(--color-ink-2); } }
 /* the 47% coral border is under 3:1 on dark paper */

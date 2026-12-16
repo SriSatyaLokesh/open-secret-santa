@@ -75,7 +75,7 @@
   html { scrollbar-color: var(--color-muted) var(--color-paper); }
   body {
     margin: 0; min-height: 100dvh; -webkit-font-smoothing: antialiased; caret-color: var(--color-accent);
-    background: var(--grain), var(--fibre), var(--color-paper); color: var(--color-ink);
+    background: var(--pat, none), var(--grain), var(--fibre), var(--color-paper); color: var(--color-ink);
     font: 500 17px/1.5 var(--font-body);
   }
   ::selection { background: color-mix(in oklab, var(--color-accent) 22%, transparent); color: var(--color-ink); }
@@ -94,7 +94,8 @@
 }
 
 @layer components {
-  .env, .gift-tag--coral { --color-focus: var(--color-ink); }
+  .env { --color-focus: var(--env-ink, var(--color-ink)); }
+  .gift-tag--coral { --color-focus: var(--color-ink); }
   .app, .shell { max-width: var(--app-max); margin: 0 auto; padding-inline: max(var(--space-md), env(safe-area-inset-left, 0px)); padding-block: var(--space-md) 120px; display: grid; gap: var(--space-lg); }
   /* above the body and its sticky bits (savebar is 10), so the account menu covers them */
   .ghead { position: relative; z-index: 20; display: grid; gap: var(--space-sm); min-width: 0; }
@@ -112,12 +113,12 @@
   .card { background: var(--grain), var(--fibre), var(--color-card); border-radius: var(--radius-card); box-shadow: var(--shadow-card); padding: var(--space-lg); }
 
 
-  /* signature: the gift tag. Hole-punched card stock on a kraft string. */
-  .gift-tag { background: var(--motif, none) top 20px right 20px / 28px no-repeat, var(--grain), var(--fibre), var(--color-card); position: relative; display: grid; gap: var(--space-md); align-content: start; margin-top: 28px; padding-top: var(--space-2xl); transform: rotate(-1.2deg); transform-origin: top center; animation: gift-swing 900ms var(--ease-spring) both; }
+  /* signature: the gift tag. Hole-punched card stock on a kraft string. themes.css swaps the hole for an ornament and paints --tag-deco over the stock. */
+  .gift-tag { background: var(--tag-deco, none), var(--grain), var(--fibre), var(--tag-bg, var(--color-card)); position: relative; display: grid; gap: var(--space-md); align-content: start; margin-top: 28px; padding-top: var(--space-2xl); transform: rotate(-1.2deg); transform-origin: top center; animation: gift-swing 900ms var(--ease-spring) both; }
   .gift-tag::before { content: ""; position: absolute; top: 18px; left: 50%; translate: -50% 0; width: 22px; height: 22px; border-radius: var(--radius-pill); background: var(--color-paper); box-shadow: inset 0 2px 3px color-mix(in oklab, var(--color-ink) 30%, transparent); }
   .gift-tag::after { content: ""; position: absolute; bottom: calc(100% - 28px); left: 50%; width: 2px; height: 70px; background: var(--color-kraft); translate: -50% 0; transform: rotate(8deg); transform-origin: bottom; }
   .gift-tag--still { animation: none; transform: rotate(-0.6deg); }
-  .gift-tag--coral { background: var(--motif, none) top 20px right 20px / 28px no-repeat, var(--grain), var(--fibre), var(--color-accent-3); }
+  .gift-tag--coral { --tag-bg: var(--color-accent-3); }
   /* flipping a tag to its back (landing terms) */
   .tag-face { display: grid; gap: var(--space-md); animation: tag-flip var(--dur-long) var(--ease-out) both; }
 
@@ -168,7 +169,7 @@
   .starter { text-align: left; min-height: 48px; padding: var(--space-xs) var(--space-md); border-radius: var(--radius-stock); border: 1px dashed var(--color-muted); background: transparent; color: var(--color-ink); font: 500 1rem/1.35 var(--font-body); cursor: pointer; }
 
   /* reveal: sealed kraft envelope (prototype reveal.html) */
-  .env { position: relative; overflow: hidden; display: grid; gap: var(--space-sm); justify-items: center; text-align: center; padding: var(--space-xl) var(--space-lg); border-radius: var(--radius-card); background: var(--grain), var(--fibre), var(--color-kraft); color: var(--color-ink); box-shadow: var(--shadow-card); }
+  .env { position: relative; overflow: hidden; display: grid; gap: var(--space-sm); justify-items: center; text-align: center; padding: var(--space-xl) var(--space-lg); border-radius: var(--radius-card); background: var(--grain), var(--fibre), var(--env, var(--color-kraft)); color: var(--env-ink, var(--color-ink)); box-shadow: var(--shadow-card); }
   .env::before { content: ""; position: absolute; inset: 0 0 auto 0; height: 46%; background: color-mix(in oklab, var(--color-ink) 9%, transparent); clip-path: polygon(0 0, 100% 0, 50% 100%); }
   .env > * { position: relative; }
   .env--open { padding: var(--space-md) var(--space-lg) var(--space-xl); }
@@ -245,7 +246,7 @@
   .sw input { appearance: none; width: 52px; height: 32px; flex: none; border-radius: var(--radius-pill); background: var(--color-paper-3); border: 1px solid var(--color-muted); position: relative; cursor: pointer; margin: 0; transition: background-color var(--dur-micro) var(--ease-snap); }
   .sw input::after { content: ""; position: absolute; top: 3px; left: 3px; width: 24px; height: 24px; border-radius: 50%; background: var(--color-ink); transition: translate var(--dur-short) var(--ease-out); }
   .sw input:checked { background: var(--color-accent); }
-  .sw input:checked::after { translate: 20px 0; }
+  .sw input:checked::after { translate: 20px 0; background: var(--color-accent-ink); }
   .sw input:disabled { opacity: .55; cursor: not-allowed; }
   .lock { padding: var(--space-sm) var(--space-md); border-radius: var(--radius-stock); background: var(--color-paper-3); color: var(--color-ink-2); font-size: var(--text-sm); line-height: 1.4; }
   .wish { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-xs); }

@@ -149,7 +149,7 @@ function InviteStep({ code }: { code: string }) {
           <>
             <p className="small">{g.drawState !== "open" ? "Names have been drawn. Once an admin approves you, you'll get someone to give to." : "An admin of the group approves new people before they join."}</p>
             {refused && <Alert role="alert"><AlertDescription>{refused.message}</AlertDescription></Alert>}
-            <Button type="button" onClick={join} disabled={busy}>{busy ? "Sending…" : `Ask to join ${g.name}`}</Button>
+            <Button type="button" className="py-2 [overflow-wrap:anywhere]" onClick={join} disabled={busy}>{busy ? "Sending…" : `Ask to join ${g.name}`}</Button>
           </>
         ) : (
           <>
