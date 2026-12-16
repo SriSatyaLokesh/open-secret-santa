@@ -172,7 +172,6 @@ describe("guess results at the party reveal", () => {
   const msg = (t: T, i: number, ok: number) => sql("INSERT INTO messages (id, assignment_id, sender_role, kind, guess_correct, created_at) VALUES (?, ?, 'giftee', 'guess', ?, 'x')", crypto.randomUUID(), `${t.id}-${(i + 5) % 6}`, ok).run();
   const results = async (n = 6) => {
     const t = await drawn(n, "party");
-    await sql("UPDATE groups SET show_guesses = 1 WHERE id = ?", t.id).run();
     await msg(t, 1, 0); await msg(t, 1, 1); await msg(t, 2, 0);
     await guessed(t, 1);
     await sql("UPDATE group_members SET game_opt_out = 1 WHERE group_id = ? AND user_id = ?", t.id, t.u[3].id).run();
@@ -186,6 +185,18 @@ describe("guess results at the party reveal", () => {
       const pairs = (await wall(t, x)).body.pairs as any[];
       expect([1, 2, 3, 4].map((i) => pairs.find((p) => p.giftee.id === t.u[i].id).guesses)).toEqual([2, null, null, null]);
     }
+  });
+
+  it("a solver who opts out reads as no result, and leaves the count", async () => {
+    const t = await results();
+    await guessed(t, 2);
+    expect((await api(t.u[0], "GET", `/api/groups/${t.id}`)).body.guessed).toEqual({ found: 2, total: 6 });
+    await sql("UPDATE group_members SET game_opt_out = 1 WHERE group_id = ? AND user_id = ?", t.id, t.u[1].id).run();
+    expect((await api(t.u[0], "GET", `/api/groups/${t.id}`)).body.guessed).toEqual({ found: 1, total: 6 });
+    await reveal(t);
+    const pairs = (await wall(t)).body.pairs as any[];
+    expect([1, 2].map((i) => pairs.find((p) => p.giftee.id === t.u[i].id).guesses)).toEqual([null, 1]);
+    expect((await api(t.u[0], "GET", `/api/groups/${t.id}`)).body.guessed).toBeNull();
   });
 
   it("one hidden Santa still hides everything", async () => {
@@ -226,7 +237,11 @@ describe("guess results at the party reveal", () => {
     };
     const undrawn = await createUser("U");
     const r = await api(undrawn, "POST", "/api/groups", { name: "P", budgetMin: 1, budgetMax: 2, exchangeDate: "2026-12-24", revealMode: "party" }, deps);
-    const cases = [await mk("private"), await mk("none"), await mk("party", 0)];
+    const off = await mk("party");
+    await sql("UPDATE groups SET game_on = 0 WHERE id = ?", off.id).run();
+    const small = await drawn(5, "party");
+    await sql("UPDATE groups SET show_guesses = 1 WHERE id = ?", small.id).run();
+    const cases = [await mk("private"), await mk("none"), await mk("party", 0), off, small];
     for (const t of cases) expect((await api(t.u[0], "GET", `/api/groups/${t.id}`)).body.guessed).toBeNull();
     expect((await api(undrawn, "GET", `/api/groups/${r.body.id}`)).body.guessed).toBeNull();
   });

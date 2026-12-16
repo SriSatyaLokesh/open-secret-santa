@@ -1,6 +1,6 @@
 import { Hono, type Context } from "hono";
 import type { AppEnv } from "./env";
-import { isOverdue, LATE_AT, namesHidden } from "./gifts";
+import { isOverdue, LATE_AT, namesHidden, RESULTS_SHOWN } from "./gifts";
 import { fail } from "./http";
 import { can, requirePermission } from "./rbac";
 import { abortIf, repairStatements } from "./repair";
@@ -215,8 +215,9 @@ const draw = (c: Context<G>) => c.env.DB.prepare("SELECT draw_state s FROM group
 groups.get("/api/groups/:id", async (c) => {
   const g = await c.env.DB.prepare(
     `SELECT id, name, code, budget_min budgetMin, budget_max budgetMax, house_rules houseRules, exchange_date exchangeDate, timezone, reveal_at revealAt, game_on gameOn, reveal_mode revealMode, theme, draw_state drawState, participants_at_draw p, group_type groupType, reveal_date revealDate, grace_days graceDays, hints_at hintsAt, ${LATE_AT} lateAt, (SELECT count(*) FROM group_members WHERE group_id = groups.id) memberCount, ` +
-    // Only a count before the reveal, never which giftees; set only where the wall will show results.
-    "CASE WHEN reveal_mode = 'party' AND show_guesses = 1 AND game_on = 1 AND participants_at_draw >= 6 THEN (SELECT count(guessed_correct_at) FROM assignments WHERE group_id = groups.id) END gf, (SELECT count(*) FROM assignments WHERE group_id = groups.id) gt FROM groups WHERE id = ?",
+    // Only a count before the reveal (the wall carries the results after), never which giftees; opted-out solvers don't count.
+    `CASE WHEN ${RESULTS_SHOWN} AND draw_state <> 'revealed' THEN (SELECT count(guessed_correct_at) FROM assignments a WHERE group_id = groups.id AND NOT EXISTS (SELECT 1 FROM group_members WHERE group_id = a.group_id AND user_id = a.giftee_id AND game_opt_out = 1)) END gf,`
+    + " (SELECT count(*) FROM assignments WHERE group_id = groups.id) gt FROM groups WHERE id = ?",
   ).bind(c.req.param("id")).first<any>();
   const { p, gameOn, gf, gt, ...rest } = g;
   return c.json({ ...rest, gameOn: !!gameOn, guessed: gf == null ? null : { found: gf, total: gt }, role: c.var.role, certificate: p == null ? null : { participants: p } });
