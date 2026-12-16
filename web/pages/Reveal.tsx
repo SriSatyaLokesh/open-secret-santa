@@ -3,9 +3,11 @@ import { Link, useParams } from "react-router-dom";
 import { api, ApiError, fmtDate, hasLink, loadTrouble } from "../api";
 import { plannedAt } from "../lib/dates";
 import { GiftTag } from "../components/GiftTag";
+import { SantaGraph } from "../components/SantaGraph";
 import { Topbar } from "../components/Topbar";
 import { useGroupTheme } from "../components/ThemePicker";
 import { GroupLink, GroupTabs, type Group as FullGroup } from "./Group";
+import type { Pair } from "../lib/chains";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -14,9 +16,8 @@ import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Textarea } from "@/components/ui/textarea";
 
-type Group = Pick<FullGroup, "id" | "name" | "revealAt" | "timezone" | "drawState" | "role" | "revealMode" | "theme" | "groupType" | "revealDate" | "graceDays">;
+type Group = Pick<FullGroup, "id" | "name" | "revealAt" | "timezone" | "drawState" | "role" | "revealMode" | "theme" | "groupType" | "revealDate" | "graceDays" | "guessed">;
 type Santa = { id: string; name: string } | null;
-type Pair = { santa: { id: string; name: string }; giftee: { id: string; name: string } };
 type Detective = { name: string; guesses: number };
 type Gift = { receivedAt: string | null; thanked: boolean };
 /** sealed: not revealed yet. none: no envelope for this person (no match, or not drawn). */
@@ -83,7 +84,8 @@ export default function Reveal() {
       <Topbar>{head && <GroupLink id={id} name={head.name} />}</Topbar>
       <main id="main" tabIndex={-1} className="grid gap-(--space-lg) min-w-0">
         {head && <GroupTabs group={{ ...head, id }} current="reveal" />}
-        <div className="grid gap-6 w-full max-w-[720px]">{body}</div>
+        {/* A 720px column, except the reveal graph, which takes the full width. */}
+        <div className="grid gap-6 w-full min-w-0 *:w-full *:max-w-[720px] [&>.wall]:max-w-none">{body}</div>
       </main>
     </div>
   );
@@ -115,7 +117,7 @@ export default function Reveal() {
         <h1>There's no envelope for you here</h1>
         <p className="lede">Envelopes go to everyone in the draw once names are drawn.</p>
       </section></Card>
-      {group.revealMode === "party" && group.drawState === "revealed" && <Wall pairs={data.wall} />}
+      {group.revealMode === "party" && group.drawState === "revealed" && <SantaGraph pairs={data.wall} />}
       </>,
     );
 
@@ -133,6 +135,7 @@ export default function Reveal() {
           : !waiting ? `Planned for ${fmtDate(group.revealDate!)}, once the organizer approves.`
           : admin ? `You can reveal everyone's Santa from the Overview. If no admin does, ${auto}`
           : `If they don't reveal it, ${auto}`}</p>
+        {group.guessed && <p className="font-semibold tabular-nums">{group.guessed.found} of {group.guessed.total} have guessed their Santa</p>}
         {waiting && admin && <Button asChild><Link to={`/g/${id}/admin`}>Go to the Overview</Link></Button>}
       </div>,
     );
@@ -180,30 +183,12 @@ export default function Reveal() {
           <h1 ref={nameRef} tabIndex={-1} className="big" aria-describedby="santa-was">{santa.name}</h1>
         </GiftTag>
       </div>
-      {group.revealMode === "party" && group.drawState === "revealed" && <Wall pairs={data.wall} />}
+      {group.revealMode === "party" && group.drawState === "revealed" && <SantaGraph pairs={data.wall} />}
       <div className="grid gap-6 d:grid-cols-2 items-start">
         <ThankYou url={url} santa={santa.name} gift={data.gift} />
         <Leaderboard url={url} board={data.board} optIn={data.optIn} reload={() => load()} />
       </div>
     </>,
-  );
-}
-
-/** Party mode: all pairs, or one fixed line (the server sends null whatever the number of hidden Santas). */
-function Wall({ pairs }: { pairs: Pair[] | null }) {
-  return (
-    <Card asChild className="grid gap-3"><section aria-labelledby="wall-h">
-      <h2 id="wall-h">Who gave to whom</h2>
-      {!pairs ? <p className="small">Some Santas are staying secret, so everyone sees only their own.</p> : (
-        <ul className="grid list-none m-0 p-0">
-          {pairs.map((p) => (
-            <li key={p.giftee.id} className="min-h-11 py-2 border-t border-rule first:border-t-0 [overflow-wrap:anywhere]">
-              {p.santa.name} <span className="text-ink-2">gave to</span> {p.giftee.name}
-            </li>
-          ))}
-        </ul>
-      )}
-    </section></Card>
   );
 }
 

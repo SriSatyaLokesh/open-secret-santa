@@ -24,6 +24,8 @@ export type Group = {
   drawState: "open" | "drawn" | "locked" | "revealed"; memberCount: number; role: "admin" | "member";
   certificate: { participants: number } | null;
   groupType: "in_person" | "remote"; revealDate: string | null; graceDays: number; hintsAt: string | null; lateAt: string;
+  /** Only between the draw and the reveal, and only when everyone will see the results. */
+  guessed: { found: number; total: number } | null;
 };
 /** What every tab gets: the group, and a way to re-read it after a change (draw, settings, reveal). */
 export type TabProps = { group: Group; reload: () => Promise<unknown> | void };

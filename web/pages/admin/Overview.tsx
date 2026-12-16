@@ -161,6 +161,7 @@ export function Overview({ group, reload }: TabProps) {
       {(group.drawState === "drawn" || group.drawState === "locked") && (
         <section className="grid gap-2 content-start">
           <h2>{none ? "End the game" : "Reveal"}</h2>
+          {group.guessed && <p className="tabular-nums">{group.guessed.found} of {group.guessed.total} have guessed their Santa</p>}
           {confirm === "reveal"
             ? confirmBox(none ? "End the game now? Hints and guesses stop, and nobody's Santa is shown. This can't be undone."
                 : `Reveal everyone's Santa now? This ends the game${due ? "" : " early"} and can't be undone. You'll find out your own Santa too.`,
@@ -185,6 +186,7 @@ export function Overview({ group, reload }: TabProps) {
         </section>
       )}
       {group.drawState === "revealed" && <p className="small span-all" role="status">{none ? "The game has ended." : "Revealed. Everyone can see their Santa now."}</p>}
+      {group.drawState === "revealed" && group.revealMode === "party" && <Button asChild className="justify-self-start span-all"><Link to={`/g/${gid}/reveal`}>See who gave to whom</Link></Button>}
 
       {!!board.missingAddress?.length && (
         <section className="grid gap-2 content-start" aria-labelledby="na-h">
