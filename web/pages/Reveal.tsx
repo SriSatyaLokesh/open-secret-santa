@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type CSSProperties, type FormEvent, type ReactNode } from "react";
 import { Link, useParams } from "react-router-dom";
 import { api, ApiError, fmtDate, hasLink, loadTrouble } from "../api";
+import { burst } from "../lib/burst";
 import { plannedAt } from "../lib/dates";
 import { GiftTag } from "../components/GiftTag";
 import { RevealCards } from "../components/RevealCards";
@@ -71,6 +72,8 @@ export default function Reveal() {
     }, 60_000);
     return () => clearInterval(t);
   }, [data]);
+  const stopBurst = useRef<() => void>(undefined);
+  useEffect(() => () => stopBurst.current?.(), [url]);
   useEffect(() => { if (opened) nameRef.current?.focus(); }, [opened]);
   useEffect(() => { document.title = `Reveal${data ? ` · ${data.group.name}` : ""} · Secret Santa`; }, [data?.group.name]);
   // When the sealed envelope opens by itself, move focus to its heading so the change is heard.
@@ -166,7 +169,7 @@ export default function Reveal() {
       <div className="env">
         <h1 id="env-h" tabIndex={-1}>Your Santa has something to tell you</h1>
         <p>{group.revealMode === "party" ? "Open it when you're ready." : "Open it when you're ready. Nobody else can see this."}</p>
-        <Button type="button" onClick={() => setOpened(true)}>Open it</Button>
+        <Button type="button" onClick={(e) => { stopBurst.current = burst(theme ?? "hum", e.currentTarget.parentElement!); setOpened(true); }}>Open it</Button>
       </div>,
     );
 

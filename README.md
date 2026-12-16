@@ -38,7 +38,7 @@ It was built for Indian office teams ("Chris Mom" / Kris Kringle games over What
 - **Hint & Guess.** Your Santa sends anonymous hints in a private thread. You guess who it is from the member list, and the server tells you if you're right. Messages and guesses are capped, so it stays a game. (Groups of 6 or more.)
 - **Matched with people you've worked with.** Members list their projects and pick a team, and the draw pairs people by project and team first, then project, then team, when it can, so your Santa has something to go on.
 - **Three reveal modes.** Private (you see only your own Santa), party (everyone sees every pair), or no reveal (you only find out by guessing).
-- **Group themes.** Hum, Christmas, Diwali or Winter, in light and dark.
+- **Group themes.** Hum, Christmas, Diwali or Winter, in light and dark. Hum is plain. The others dress the group's pages and its invite: colours, a page pattern, a decorated header (garland and lights, marigolds and lamps, or icicles and snow), gift tags, the reveal envelope, and confetti, fireworks or a flurry of snow when it opens. With reduced motion on, nothing moves.
 
 **Nobody gets left out**
 - Gift status is tracked on both sides: sent, received, confirmed.

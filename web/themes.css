@@ -73,6 +73,21 @@
   @variant dark { --primary: var(--color-accent); --primary-foreground: var(--color-accent-ink); --color-accent-deep: oklch(0% 0 0 / 0.4); }
 }
 :root[data-group-theme] .env .text-ink { color: var(--env-ink); }
+/* The sealed envelope: a flap with a drawn edge, and a wax seal on its point. The seal is in the grid, above the text, so it can't cover it. */
+:root[data-group-theme] .env {
+  --seal-size: 76px; --seal-top: 44px;
+  @media (min-width: 720px) { --seal-size: 92px; --seal-top: 88px; }
+  &::before { background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 600 180' preserveAspectRatio='none'%3E%3Cpath d='M0 0H600L300 180Z' fill-opacity='.13'/%3E%3Cpath d='M0 0L300 180L600 0' fill='none' stroke='%23fff' stroke-opacity='.27' stroke-width='2' vector-effect='non-scaling-stroke'/%3E%3C/svg%3E") center / 100% 100% no-repeat; clip-path: none; }
+  &.env--open::before { transform: scaleY(-1); }
+  &:not(.env--open) {
+    padding-top: var(--seal-top);
+    &::before { height: calc(var(--seal-top) + var(--seal-size) / 2); }
+    &::after { content: ""; order: -1; z-index: 1; width: var(--seal-size); height: var(--seal-size); margin-bottom: var(--space-sm); border-radius: 50%; background: var(--seal-art) center / 100% 100% no-repeat var(--seal); box-shadow: 0 4px 0 oklch(0% 0 0 / 0.2); outline: 2px solid oklch(0% 0 0 / 0.2); outline-offset: -9px; }
+  }
+}
+:root[data-group-theme="christmas"] .env { --seal-art: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='-46 -46 92 92'%3E%3Cg transform='translate(0 -6) scale(.9)'%3E%3Cpath d='M-2 4L-16 34L-7 31L-3 38L4 6ZM2 4L16 34L7 31L3 38L-4 6Z' fill='%238e1b22'/%3E%3Cpath d='M0 0C-10-18-34-20-34-4C-34 12-12 12 0 2C12 12 34 12 34-4C34-20 10-18 0 0Z' fill='%23cf3034'/%3E%3Cpath d='M-6-1C-14-9-26-10-27-3C-25 4-14 4-6 1ZM6-1C14-9 26-10 27-3C25 4 14 4 6 1Z' fill='%238e1b22'/%3E%3Crect x='-7' y='-7' width='14' height='15' rx='5' fill='%23cf3034'/%3E%3Cpath d='M-3-4V4' stroke='%23fff' stroke-opacity='.5' stroke-width='2' stroke-linecap='round'/%3E%3C/g%3E%3C/svg%3E"); }
+:root[data-group-theme="diwali"] .env { --seal-art: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='-46 -46 92 92'%3E%3CradialGradient id='g'%3E%3Cstop stop-color='%23ffd978' stop-opacity='.85'/%3E%3Cstop offset='1' stop-color='%23ffb02e' stop-opacity='0'/%3E%3C/radialGradient%3E%3Cg transform='translate(0 8) scale(1.15)'%3E%3Ccircle cy='-12' r='30' fill='url(%23g)'/%3E%3Cpath d='M0-30C9-18 9-8 0-3C-9-8-9-18 0-30Z' fill='%23ff9d1c'/%3E%3Cpath d='M0-20C4-13 4-8 0-4C-4-8-4-13 0-20Z' fill='%23fff3b0'/%3E%3Cpath d='M-20-4H20C18 9 9 14 0 14S-18 9-20-4Z' fill='%23c96a1b'/%3E%3Cpath d='M-20-4H20C19 0 10 2 0 2S-19 0-20-4Z' fill='%23f2b441'/%3E%3Cpath d='M-12 6Q0 12 12 6' stroke='%23f9d77e' stroke-width='2' fill='none' stroke-dasharray='1 4' stroke-linecap='round'/%3E%3C/g%3E%3C/svg%3E"); }
+:root[data-group-theme="winter"] .env { --seal-art: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='-46 -46 92 92'%3E%3Cpath d='M0-26V26M-22-13L22 13M-22 13L22-13M-7-23L0-16L7-23M-7 23L0 16L7 23M-23-5L-14-8L-16-17M23 5L14 8L16 17M-23 5L-14 8L-16 17M23-5L14-8L16-17' fill='none' stroke='%232c6ca8' stroke-width='3.4' stroke-linecap='round'/%3E%3C/svg%3E"); }
 
 /* The header: a full-width band, with the decoration (GroupShell) behind its content. Negative z-index stays inside
    .ghead's stacking context, so it paints over the band and under everything else. */

@@ -21,6 +21,11 @@ describe.each(["christmas", "diwali", "winter"] as const)("festoon %s", (theme) 
     expect(counts[2]).toBeGreaterThan(counts[0]);
   });
 
+  it("keeps the same flakes when the header is resized", () => {
+    const narrow = festoon(theme, 320).snow;
+    expect(festoon(theme, 1920).snow.slice(0, narrow.length)).toEqual(narrow);
+  });
+
   it("snows only in winter, at most 46 flakes", () => {
     for (const w of WIDTHS) {
       const n = festoon(theme, w).snow.length;

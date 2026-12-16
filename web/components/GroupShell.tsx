@@ -34,7 +34,7 @@ function Decoration({ theme, full }: { theme: FestiveTheme; full?: boolean }) {
     const at = (scale: number) => Math.round(Math.max(width, 240) / scale);
     const w = at(full ? 1 : 0.6), wEdge = at(full ? 1 : 0.7);
     const a = festoon(theme, w);
-    return { top: a.top, edge: festoon(theme, wEdge).edge, w, wEdge, snow: a.snow.slice(0, Math.round(width / 16)) };
+    return { top: a.top, edge: (wEdge === w ? a : festoon(theme, wEdge)).edge, w, wEdge, snow: a.snow.slice(0, Math.round(width / 16)) };
   }, [theme, full, width]);
   // dangerouslySetInnerHTML is safe here: festoon() builds the markup from a theme key and a number, never from anything typed.
   return (

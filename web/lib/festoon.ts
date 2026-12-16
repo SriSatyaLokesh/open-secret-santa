@@ -104,8 +104,9 @@ export function festoon(theme: FestiveTheme, width: number): Festoon {
     edge = hill(30, 22, "#fff", 0.32) + hill(42, 16, "var(--color-paper)");
   }
 
+  const s = random(13); // its own stream: the garland uses more numbers on a wider header, which would reshuffle the flakes
   const snow = theme !== "winter" ? [] : range(Math.min(46, Math.round(W / 16))).map(() => ({
-    size: r1(2 + r() * 5), left: r1(r() * 100), duration: r1(6 + r() * 8), delay: -r1(r() * 14),
+    size: r1(2 + s() * 5), left: r1(s() * 100), duration: r1(6 + s() * 8), delay: -r1(s() * 14),
   }));
   return { top, edge, snow };
 }
