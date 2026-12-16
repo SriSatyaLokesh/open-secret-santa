@@ -1,7 +1,8 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { useNavigate } from "react-router-dom";
-import { api, ApiError, capMessage, loadTrouble, inr, range, said, type Me, type Poll } from "../api";
+import { api, ApiError, capMessage, fmtDate, loadTrouble, inr, range, said, type Me, type Poll } from "../api";
 import { GiftTag } from "../components/GiftTag";
+import { todayIn } from "../lib/dates";
 import { SELECT } from "../lib/utils";
 import type { TabProps } from "./Group";
 import { Alert } from "@/components/ui/alert";
@@ -85,6 +86,8 @@ function CardForm({ me, mine, projects: allProjects, members, gift, group, locke
   const [flags, setFlags] = useState({ sitOut: mine.sitOut, gameOptOut: mine.gameOptOut, leaderboardOptIn: mine.leaderboardOptIn, keepSecret: mine.keepSecret });
   const [share, setShare] = useState(mine.cardShare);
   const [satOut, setSatOut] = useState(mine.sitOut); // as saved, for the note under the heading
+  const remote = group.groupType === "remote";
+  const [hasAddress, setHasAddress] = useState(!!mine.card.address.trim()); // as saved, for the notice
   const [wish, setWish] = useState(mine.wishlist);
   const [open, setOpen] = useState("projects");
   const [status, setStatus] = useState<"" | "dirty" | "saving" | "saved" | "error">("");
@@ -107,6 +110,7 @@ function CardForm({ me, mine, projects: allProjects, members, gift, group, locke
         ...(!locked && { projects, neverPair: never, sitOut: flags.sitOut }),
       });
       if (!locked) setSatOut(flags.sitOut);
+      setHasAddress(!!card.address.trim());
       setStatus("saved");
     } catch (e) {
       if (e instanceof ApiError && e.code === "group_locked") {
@@ -130,7 +134,7 @@ function CardForm({ me, mine, projects: allProjects, members, gift, group, locke
     ), !!(card.about || card.allergies || card.pleaseNo)],
     ["address", "Address", "santa", (
       <div key="ad" className="grid gap-1 min-w-0"><Label htmlFor="address">Where should a gift be sent?</Label>
-        <Textarea {...field("address")} placeholder="Optional, add it only if gifts will be posted" aria-describedby="ad-help" />
+        <Textarea {...field("address")} placeholder={remote ? "Where your Santa should ship your gift" : "Optional, add it only if gifts will be posted"} autoComplete="street-address" aria-describedby="ad-help" />
         <p id="ad-help" className="text-sm text-muted">It is deleted 30 days after the reveal.</p>
         <fieldset className="grid min-w-0 mt-3" aria-describedby="cs-help">
           <legend className="font-semibold mb-1">Who can see your card and wishlist</legend>
@@ -172,8 +176,8 @@ function CardForm({ me, mine, projects: allProjects, members, gift, group, locke
   const sees = (w: Who) => (w === "santa" ? SANTA_SEES[share][0] : SEES[w]);
   const side = (k: string, who: Who | null) => (locked && (k === "projects" || k === "never") ? "Locked" : who ? short[who] : "");
   const railName = (k: string, t: string) => (k === "about" ? "About me" : t);
-  const goTo = (k: string) => { setOpen(k); document.getElementById(`sec-${k}`)?.scrollIntoView({ block: "start" });
-    requestAnimationFrame(() => document.querySelector<HTMLElement>(`#sec-${k} > summary`)?.focus());
+  const goTo = (k: string, focus = `#sec-${k} > summary`) => { setOpen(k); document.getElementById(`sec-${k}`)?.scrollIntoView({ block: "start" });
+    requestAnimationFrame(() => document.querySelector<HTMLElement>(focus)?.focus());
   };
 
   return (
@@ -203,7 +207,14 @@ function CardForm({ me, mine, projects: allProjects, members, gift, group, locke
           <div className="alert" role="alert"><p><strong>Your card did not save.</strong> {saveError}</p>
             <Button type="button" variant="secondary" size="sm" onClick={save}>Try saving again</Button></div>
         )}
-        {gift && <Received gid={gid} gift={gift} reload={reloadGift} />}
+        {remote && !hasAddress && group.drawState !== "revealed" && (
+          <Alert role="region" aria-labelledby="addr-h">
+            <h2 id="addr-h" className="text-md">Add your address so your gift can reach you</h2>
+            <p className="muted">Only your Santa sees it, unless you share your card.</p>
+            <Button type="button" variant="secondary" size="sm" onClick={() => goTo("address", "#address")}>Add my address</Button>
+          </Alert>
+        )}
+        {gift && <Received gid={gid} gift={gift} remote={remote} wrapped={remote && todayIn(group.timezone) < group.exchangeDate ? `Keep it wrapped until ${fmtDate(group.exchangeDate)}.` : ""} reload={reloadGift} />}
         <div className="grid gap-3">
           {all.map(([k, t, who, body, ok]) => (
             <details key={k} id={`sec-${k}`} className="acc" open={open === k}
@@ -493,7 +504,8 @@ function BudgetPoll({ gid, reloadGroup }: { gid: string; reloadGroup: () => void
   );
 }
 
-function Received({ gid, gift, reload }: { gid: string; gift: MyGift; reload: () => void }) {
+/** `wrapped`: the line that asks to keep a shipped gift closed, "" from exchange day on. */
+function Received({ gid, gift, remote, wrapped, reload }: { gid: string; gift: MyGift; remote: boolean; wrapped: string; reload: () => void }) {
   const [asking, setAsking] = useState(false);
   const [returned, setReturned] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -507,7 +519,7 @@ function Received({ gid, gift, reload }: { gid: string; gift: MyGift; reload: ()
     return (
       <Card asChild className="grid gap-2 bg-[color-mix(in_oklab,var(--color-mint)_30%,var(--color-card))]"><section aria-labelledby="got-h">
         <h2 id="got-h">You got your gift</h2>
-        <p>Your Santa can see that it arrived. Who they are stays a secret until the reveal.</p>
+        <p>{wrapped} Your Santa can see that it arrived. Who they are stays a secret until the reveal.</p>
       </section></Card>
     );
   const confirm = (e: FormEvent<HTMLFormElement>) => {
@@ -519,7 +531,8 @@ function Received({ gid, gift, reload }: { gid: string; gift: MyGift; reload: ()
   return (
     <Card asChild className="grid gap-4"><section aria-labelledby="arr-h">
       <div className="grid gap-1">
-        <h2 id="arr-h">Did your gift arrive?</h2>
+        <h2 id="arr-h">Did your {remote ? "parcel" : "gift"} arrive?</h2>
+        {wrapped && <p>{wrapped}</p>}
         <p className="muted">{gift.state === "sent" ? "Your Santa says it's on its way." : "You can tap this even if your Santa hasn't marked it as sent."}</p>
       </div>
       {gift.hintOnSend && <p className="hintnote">A hint from your Santa: {gift.hintOnSend}</p>}
@@ -536,7 +549,7 @@ function Received({ gid, gift, reload }: { gid: string; gift: MyGift; reload: ()
       ) : <Button variant="secondary" className="justify-self-start" type="button" autoFocus={returned} onClick={() => setAsking(true)}>I got it</Button>}
       {gift.canRequestBackup && (
         <div className="grid gap-2 border-t border-rule pt-4">
-          <p className="muted">The swap is close and nothing has arrived. The organizer can arrange a backup gift without learning who your Santa is.</p>
+          <p className="muted">{!remote ? "The swap is close and nothing has arrived." : wrapped ? "Gifts are opened soon and nothing has arrived." : "Nothing has arrived yet."} The organizer can arrange a backup gift without learning who your Santa is.</p>
           <Button variant="secondary" size="sm" className="justify-self-start" type="button" disabled={busy} onClick={() => post("backup-request")}>Request a backup gift</Button>
         </div>
       )}

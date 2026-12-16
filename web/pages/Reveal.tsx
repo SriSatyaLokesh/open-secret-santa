@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
-import { useParams } from "react-router-dom";
-import { api, ApiError, hasLink, loadTrouble } from "../api";
+import { Link, useParams } from "react-router-dom";
+import { api, ApiError, fmtDate, hasLink, loadTrouble } from "../api";
+import { plannedAt } from "../lib/dates";
 import { GiftTag } from "../components/GiftTag";
 import { Topbar } from "../components/Topbar";
 import { useGroupTheme } from "../components/ThemePicker";
@@ -13,7 +14,7 @@ import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Textarea } from "@/components/ui/textarea";
 
-type Group = Pick<FullGroup, "id" | "name" | "revealAt" | "timezone" | "drawState" | "role" | "revealMode" | "theme">;
+type Group = Pick<FullGroup, "id" | "name" | "revealAt" | "timezone" | "drawState" | "role" | "revealMode" | "theme" | "groupType" | "revealDate" | "graceDays">;
 type Santa = { id: string; name: string } | null;
 type Pair = { santa: { id: string; name: string }; giftee: { id: string; name: string } };
 type Detective = { name: string; guesses: number };
@@ -23,8 +24,8 @@ type Data = { group: Group; santa: Santa | "sealed" | "none" | "hidden-group" | 
 
 const or409 = <T,>(p: Promise<T>, v: T) => p.catch((e: ApiError) => { if (e.status === 409 || e.status === 404) return v; throw e; });
 
-function toGo(revealAt: string) {
-  const ms = Math.max(0, Date.parse(revealAt) - Date.now());
+function toGo(at: number) {
+  const ms = Math.max(0, at - Date.now());
   const d = Math.floor(ms / 864e5), h = Math.floor((ms % 864e5) / 36e5);
   return ms ? `${d} ${d === 1 ? "day" : "days"}, ${h} ${h === 1 ? "hour" : "hours"} left` : "Any moment now";
 }
@@ -60,11 +61,11 @@ export default function Reveal() {
     ]).then(([group, santa, board, gift, me, wall]) => setData({ group, santa, wall, board, gift, optIn: me.leaderboardOptIn }), (e) => { if (!quiet) setFailed(e); });
   };
   useEffect(() => load(), [url]);
-  // Each minute: redraw the countdown, and once revealAt has passed, ask again so the envelope can open.
+  // Each minute: redraw the countdown, and once the planned moment has passed, ask again so the envelope can open.
   useEffect(() => {
     const t = setInterval(() => {
       tick((n) => n + 1);
-      if (data?.santa === "sealed" && Date.now() >= Date.parse(data.group.revealAt)) load(true);
+      if (data?.santa === "sealed" && Date.now() >= plannedAt(data.group)) load(true);
     }, 60_000);
     return () => clearInterval(t);
   }, [data]);
@@ -120,10 +121,19 @@ export default function Reveal() {
 
   if (santa === "sealed") {
     const when = new Date(group.revealAt).toLocaleString("en-IN", { weekday: "long", day: "numeric", month: "long", hour: "numeric", minute: "2-digit", timeZone: group.timezone, timeZoneName: "short" });
+    const remote = group.groupType === "remote", admin = group.role === "admin", none = group.revealMode === "none";
+    const waiting = remote && !none && Date.now() >= plannedAt(group); // the planned moment passed and nobody approved
+    const at = new Date(group.revealAt), timeZone = group.timezone;
+    const auto = `it opens by itself on ${at.toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric", timeZone })} at ${at.toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit", timeZone })}, ${timeZone.replace(/_/g, " ")} time.`;
     return shell(
       <div className="env">
-        <h1 className="tabular-nums">{toGo(group.revealAt)}</h1>
-        <p>{group.revealMode === "none" ? "This group doesn't reveal Santas. Only a correct guess shows yours." : `Your Santa's name is sealed until ${when}.`}</p>
+        <h1 className="tabular-nums">{waiting && Date.now() < Date.parse(group.revealAt) ? `Waiting for ${admin ? "an admin" : "the organizer"}` : toGo(none ? Date.parse(group.revealAt) : plannedAt(group))}</h1>
+        <p>{none ? "This group doesn't reveal Santas. Only a correct guess shows yours."
+          : !remote ? `Your Santa's name is sealed until ${when}.`
+          : !waiting ? `Planned for ${fmtDate(group.revealDate!)}, once the organizer approves.`
+          : admin ? `You can reveal everyone's Santa from the Overview. If no admin does, ${auto}`
+          : `If they don't reveal it, ${auto}`}</p>
+        {waiting && admin && <Button asChild><Link to={`/g/${id}/admin`}>Go to the Overview</Link></Button>}
       </div>,
     );
   }

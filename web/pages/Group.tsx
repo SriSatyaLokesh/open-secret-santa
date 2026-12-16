@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Link, Navigate, useParams } from "react-router-dom";
 import { api, ApiError, loadTrouble } from "../api";
 import { Topbar } from "../components/Topbar";
@@ -53,13 +53,23 @@ function ModeSwitch({ id, admin }: { id: string; admin: boolean }) {
   );
 }
 
+/** A strip of section links. On a phone it scrolls sideways, so bring the current one into view: the strip only, never the page, and with no animation. */
+function TabBar({ current, label, className = "", children }: { current: string; label: string; className?: string; children: ReactNode }) {
+  const ref = useRef<HTMLElement>(null);
+  useEffect(() => {
+    const nav = ref.current!, tab = nav.querySelector('[aria-current="page"]')?.getBoundingClientRect(), box = nav.getBoundingClientRect();
+    if (tab && (tab.left < box.left || tab.right > box.right)) nav.scrollLeft += tab.left - box.left - (box.width - tab.width) / 2;
+  }, [current]);
+  return <nav ref={ref} className={`tabbar ${className}`} aria-label={label}>{children}</nav>;
+}
+
 export function GroupTabs({ group, current }: { group: Pick<Group, "id" | "drawState" | "role">; current: string }) {
   const tabs = (
-    <nav className="tabbar" aria-label="Group sections">
+    <TabBar current={current} label="Group sections">
       {tabsFor(group).map((k) => (
         <Link key={k} to={k === "card" ? `/g/${group.id}` : `/g/${group.id}/${k}`} aria-current={k === current ? "page" : undefined}>{LABELS[k]}</Link>
       ))}
-    </nav>
+    </TabBar>
   );
   return group.role === "admin" ? <div className="grid gap-(--space-sm) min-w-0"><ModeSwitch id={group.id} admin={false} />{tabs}</div> : tabs;
 }
@@ -134,12 +144,12 @@ export function Group({ admin = false }: { admin?: boolean }) {
             <>
               <ModeSwitch id={id} admin />
               <div className="adminv">
-                <nav className="tabbar adminnav" aria-label="Admin sections">
+                <TabBar current={section} label="Admin sections" className="adminnav">
                   {(Object.keys(SECTIONS) as AdminSection[]).map((k) => {
                     const [label, Icon] = SECTIONS[k];
                     return <Link key={k} to={`/g/${id}/admin/${k}`} aria-current={k === section ? "page" : undefined}><Icon aria-hidden="true" size={18} />{label}</Link>;
                   })}
-                </nav>
+                </TabBar>
                 <div className="min-w-0">
                   {section === "overview" ? <Overview key={id} {...props} />
                     : section === "members" ? <Members key={id} {...props} />
@@ -166,7 +176,7 @@ export function Group({ admin = false }: { admin?: boolean }) {
         {current === "card" ? <MyCard key={id} {...props} />
           : current === "shared" ? <Shared key={id} {...props} />
           : current === "giftee" ? <Giftee key={id} {...props} />
-          : <Thread key={id} groupId={id} />}
+          : <Thread key={id} group={group} />}
       </main>
     </div>
   );

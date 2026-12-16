@@ -333,7 +333,7 @@
 
   /* card and giftee go two-column from the tablet width (the rest of `d:` waits for 900px) */
   @media (min-width: 720px) {
-    .only-m { display: none; }
+    .only-m { display: none !important; } /* utilities such as a button's inline-flex would win otherwise */
     .cgrid { grid-template-columns: 220px minmax(0, 1fr); grid-template-areas: "rail head" "rail tag" "rail main"; align-items: start; gap: var(--space-lg); }
     .cgrid > .rail { display: grid; gap: var(--space-sm); position: sticky; top: var(--space-lg); align-content: start; padding: var(--space-md); }
     .gwrap { grid-template-columns: minmax(0, 1fr) 240px; grid-template-areas: "head side" "tabs side" "panel side"; grid-template-rows: auto auto 1fr; column-gap: var(--space-lg); align-items: start; }
