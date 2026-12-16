@@ -9,7 +9,7 @@ const SEES: [string, string][] = [
   ["Your address", "You and your Santa, plus your project mates or the whole group if you choose to share your card. An admin can also open all cards to the whole group; your card says so when they do. In remote groups, admins also see who hasn't added one."],
   ["Who is buying something on your wishlist", "Only the Santa buying it. Never you."],
   ["Sitting out, and people you'd rather not draw", "Only you."],
-  ["Projects you've worked on", "Everyone in the group, because names are drawn with them."],
+  ["Projects you've worked on, and your team", "Everyone in the group, because names are drawn with them."],
   ["Hints and messages", "Only the two people in the pair."],
 ];
 
@@ -26,7 +26,7 @@ export function Privacy() {
 
         <section className="grid gap-2">
           <h2>What we store</h2>
-          <p>Your name and email from Google sign-in, the groups you join, and what you write on your card: projects, wishlist, about me, allergies, "please no" and your delivery address.</p>
+          <p>Your name and email from Google sign-in, the groups you join, and what you write on your card: projects, team, wishlist, about me, allergies, "please no" and your delivery address.</p>
         </section>
 
         <section className="grid gap-3">
