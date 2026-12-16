@@ -133,7 +133,7 @@ Fork the repo, set two secrets, deploy. You need a Cloudflare account (the free 
    - Authorized redirect URIs: `https://<worker>.<your-subdomain>.workers.dev/auth/google/callback` and `http://localhost:8787/auth/google/callback`
    - Scopes: `openid`, `email`, `profile`
    - Publish the consent screen to **In production**. In testing mode users are capped and sign-ins expire after 7 days.
-4. Store the credentials as secrets, then set `APP_URL` under `vars` in `wrangler.jsonc` to your Worker URL:
+4. Store the credentials as secrets, then set `APP_URL` under `vars` in `wrangler.jsonc` to your Worker URL. Use the same URL in the `og:` tags of `web/index.html` and `web/public/landing/index.html`, or link previews will show no image (`npm test` checks this):
    ```bash
    npx wrangler secret put GOOGLE_CLIENT_ID
    npx wrangler secret put GOOGLE_CLIENT_SECRET
