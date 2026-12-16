@@ -121,14 +121,14 @@ export default function Reveal() {
 
   if (santa === "sealed") {
     const when = new Date(group.revealAt).toLocaleString("en-IN", { weekday: "long", day: "numeric", month: "long", hour: "numeric", minute: "2-digit", timeZone: group.timezone, timeZoneName: "short" });
-    const remote = group.groupType === "remote", admin = group.role === "admin";
-    const waiting = remote && Date.now() >= plannedAt(group); // the planned moment passed and nobody approved
+    const remote = group.groupType === "remote", admin = group.role === "admin", none = group.revealMode === "none";
+    const waiting = remote && !none && Date.now() >= plannedAt(group); // the planned moment passed and nobody approved
     const at = new Date(group.revealAt), timeZone = group.timezone;
     const auto = `it opens by itself on ${at.toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric", timeZone })} at ${at.toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit", timeZone })}, ${timeZone.replace(/_/g, " ")} time.`;
     return shell(
       <div className="env">
-        <h1 className="tabular-nums">{waiting && Date.now() < Date.parse(group.revealAt) ? `Waiting for ${admin ? "an admin" : "the organizer"}` : toGo(plannedAt(group))}</h1>
-        <p>{group.revealMode === "none" ? "This group doesn't reveal Santas. Only a correct guess shows yours."
+        <h1 className="tabular-nums">{waiting && Date.now() < Date.parse(group.revealAt) ? `Waiting for ${admin ? "an admin" : "the organizer"}` : toGo(none ? Date.parse(group.revealAt) : plannedAt(group))}</h1>
+        <p>{none ? "This group doesn't reveal Santas. Only a correct guess shows yours."
           : !remote ? `Your Santa's name is sealed until ${when}.`
           : !waiting ? `Planned for ${fmtDate(group.revealDate!)}, once the organizer approves.`
           : admin ? `You can reveal everyone's Santa from the Overview. If no admin does, ${auto}`
