@@ -45,11 +45,30 @@ function arrow(from: { x: number; y: number }, to: { x: number; y: number }, tag
   return { d: `M${a} ${from.y}H${to.x + 18}Q${to.x} ${from.y} ${to.x} ${from.y - 18}V${b + 8}`, head: { x: to.x, y: b, turn: -90 }, tick: { x: to.x - 14, y: (from.y + b) / 2 } };
 }
 
+/** Gives each tag the largest type its whole name fits in (sizes in SantaGraph.css). */
+function fitNames(trail: HTMLElement) {
+  for (const tag of trail.querySelectorAll<HTMLElement>(".gt")) {
+    const name = tag.firstElementChild!;
+    for (const size of ["0", "1", "2"]) {
+      tag.dataset.size = size;
+      // Letters can reach a pixel or two past a line box; a hidden line is 11px or more.
+      if (name.scrollWidth <= name.clientWidth && name.scrollHeight <= name.clientHeight + 4) break;
+    }
+  }
+}
+
 function Trail({ chain: { people, links }, width, sel, near, onPick }:
   { chain: Chain; width: number; sel: string | null; near: (string | undefined)[]; onPick: (id: string) => void }) {
   const { tagW, w, h, at } = place(people.length, width);
+  const ref = useRef<HTMLDivElement>(null);
+  const names = people.map((p) => p.name).join("\n");
+  useLayoutEffect(() => {
+    const fit = () => { if (ref.current) fitNames(ref.current); };
+    fit();
+    document.fonts.ready.then(fit); // the first measure may have used the fallback font
+  }, [tagW, names]);
   return (
-    <div className="trail" role="group" aria-label="Who gave to whom, as a trail of tags" style={{ width: w, height: h }}>
+    <div ref={ref} className="trail" role="group" aria-label="Who gave to whom, as a trail of tags" style={{ width: w, height: h }}>
       <svg width={w} height={h} aria-hidden="true">
         {links.map((l, i) => {
           const { d, head, tick } = arrow(at[i], at[(i + 1) % people.length], tagW);
@@ -62,11 +81,11 @@ function Trail({ chain: { people, links }, width, sel, near, onPick }:
         })}
       </svg>
       {people.map((p, i) => (
-        <button key={p.id} type="button" title={p.name} aria-pressed={p.id === sel}
+        <button key={p.id} type="button" title={p.name} aria-current={p.id === sel || undefined}
           aria-label={links[i] ? `${p.name}, gave to ${links[i].giftee.name}` : p.name}
-          className={`gt ${p.name.length > 18 ? "long" : ""} ${p.id === sel ? "sel" : near.includes(p.id) ? "near" : ""}`}
+          className={`gt ${p.id === sel ? "sel" : near.includes(p.id) ? "near" : ""}`}
           style={{ left: at[i].x - tagW / 2, top: at[i].y - TAG_H / 2, width: tagW, height: TAG_H }}
-          onFocus={() => onPick(p.id)} onClick={() => onPick(p.id)}>
+          onFocus={(e) => { if (e.currentTarget.matches(":focus-visible")) onPick(p.id); }} onClick={() => onPick(p.id)}>
           <span>{p.name}</span>
         </button>
       ))}
@@ -100,6 +119,7 @@ function Graph({ pairs }: { pairs: Pair[] }) {
   const [sel, setSel] = useState<string | null>(null);
   const [width, setWidth] = useState(0);
   const box = useRef<HTMLDivElement>(null);
+  const say = useRef<HTMLParagraphElement>(null);
   useLayoutEffect(() => {
     const el = box.current!, fit = () => setWidth(el.clientWidth);
     fit();
@@ -107,6 +127,13 @@ function Graph({ pairs }: { pairs: Pair[] }) {
     ro.observe(el);
     return () => ro.disconnect();
   }, []);
+  // Keep the chosen tag clear of the status, whose height depends on the names.
+  useEffect(() => {
+    const tag = box.current!.querySelector<HTMLElement>(".gt.sel");
+    if (!tag) return;
+    tag.style.scrollMarginBottom = `${say.current!.offsetHeight + 16}px`;
+    tag.scrollIntoView({ block: "nearest" });
+  }, [sel]);
   // On the document: after a tap, some browsers leave focus outside the trail.
   useEffect(() => {
     const clear = (e: KeyboardEvent) => { if (e.key === "Escape") setSel(null); };
@@ -144,7 +171,7 @@ function Graph({ pairs }: { pairs: Pair[] }) {
             </figure>
           ))}
         </div>
-        <p className="sg-say" role="status">{said}</p>
+        <p ref={say} className="sg-say" role="status">{said}</p>
         <table className="sg-table" id="wall-t" tabIndex={-1}>
           <caption>The same details as a list. Each person is followed by the one they gave to.</caption>
           <thead><tr><th scope="col">Santa</th><th scope="col">Gave to</th>{results && <th scope="col">Did the giftee guess?</th>}</tr></thead>

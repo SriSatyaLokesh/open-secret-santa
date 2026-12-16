@@ -2,7 +2,7 @@ export type RevealModeValue = "private" | "party" | "none";
 
 export const REVEAL_LINE: Record<RevealModeValue, string> = {
   private: "Each person sees only their own Santa at the reveal.",
-  party: "At the reveal everyone sees who gave to whom, and who guessed their Santa.",
+  party: "At the reveal everyone sees who gave to whom. With Hint & Guess on and 6 or more people in the draw, they also see who guessed their Santa.",
   none: "No reveal. You learn your Santa only by guessing correctly.",
 };
 const TITLE: Record<RevealModeValue, string> = { private: "Private", party: "Party", none: "No reveal" };

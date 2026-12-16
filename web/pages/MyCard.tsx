@@ -166,7 +166,8 @@ function CardForm({ me, mine, projects: allProjects, members, gift, group, locke
         <label className="sw"><span className="sw__t">Keep me secret at the reveal<small>Your giftee won't see your name. Want to stay fully secret? Turn off Hint &amp; Guess for yourself too.</small></span>
           <input type="checkbox" role="switch" disabled={group.drawState === "revealed"} {...flag("keepSecret")} /></label>
       )}
-      <label className="sw"><span className="sw__t">Show me on the leaderboard<small>After the reveal, with your name. Leave off to stay off the board.{(group.guessed || (group.drawState === "open" && group.revealMode === "party" && group.gameOn)) && " In this group everyone's result is also shown at the reveal."}</small></span>
+      <label className="sw"><span className="sw__t">Show me on the leaderboard<small>After the reveal, with your name. Leave off to stay off the board.{group.guessed ? " In this group everyone's result is also shown at the reveal."
+        : group.drawState === "open" && group.revealMode === "party" && group.gameOn && group.showGuesses && " If 6 or more people are in the draw, everyone's result is also shown at the reveal."}</small></span>
         <input type="checkbox" role="switch" {...flag("leaderboardOptIn")} /></label>
     </div>
   );
