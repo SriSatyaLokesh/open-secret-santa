@@ -166,7 +166,8 @@ function CardForm({ me, mine, projects: allProjects, members, gift, group, locke
         <label className="sw"><span className="sw__t">Keep me secret at the reveal<small>Your giftee won't see your name. Want to stay fully secret? Turn off Hint &amp; Guess for yourself too.</small></span>
           <input type="checkbox" role="switch" disabled={group.drawState === "revealed"} {...flag("keepSecret")} /></label>
       )}
-      <label className="sw"><span className="sw__t">Show me on the leaderboard<small>After the reveal, with your name. Leave off to stay off the board.</small></span>
+      <label className="sw"><span className="sw__t">Show me on the leaderboard<small>After the reveal, with your name. Leave off to stay off the board.{group.guessed ? " In this group everyone's result is also shown at the reveal."
+        : group.drawState === "open" && group.revealMode === "party" && group.gameOn && group.showGuesses && " If 6 or more people are in the draw, everyone's result is also shown at the reveal."}</small></span>
         <input type="checkbox" role="switch" {...flag("leaderboardOptIn")} /></label>
     </div>
   );
@@ -214,7 +215,7 @@ function CardForm({ me, mine, projects: allProjects, members, gift, group, locke
             <Button type="button" variant="secondary" size="sm" onClick={() => goTo("address", "#address")}>Add my address</Button>
           </Alert>
         )}
-        {gift && <Received gid={gid} gift={gift} remote={remote} wrapped={remote && todayIn(group.timezone) < group.exchangeDate ? `Keep it wrapped until ${fmtDate(group.exchangeDate)}.` : ""} reload={reloadGift} />}
+        {gift && <Received gid={gid} gift={gift} remote={remote} wrapped={remote && group.drawState !== "revealed" && todayIn(group.timezone) < group.exchangeDate ? `Keep it wrapped until ${fmtDate(group.exchangeDate)}.` : ""} reload={reloadGift} />}
         <div className="grid gap-3">
           {all.map(([k, t, who, body, ok]) => (
             <details key={k} id={`sec-${k}`} className="acc" open={open === k}

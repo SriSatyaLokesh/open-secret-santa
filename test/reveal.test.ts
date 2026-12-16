@@ -229,6 +229,14 @@ describe("guess results at the party reveal", () => {
     expect((await api(t.u[0], "GET", `/api/groups/${t.id}`)).body).toEqual(before);
   });
 
+  it("showGuesses says whether the group promises results", async () => {
+    const t = await drawn(6, "party");
+    const get = async () => (await api(t.u[1], "GET", `/api/groups/${t.id}`)).body.showGuesses;
+    expect(await get()).toBe(true);
+    await sql("UPDATE groups SET show_guesses = 0 WHERE id = ?", t.id).run();
+    expect(await get()).toBe(false);
+  });
+
   it("no count where results aren't shown", async () => {
     const mk = async (mode: string, flag = 1) => {
       const t = await drawn(6, mode);

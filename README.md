@@ -66,7 +66,8 @@ It was built for Indian office teams ("Chris Mom" / Kris Kringle games over What
 4. An admin runs the draw. Each Santa opens their giftee.
 5. Santas send hints; giftees guess.
 6. Both sides mark the gift as sent and received.
-7. On the exchange date, everyone finds out who their Santa was. Remote groups open their gifts that day, then send hints and guess until an admin approves the reveal. If nobody does, it happens on its own after the grace period.
+7. In person, everyone finds out who their Santa was on the exchange date. Remote groups open their gifts that day, then send hints and guess until an admin approves the reveal. If nobody does, it happens on its own after the grace period.
+8. Santas are revealed at the end. In party mode everyone sees who gave to whom, as a graph and a table. With Hint & Guess on and 6 or more people in the draw, they also see who guessed their Santa.
 
 ## Tech stack
 

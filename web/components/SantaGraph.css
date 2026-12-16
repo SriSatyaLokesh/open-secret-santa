@@ -1,0 +1,59 @@
+/* The reveal graph: gift tags on a string, and the same pairs as a table. */
+.sg { display: grid; gap: var(--space-md); min-width: 0; }
+.sg-key { display: flex; flex-wrap: wrap; gap: var(--space-2xs) var(--space-lg); margin: 0; padding: 0; list-style: none; font-size: var(--text-sm); color: var(--color-ink-2); }
+.sg-key li { display: flex; align-items: center; gap: var(--space-xs); }
+.sg-loops { display: flex; flex-wrap: wrap; justify-content: space-evenly; gap: var(--space-lg); min-width: 0; }
+.sg-loop { margin: 0; min-width: 0; max-width: 100%; display: grid; gap: var(--space-xs); justify-items: center; }
+.sg-loop figcaption { font-size: var(--text-sm); color: var(--color-muted); }
+
+.sg svg { display: block; }
+.sg .ln { fill: none; stroke: var(--link-line); stroke-width: 2.5; stroke-linecap: round; }
+.sg .hd { fill: var(--link-line); }
+.sg .no .ln { stroke-dasharray: 4 5.5; }
+.sg .bd { fill: var(--color-mint); }
+.sg .tk { fill: none; stroke: var(--color-ink); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.sg .on .ln { stroke: var(--color-ink); stroke-width: 4; }
+.sg .on .hd { fill: var(--color-ink); }
+
+.trail { position: relative; }
+.trail svg { position: absolute; inset: 0; pointer-events: none; }
+.gt { position: absolute; display: grid; place-items: center; align-content: center; padding: 18px 6px 5px; border: 0; border-radius: 12px; cursor: pointer; touch-action: manipulation; scroll-margin-top: 60px;
+  background: var(--grain), color-mix(in oklab, var(--color-ink) 7%, var(--color-card)); color: var(--color-ink); box-shadow: inset 0 0 0 1px var(--color-rule), 0 3px 0 0 var(--color-edge); font: 600 15px/1.1 var(--font-display); }
+.gt::before { content: ""; position: absolute; top: 6px; left: 50%; translate: -50% 0; width: 10px; height: 10px; border-radius: 50%; background: var(--color-card); box-shadow: inset 0 1px 2px color-mix(in oklab, var(--color-ink) 45%, transparent), 0 0 0 1px var(--color-muted); }
+.gt span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; max-width: 100%; }
+/* Set by fitNames: the first size at which the whole name fits. Only the last may break inside a word. */
+.gt:is([data-size="1"], [data-size="2"]) { padding: 17px 4px 3px; font-size: 13px; }
+.gt[data-size="1"] span { -webkit-line-clamp: 3; }
+.gt[data-size="2"] { font-size: 11px; line-height: 1; }
+.gt[data-size="2"] span { -webkit-line-clamp: 4; overflow-wrap: anywhere; }
+.gt:nth-of-type(odd) { rotate: 1deg; }
+.gt:nth-of-type(even) { rotate: -1.2deg; }
+.gt:active { translate: 0 2px; }
+.gt.near { box-shadow: inset 0 0 0 2.5px var(--color-ink), 0 3px 0 0 var(--color-edge); }
+.gt.sel { background: var(--grain), var(--color-accent); color: var(--color-accent-ink); box-shadow: inset 0 0 0 2.5px var(--color-ink), 0 3px 0 0 var(--color-accent-deep); }
+
+/* Stays in view while a tall trail scrolls past. Two lines are reserved, so the table seldom moves. Transparent, not hidden, when empty, so screen readers hear it fill. */
+.sg-say { position: sticky; bottom: calc(var(--space-xs) + env(safe-area-inset-bottom, 0px)); z-index: 1; min-height: calc(2.8em + 2 * var(--space-sm)); padding: var(--space-sm) var(--space-md); border-radius: var(--radius-stock); background: var(--color-card); box-shadow: inset 0 0 0 1.5px var(--color-muted); font-size: 1rem; line-height: 1.4; overflow-wrap: anywhere; }
+.sg-say:empty { opacity: 0; pointer-events: none; }
+.sg-skip { justify-self: start; display: inline-flex; align-items: center; min-height: 44px; }
+.sg-skip:not(:focus) { position: absolute; width: 1px; height: 1px; min-height: 0; overflow: hidden; clip-path: inset(50%); }
+
+.sg-table { width: 100%; max-width: 720px; margin-inline: auto; table-layout: fixed; border-collapse: collapse; font-size: 0.9375rem; line-height: 1.35; }
+.sg-table caption { text-align: start; padding-bottom: var(--space-xs); font-size: var(--text-sm); color: var(--color-muted); }
+.sg-table :is(th, td) { padding: var(--space-sm) 6px var(--space-sm) 0; text-align: start; vertical-align: top; overflow-wrap: anywhere; border-top: 1px solid var(--color-rule); font-weight: 500; }
+.sg-table thead th { border-top: 0; vertical-align: bottom; font-size: var(--text-sm); color: var(--color-muted); overflow-wrap: normal; }
+.sg-table tbody + tbody tr:first-child > * { border-top: 2px solid var(--color-muted); }
+.sg-table tbody th { font-weight: 600; }
+.sg-table :is(th, td):nth-child(3) { width: 25%; padding-inline-end: 0; }
+@media (max-width: 479px) {
+  .sg-table { font-size: var(--text-sm); }
+  .sg-table :is(th, td) { padding-inline-end: 4px; }
+  .sg-table :is(th, td):nth-child(3) { width: 20%; }
+}
+/* Ruled above and below as well as tinted, so the row doesn't rely on colour. */
+.sg-table tr.sel > * { background: color-mix(in oklab, var(--color-accent) 22%, transparent); box-shadow: inset 0 2px var(--color-ink), inset 0 -2px var(--color-ink); }
+
+/* Arrows appear one after another, Santa to giftee. They stay mounted on resize, so this plays once. */
+@keyframes sg-in { from { opacity: 0; } }
+.sg .lk { animation: sg-in 260ms var(--ease-out) calc(var(--i) * 700ms) backwards; }
+@media (prefers-reduced-motion: reduce) { .sg .lk { animation: none; } }

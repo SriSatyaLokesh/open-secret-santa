@@ -1,6 +1,6 @@
 import { Hono, type Context } from "hono";
 import type { AppEnv } from "./env";
-import { isOverdue, LATE_AT, namesHidden, RESULTS_SHOWN } from "./gifts";
+import { isOverdue, LATE_AT, namesHidden, OPTED_OUT, RESULTS_SHOWN } from "./gifts";
 import { fail } from "./http";
 import { can, requirePermission } from "./rbac";
 import { abortIf, repairStatements } from "./repair";
@@ -214,13 +214,13 @@ const draw = (c: Context<G>) => c.env.DB.prepare("SELECT draw_state s FROM group
 
 groups.get("/api/groups/:id", async (c) => {
   const g = await c.env.DB.prepare(
-    `SELECT id, name, code, budget_min budgetMin, budget_max budgetMax, house_rules houseRules, exchange_date exchangeDate, timezone, reveal_at revealAt, game_on gameOn, reveal_mode revealMode, theme, draw_state drawState, participants_at_draw p, group_type groupType, reveal_date revealDate, grace_days graceDays, hints_at hintsAt, ${LATE_AT} lateAt, (SELECT count(*) FROM group_members WHERE group_id = groups.id) memberCount, ` +
+    `SELECT id, name, code, budget_min budgetMin, budget_max budgetMax, house_rules houseRules, exchange_date exchangeDate, timezone, reveal_at revealAt, game_on gameOn, reveal_mode revealMode, theme, draw_state drawState, participants_at_draw p, show_guesses sg, group_type groupType, reveal_date revealDate, grace_days graceDays, hints_at hintsAt, ${LATE_AT} lateAt, (SELECT count(*) FROM group_members WHERE group_id = groups.id) memberCount, ` +
     // Only a count before the reveal (the wall carries the results after), never which giftees; opted-out solvers don't count.
-    `CASE WHEN ${RESULTS_SHOWN} AND draw_state <> 'revealed' THEN (SELECT count(guessed_correct_at) FROM assignments a WHERE group_id = groups.id AND NOT EXISTS (SELECT 1 FROM group_members WHERE group_id = a.group_id AND user_id = a.giftee_id AND game_opt_out = 1)) END gf,`
+    `CASE WHEN ${RESULTS_SHOWN} AND draw_state <> 'revealed' THEN (SELECT count(guessed_correct_at) FROM assignments a WHERE group_id = groups.id AND NOT ${OPTED_OUT}) END gf,`
     + " (SELECT count(*) FROM assignments WHERE group_id = groups.id) gt FROM groups WHERE id = ?",
   ).bind(c.req.param("id")).first<any>();
-  const { p, gameOn, gf, gt, ...rest } = g;
-  return c.json({ ...rest, gameOn: !!gameOn, guessed: gf == null ? null : { found: gf, total: gt }, role: c.var.role, certificate: p == null ? null : { participants: p } });
+  const { p, gameOn, sg, gf, gt, ...rest } = g;
+  return c.json({ ...rest, gameOn: !!gameOn, showGuesses: !!sg, guessed: gf == null ? null : { found: gf, total: gt }, role: c.var.role, certificate: p == null ? null : { participants: p } });
 });
 
 groups.patch("/api/groups/:id", requirePermission("group:update"), async (c) => {
@@ -240,11 +240,14 @@ groups.patch("/api/groups/:id", requirePermission("group:update"), async (c) => 
     `WHERE id = ? AND (? = 0 OR draw_state = 'open') AND (? = 0 OR draw_state <> 'revealed') AND (? = 0 OR draw_state = 'open') ` +
     "AND group_type = ? AND exchange_date = ? AND timezone = ? AND reveal_date IS ? AND grace_days = ?")
     .bind(g.name, g.budgetMin, g.budgetMax, g.houseRules, g.exchangeDate, g.timezone, g.revealAt, +g.gameOn, g.revealMode, g.theme, g.groupType, g.revealDate, g.graceDays, g.hintsAt, g.lateAt, c.req.param("id"), +moved, +reMoved, +modeLocked, cur.groupType, cur.exchangeDate, cur.timezone, cur.revealDate, cur.graceDays).run();
-  if (!r.meta.changes)
-    return moved ? fail(c, 409, "group_locked", "The type, exchange date and time zone can't change after names are drawn")
-      : reMoved ? fail(c, 409, "group_locked", "The reveal has already happened")
-      : modeLocked ? fail(c, 409, "group_locked", "The reveal mode can't change after names are drawn")
-      : fail(c, 409, "conflict", "Someone else changed these settings. Reload and try again.");
+  if (!r.meta.changes) {
+    const now = (await c.env.DB.prepare("SELECT draw_state FROM groups WHERE id = ?").bind(c.req.param("id")).first<{ draw_state: string }>())?.draw_state;
+    if (!now) return fail(c, 404, "not_found", "Not found");
+    if (moved && now !== "open") return fail(c, 409, "group_locked", "The type, exchange date and time zone can't change after names are drawn");
+    if (reMoved && now === "revealed") return fail(c, 409, "group_locked", "The reveal has already happened");
+    if (modeLocked && now !== "open") return fail(c, 409, "group_locked", "The reveal mode can't change after names are drawn");
+    return fail(c, 409, "conflict", "Someone else changed these settings. Reload and try again.");
+  }
   return c.json({ ok: true });
 });
 

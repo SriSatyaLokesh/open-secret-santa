@@ -73,7 +73,7 @@ export function Settings({ group, reload }: TabProps) {
           </select>
         </div>
         {drawn ? <p id="s-date-help" className="small -mt-2">The {remote ? "exchange date" : "date"} and time zone are fixed once names are drawn.</p>
-          : !remote && <p id="s-tz-help" className="small -mt-2">Names are revealed at 9:00 am on the exchange date in this time zone.</p>}
+          : !remote && <p id="s-tz-help" className="small -mt-2">{none ? "The game ends at 9:00 am on the exchange date in this time zone." : "Names are revealed at 9:00 am on the exchange date in this time zone."}</p>}
         <label className="sw"><span className="sw__t">Hint &amp; Guess<small>Anonymous hints and guessing between each Santa and giftee.</small></span>
           <input type="checkbox" role="switch" name="gameOn" defaultChecked={group.gameOn} /></label>
         <RevealMode key={`${group.revealMode}-${drawn}`} value={group.revealMode} drawn={drawn} />
