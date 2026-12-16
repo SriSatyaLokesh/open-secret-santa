@@ -1,15 +1,28 @@
 import { useEffect, useState } from "react";
+import { Link } from "react-router-dom";
 import { api, ApiError, fmtDate } from "../../api";
 import { GiftTag } from "../../components/GiftTag";
 import { Button } from "@/components/ui/button";
+import { addDays, todayIn } from "../../lib/dates";
 import type { TabProps } from "../Group";
-import { Confirm, LoadFailed, Loading, type Board } from "./common";
+import { Confirm, LoadFailed, Loading, type Board, type Named } from "./common";
 
 const DRAW_ERR: Record<string, string> = {
   too_few: "At least 4 people need to be playing. Share the code and check back.",
   draw_impossible: "No fair draw exists with the current never-pair choices. Ask people to loosen one, or let one person sit out. No names were drawn.",
   group_locked: "Someone has already opened their match, so the draw can't run again.",
 };
+
+const Nudges = ({ people, text }: { people: Named[]; text: (name: string) => string }) => (
+  <ul className="rows">
+    {people.map((m) => (
+      <li key={m.id} className="row"><span className="font-semibold [overflow-wrap:anywhere]">{m.name}</span>
+        <Button variant="secondary" size="sm" asChild>
+          <a target="_blank" rel="noopener noreferrer" aria-label={`Nudge on WhatsApp: ${m.name}`} href={`https://wa.me/?text=${encodeURIComponent(text(m.name))}`}>Nudge on WhatsApp</a>
+        </Button></li>
+    ))}
+  </ul>
+);
 
 export function Overview({ group, reload }: TabProps) {
   const gid = group.id;
@@ -47,10 +60,15 @@ export function Overview({ group, reload }: TabProps) {
   const waiting = playing - board.opened;
   const hidden = waiting > board.notOpened.length;
   const n = group.certificate?.participants ?? playing;
-  // People can still join after the draw, until the 48h window before the reveal (spec 5.3).
-  const invite = !drawn || (group.drawState !== "revealed" && Date.now() < Date.parse(group.revealAt) - 48 * 36e5);
+  const remote = group.groupType === "remote";
+  const late = Date.now() >= Date.parse(group.lateAt);
+  const due = remote && todayIn(group.timezone) > group.revealDate!; // the planned day is over and nobody approved
+  // People can still join after the draw, until the late window (spec 5.3).
+  const invite = !drawn || (group.drawState !== "revealed" && !late);
   const short = 4 - playing;
   const next = group.drawState === "revealed" ? "Revealed"
+    : remote && drawn && due ? "Reveal everyone's Santa"
+    : remote && drawn && late ? `Reveal planned for ${fmtDate(group.revealDate!)}`
     : locked ? "Gifts are on their way"
     : drawn ? "Waiting for everyone to open their match"
     : short > 0 ? `${short} more ${short === 1 ? "person" : "people"} needed to draw`
@@ -78,11 +96,25 @@ export function Overview({ group, reload }: TabProps) {
     </section>
   );
 
+  const inviteBox = invite && (
+    <section className="grid gap-2 content-start" aria-labelledby="in-h">
+      <h2 id="in-h">Invite people</h2>
+      <p>Invite code <strong className="font-outlier tracking-wider">{group.code}</strong></p>
+      <div className="flex flex-wrap gap-2">
+        <Button variant="secondary" size="sm" type="button" onClick={copy}>Copy invite link</Button>
+        <Button variant="secondary" size="sm" asChild>
+          <a target="_blank" rel="noopener noreferrer" href={`https://wa.me/?text=${encodeURIComponent(link)}`}>Share on WhatsApp</a>
+        </Button>
+      </div>
+      <p className="text-sm text-mint-deep min-h-[1.4em] [overflow-wrap:anywhere]" role="status">{copied}</p>
+    </section>
+  );
+
   return (
     <div className="boardv">
       <div className="grid gap-1 span-all">
         <h1 className="[overflow-wrap:anywhere]">{group.name}</h1>
-        <p className="muted">{drawn ? `Exchange on ${fmtDate(group.exchangeDate)}` : "Not drawn yet."}</p>
+        <p className="muted">{drawn ? `${remote ? "Gifts opened" : "Exchange"} on ${fmtDate(group.exchangeDate)}` : "Not drawn yet."}</p>
         <p className="nextstep"><span>Next step</span>{next}</p>
       </div>
 
@@ -122,26 +154,24 @@ export function Overview({ group, reload }: TabProps) {
       {redraw}
       {locked && <p className="small span-all">The draw is locked: {board.opened} {board.opened === 1 ? "person has" : "people have"} opened their match.</p>}
 
-      {invite && (
-        <section className="grid gap-2 content-start" aria-labelledby="in-h">
-          <h2 id="in-h">Invite people</h2>
-          <p>Invite code <strong className="font-outlier tracking-wider">{group.code}</strong></p>
-          <div className="flex flex-wrap gap-2">
-            <Button variant="secondary" size="sm" type="button" onClick={copy}>Copy invite link</Button>
-            <Button variant="secondary" size="sm" asChild>
-              <a target="_blank" rel="noopener noreferrer" href={`https://wa.me/?text=${encodeURIComponent(link)}`}>Share on WhatsApp</a>
-            </Button>
-          </div>
-          <p className="text-sm text-mint-deep min-h-[1.4em] [overflow-wrap:anywhere]" role="status">{copied}</p>
-        </section>
-      )}
+      {!(remote && drawn) && inviteBox}
 
       {(group.drawState === "drawn" || group.drawState === "locked") && (
         <section className="grid gap-2 content-start">
           <h2>Reveal</h2>
           {confirm === "reveal"
-            ? confirmBox("Reveal everyone's Santa now? This ends the game early and can't be undone. You'll find out your own Santa too.", "Yes, reveal now", () => act("reveal", reload), false, "reveal-btn")
-            : (
+            ? confirmBox(`Reveal everyone's Santa now? This ends the game${due ? "" : " early"} and can't be undone. You'll find out your own Santa too.`, "Yes, reveal now", () => act("reveal", reload), due, "reveal-btn")
+            : remote ? (
+              <>
+                <p>{due ? `The planned day, ${fmtDate(group.revealDate!)}, has passed.` : `Planned for ${fmtDate(group.revealDate!)}.`} Nothing is revealed until an admin approves.</p>
+                <p className="small">If nobody does, it happens on its own on {fmtDate(addDays(group.revealDate!, group.graceDays))} at 9:00 am, {group.timezone.replace(/_/g, " ")} time.</p>
+                {late && board.overdue > 0 && <p className="font-semibold">{board.overdue === 1 ? "1 gift hasn't" : `${board.overdue} gifts haven't`} been marked received.</p>}
+                <div className="flex flex-wrap gap-3 items-center mt-2">
+                  <Button id="reveal-btn" variant={due ? "default" : "secondary"} type="button" onClick={() => setConfirm("reveal")}>Reveal now</Button>
+                  <Button variant="ghost" asChild><Link to={`/g/${gid}/admin/settings`}>Change the date</Link></Button>
+                </div>
+              </>
+            ) : (
               <>
                 <p className="small">Reveal happens on its own at 9:00 am on {fmtDate(group.exchangeDate)}, {group.timezone.replace(/_/g, " ")} time.</p>
                 <Button id="reveal-btn" variant="secondary" className="justify-self-start" type="button" onClick={() => setConfirm("reveal")}>Reveal now</Button>
@@ -152,27 +182,26 @@ export function Overview({ group, reload }: TabProps) {
       )}
       {group.drawState === "revealed" && <p className="small span-all" role="status">Revealed. Everyone can see their Santa now.</p>}
 
+      {!!board.missingAddress?.length && (
+        <section className="grid gap-2 content-start" aria-labelledby="na-h">
+          <h2 id="na-h">No address yet</h2>
+          <p className="small">Only names are shown. Their Santa is the only one who sees an address, unless they share their card.</p>
+          <Nudges people={board.missingAddress} text={(name) => `Hi ${name}, please add your address to our Secret Santa group ${group.name} so your gift can reach you: ${location.origin}/g/${gid}`} />
+        </section>
+      )}
+      {remote && drawn && inviteBox}
+
       {drawn && (
         <section className="grid gap-2 content-start" aria-labelledby="no-h">
           <h2 id="no-h">Not opened yet</h2>
           {hidden ? (
             <>
               <p className="font-semibold">{waiting} {waiting === 1 ? "person hasn't" : "people haven't"} opened their match.</p>
-              <p className="small">{Date.now() >= Date.parse(group.revealAt) - 48 * 36e5 ? "Names are hidden close to the swap so nobody can work out a Santa." : "Names show only while 3 or more people are still to open."}</p>
+              <p className="small">{late ? `Names are hidden close to ${remote ? "exchange day" : "the swap"} so nobody can work out a Santa.` : "Names show only while 3 or more people are still to open."}</p>
             </>
           ) : <p className="small">A nudge never says who they drew.</p>}
           {hidden ? null : board.notOpened.length ? (
-            <ul className="rows">
-              {board.notOpened.map((m) => (
-                <li key={m.id} className="row"><span className="font-semibold [overflow-wrap:anywhere]">{m.name}</span>
-                  <Button variant="secondary" size="sm" asChild>
-                    <a target="_blank" rel="noopener noreferrer" aria-label={`Nudge on WhatsApp: ${m.name}`}
-                      href={`https://wa.me/?text=${encodeURIComponent(`Hi ${m.name}, a quick reminder to check in on our Secret Santa group ${group.name} when you get a minute: ${location.origin}/g/${gid}`)}`}>
-                      Nudge on WhatsApp
-                    </a>
-                  </Button></li>
-              ))}
-            </ul>
+            <Nudges people={board.notOpened} text={(name) => `Hi ${name}, a quick reminder to check in on our Secret Santa group ${group.name} when you get a minute: ${location.origin}/g/${gid}`} />
           ) : <p className="muted">Everyone has opened their match.</p>}
         </section>
       )}

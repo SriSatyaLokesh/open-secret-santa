@@ -3,6 +3,7 @@ import { Link, useNavigate, useParams } from "react-router-dom";
 import { api, ApiError, fmtDate, inr, loadTrouble } from "../api";
 import { Countdown } from "../components/Countdown";
 import { GiftTag } from "../components/GiftTag";
+import { TYPE_LINE } from "../components/GroupType";
 import { REVEAL_LINE, type RevealModeValue } from "../components/RevealMode";
 import { Topbar } from "../components/Topbar";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
@@ -10,9 +11,10 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { BackButton } from "../components/BackButton";
 import { Skeleton } from "@/components/ui/skeleton";
+import type { Group } from "./Group";
 
 type Preview = {
-  name: string; budgetMin: number; budgetMax: number; exchangeDate: string; memberCount: number; drawState: string; revealMode: RevealModeValue;
+  name: string; budgetMin: number; budgetMax: number; exchangeDate: string; memberCount: number; drawState: string; revealMode: RevealModeValue; groupType: Group["groupType"]; revealDate: string | null;
   member: boolean; pending: boolean; restricted?: boolean; id?: string;
 };
 
@@ -113,6 +115,7 @@ function InviteStep({ code }: { code: string }) {
       </div>
     );
 
+  const remote = g.groupType === "remote";
   return (
     <GiftTag className="mt-10" aria-labelledby="inv-h">
       <div className="grid gap-1">
@@ -121,7 +124,9 @@ function InviteStep({ code }: { code: string }) {
       </div>
       <dl className="facts">
         <div className="max-[520px]:col-span-2"><dt>Gift budget</dt><dd>{inr(g.budgetMin)} to {inr(g.budgetMax)}</dd></div>
-        <div><dt>Exchange date</dt><dd>{fmtDate(g.exchangeDate)}</dd><dd className="small font-medium">(<Countdown date={g.exchangeDate} />)</dd></div>
+        {remote && <div className="max-[520px]:col-span-2"><dt>Exchange</dt><dd>{TYPE_LINE.remote[0]}</dd><dd className="small font-medium">{TYPE_LINE.remote[1]}</dd></div>}
+        <div className={remote ? "max-[520px]:col-span-2" : undefined}><dt>{remote ? "Gifts opened" : "Exchange date"}</dt><dd>{fmtDate(g.exchangeDate)}</dd><dd className="small font-medium">(<Countdown date={g.exchangeDate} />)</dd></div>
+        {remote && <div className="max-[520px]:col-span-2"><dt>{g.revealMode === "none" ? "Game ends" : "Santas revealed"}</dt><dd>From {fmtDate(g.revealDate!)}</dd><dd className="small font-medium">When the organizer approves</dd></div>}
         <div className="col-span-2"><dt>Reveal</dt><dd className="small font-medium">{REVEAL_LINE[g.revealMode]}</dd></div>
         <div className="col-span-2"><dt>Already in</dt><dd>{g.memberCount === 1 ? "1 person" : `${g.memberCount} people`}</dd></div>
       </dl>

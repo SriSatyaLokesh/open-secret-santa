@@ -1,7 +1,9 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { api, ApiError, range, said, type Poll } from "../../api";
+import { GroupType } from "../../components/GroupType";
 import { RevealMode } from "../../components/RevealMode";
 import { ThemePicker } from "../../components/ThemePicker";
+import { refusedDate, scheduleFields } from "../../lib/dates";
 import { SELECT } from "../../lib/utils";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -14,30 +16,40 @@ const ZONES: string[] = Intl.supportedValuesOf?.("timeZone") ?? [Intl.DateTimeFo
 
 export function Settings({ group, reload }: TabProps) {
   const [msg, setMsg] = useState<[string, boolean]>(["", false]);
-  const drawn = group.drawState !== "open";
+  const [live, setLive] = useState<{ groupType?: string; revealMode?: string }>({}); // unsaved choices other fields' wording depends on
+  const drawn = group.drawState !== "open", revealed = group.drawState === "revealed";
+  const remote = (live.groupType ?? group.groupType) === "remote";
   // Chrome lists legacy names (Asia/Calcutta); keep the stored one selectable.
   const zones = ZONES.includes(group.timezone) ? ZONES : [group.timezone, ...ZONES].sort();
-  const clear = () => msg[0] && setMsg(["", false]);
+  const change = (e: FormEvent<HTMLFormElement>) => {
+    if (msg[0]) setMsg(["", false]);
+    const { name, value } = e.target as HTMLInputElement;
+    if (name === "groupType" || name === "revealMode") setLive((l) => ({ ...l, [name]: value }));
+  };
   const save = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     const d = new FormData(e.currentTarget);
     try {
       await api("PATCH", `/api/groups/${group.id}`, {
         name: String(d.get("name")).trim(), budgetMin: Number(d.get("budgetMin")), budgetMax: Number(d.get("budgetMax")),
-        houseRules: String(d.get("houseRules")), exchangeDate: drawn ? group.exchangeDate : String(d.get("exchangeDate")), timezone: drawn ? group.timezone : String(d.get("timezone")), gameOn: d.get("gameOn") === "on", revealMode: String(d.get("revealMode") ?? group.revealMode), theme: String(d.get("theme") ?? group.theme),
+        houseRules: String(d.get("houseRules")), exchangeDate: String(d.get("exchangeDate")), ...scheduleFields(d), timezone: drawn ? group.timezone : String(d.get("timezone")), gameOn: d.get("gameOn") === "on", revealMode: String(d.get("revealMode") ?? group.revealMode), theme: String(d.get("theme") ?? group.theme),
       });
       setMsg(["Settings saved.", true]);
       reload();
     } catch (err) {
-      // A stale tab: another admin drew since this page loaded. Re-read so the date and zone lock.
-      if (err instanceof ApiError && err.code === "group_locked") { reload(); setMsg(["Names have been drawn, so the date, time zone and reveal mode are now fixed.", false]); return; }
-      setMsg([err instanceof ApiError && err.code === "invalid_input" ? `Check the settings: ${err.message}.` : "We couldn't save. Your changes are still here.", false]);
+      // A stale tab: another admin drew, or the group was revealed, since this page loaded. Re-read so the fields lock.
+      if (err instanceof ApiError && err.code === "group_locked") {
+        reload(); setLive({});
+        setMsg([drawn ? `${err.message}.` : "Names have been drawn, so the date, time zone and reveal mode are now fixed.", false]);
+        return;
+      }
+      setMsg([err instanceof ApiError && err.code === "conflict" ? err.message : err instanceof ApiError && err.code === "invalid_input" ? refusedDate(err.message) || `Check the settings: ${err.message}.` : "We couldn't save. Your changes are still here.", false]);
     }
   };
   return (
     <div className="grid gap-4 d:max-w-[640px]">
       <h1>Group settings</h1>
-      <form className="grid gap-4" onSubmit={save} onChange={clear}>
+      <form className="grid gap-4" onSubmit={save} onChange={change}>
         <div className="grid gap-1 min-w-0"><Label htmlFor="s-name">Group name</Label><Input id="s-name" name="name" required maxLength={60} defaultValue={group.name} /></div>
         {/* Keyed so an applied poll result replaces what's shown. */}
         <div className="grid grid-cols-2 gap-3" key={`${group.budgetMin}-${group.budgetMax}`}>
@@ -45,17 +57,16 @@ export function Settings({ group, reload }: TabProps) {
           <div className="grid gap-1 min-w-0"><Label htmlFor="s-max">Budget up to (₹)</Label><Input id="s-max" name="budgetMax" type="number" inputMode="numeric" required min={1} step={1} defaultValue={group.budgetMax} /></div>
         </div>
         <div className="grid gap-1 min-w-0"><Label htmlFor="s-rules">House rules</Label><Textarea id="s-rules" name="houseRules" maxLength={1000} defaultValue={group.houseRules} /></div>
-        <div className="grid gap-3 sm:grid-cols-2">
-          <div className="grid gap-1 min-w-0"><Label htmlFor="s-date">Exchange date</Label><Input key={String(drawn)} id="s-date" name="exchangeDate" type="date" required readOnly={drawn} aria-describedby={drawn ? "s-date-help" : undefined} defaultValue={group.exchangeDate} /></div>
-          <div className="grid gap-1 min-w-0">
-            <Label htmlFor="s-tz">Time zone</Label>
-            <select key={String(drawn)} id="s-tz" name="timezone" className={SELECT} disabled={drawn} aria-describedby={drawn ? "s-date-help" : "s-tz-help"} defaultValue={group.timezone}>
-              {zones.map((z) => <option key={z} value={z}>{z.replace(/_/g, " ")}</option>)}
-            </select>
-          </div>
+        <GroupType key={`${group.groupType}-${group.exchangeDate}-${group.revealDate}-${group.graceDays}-${group.drawState}`} value={group} drawn={drawn} revealed={revealed}
+          none={(live.revealMode ?? group.revealMode) === "none"} />
+        <div className="grid gap-1 min-w-0">
+          <Label htmlFor="s-tz">Time zone</Label>
+          <select key={String(drawn)} id="s-tz" name="timezone" className={SELECT} disabled={drawn} aria-describedby={drawn ? "s-date-help" : remote ? undefined : "s-tz-help"} defaultValue={group.timezone}>
+            {zones.map((z) => <option key={z} value={z}>{z.replace(/_/g, " ")}</option>)}
+          </select>
         </div>
-        {drawn ? <p id="s-date-help" className="small -mt-2">The date and time zone are fixed once names are drawn.</p>
-          : <p id="s-tz-help" className="small -mt-2">Names are revealed at 9:00 am on the exchange date in this time zone.</p>}
+        {drawn ? <p id="s-date-help" className="small -mt-2">The {remote ? "exchange date" : "date"} and time zone are fixed once names are drawn.</p>
+          : !remote && <p id="s-tz-help" className="small -mt-2">Names are revealed at 9:00 am on the exchange date in this time zone.</p>}
         <label className="sw"><span className="sw__t">Hint &amp; Guess<small>Anonymous hints and guessing between each Santa and giftee.</small></span>
           <input type="checkbox" role="switch" name="gameOn" defaultChecked={group.gameOn} /></label>
         <RevealMode key={`${group.revealMode}-${drawn}`} value={group.revealMode} drawn={drawn} />
