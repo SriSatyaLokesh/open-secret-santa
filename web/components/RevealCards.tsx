@@ -4,6 +4,8 @@ import { Card } from "@/components/ui/card";
 import { assignEmojis, sortRevealPairs, type Pair } from "../lib/revealCards";
 import "./RevealCards.css";
 
+const DESKTOP_MQ = "(min-width: 720px)";
+
 function GuessBadge({ guesses }: { guesses?: number | null }) {
   return (
     <span className={`rc-badge ${guesses != null ? "rc-badge--yes" : "rc-badge--no"}`}>
@@ -30,14 +32,39 @@ export function RevealCards({ pairs }: { pairs: Pair[] | null }) {
 
 function Wall({ pairs }: { pairs: Pair[] }) {
   const sorted = useMemo(() => sortRevealPairs(pairs), [pairs]);
-  const emojis = useMemo(() => assignEmojis(pairs), [pairs]);
+  const pairKey = pairs.map((p) => p.giftee.id).sort().join(",");
+  const pairsRef = useRef(pairs);
+  pairsRef.current = pairs;
+  const emojis = useMemo(() => {
+    void pairKey;
+    return assignEmojis(pairsRef.current);
+  }, [pairKey]);
   const results = pairs.some((p) => p.guesses !== undefined);
 
+  const [desktop, setDesktop] = useState(() =>
+    typeof window !== "undefined" && typeof window.matchMedia === "function"
+      ? window.matchMedia(DESKTOP_MQ).matches
+      : false,
+  );
   const [flippedId, setFlippedId] = useState<string | null>(null);
   const [modalPair, setModalPair] = useState<Pair | null>(null);
   const triggerRef = useRef<HTMLButtonElement | null>(null);
   const closeRef = useRef<HTMLButtonElement | null>(null);
   const wasOpen = useRef(false);
+
+  useEffect(() => {
+    if (typeof window === "undefined" || typeof window.matchMedia !== "function") return;
+    const mql = window.matchMedia(DESKTOP_MQ);
+    const sync = (matches: boolean) => {
+      setDesktop(matches);
+      if (matches) setModalPair(null);
+      else setFlippedId(null);
+    };
+    sync(mql.matches);
+    const onChange = (e: MediaQueryListEvent) => sync(e.matches);
+    mql.addEventListener("change", onChange);
+    return () => mql.removeEventListener("change", onChange);
+  }, []);
 
   useEffect(() => {
     if (modalPair) {
@@ -63,7 +90,7 @@ function Wall({ pairs }: { pairs: Pair[] }) {
   }, [modalPair]);
 
   const handleCardClick = (pair: Pair, e: MouseEvent<HTMLButtonElement>) => {
-    if (window.matchMedia("(min-width: 720px)").matches) {
+    if (desktop) {
       setFlippedId((cur) => (cur === pair.giftee.id ? null : pair.giftee.id));
     } else {
       triggerRef.current = e.currentTarget;
@@ -89,19 +116,19 @@ function Wall({ pairs }: { pairs: Pair[] }) {
                 key={pair.giftee.id}
                 type="button"
                 className={`rc-card ${isFlipped ? "is-flipped" : ""}`}
-                aria-pressed={isFlipped || undefined}
+                aria-pressed={desktop ? isFlipped : undefined}
                 onClick={(e) => handleCardClick(pair, e)}
               >
                 <span className="rc-inner">
                   <span className="rc-face rc-front" aria-hidden={isFlipped || undefined}>
-                    <span className="rc-emoji" aria-hidden="true">{gifteeEmoji}</span>
+                    <span className="rc-emoji" aria-hidden="true">{gifteeEmoji}</span>{" "}
                     <span className="rc-name">{pair.giftee.name}</span>
                   </span>
                   <span className="rc-face rc-back" aria-hidden={!isFlipped}>
-                    <span className="rc-was">{pair.giftee.name}'s Santa was</span>
-                    <span className="rc-santa-emoji" aria-hidden="true">{santaEmoji}</span>
+                    <span className="rc-was">{pair.giftee.name}'s Santa was</span>{" "}
+                    <span className="rc-santa-emoji" aria-hidden="true">{santaEmoji}</span>{" "}
                     <span className="rc-santa-name">{pair.santa.name}</span>
-                    {results && <GuessBadge guesses={pair.guesses} />}
+                    {results && <>{" "}<GuessBadge guesses={pair.guesses} /></>}
                   </span>
                 </span>
               </button>
@@ -137,18 +164,20 @@ function Wall({ pairs }: { pairs: Pair[] }) {
           className="rc-backdrop"
           onClick={(e) => { if (e.target === e.currentTarget) setModalPair(null); }}
         >
-          <div className="rc-dialog" role="dialog" aria-modal="true" aria-labelledby="rc-pop-title">
+          <div className="rc-dialog" role="dialog" aria-modal="true" aria-labelledby="rc-pop-title" aria-describedby="rc-pop-desc">
             <div className="rc-pop-card">
               <div className="rc-pop-inner">
                 <div className="rc-pop-face rc-pop-front" aria-hidden="true">
-                  <span className="rc-emoji">{emojis.get(modalPair.giftee.id) ?? "🎁"}</span>
+                  <span className="rc-emoji">{emojis.get(modalPair.giftee.id) ?? "🎁"}</span>{" "}
                   <span className="rc-name">{modalPair.giftee.name}</span>
                 </div>
                 <div className="rc-pop-face rc-pop-back">
-                  <p id="rc-pop-title" className="rc-was">{modalPair.giftee.name}'s Santa was</p>
-                  <span className="rc-santa-emoji" aria-hidden="true">{emojis.get(modalPair.santa.id) ?? "🎅"}</span>
-                  <span className="rc-santa-name">{modalPair.santa.name}</span>
-                  {results && <GuessBadge guesses={modalPair.guesses} />}
+                  <p id="rc-pop-title" className="rc-was">{modalPair.giftee.name}'s Santa was</p>{" "}
+                  <span className="rc-santa-emoji" aria-hidden="true">{emojis.get(modalPair.santa.id) ?? "🎅"}</span>{" "}
+                  <div id="rc-pop-desc" className="rc-pop-desc">
+                    <span className="rc-santa-name">{modalPair.santa.name}</span>
+                    {results && <>{" "}<GuessBadge guesses={modalPair.guesses} /></>}
+                  </div>
                 </div>
               </div>
             </div>
