@@ -168,4 +168,102 @@ describe("remote groups", () => {
     expect([r.status, r.body.error.code, r.body.error.message]).toEqual([409, "conflict", "Someone else changed these settings. Reload and try again."]);
     expect(await get(d.admin, d.id)).toMatchObject({ revealDate: "2027-01-10", revealAt: "2027-01-24T03:30:00.000Z" });
   });
+
+  describe("Hint & Guess starts on exchange day", () => {
+    const HINTS = "2026-12-24T03:30:00.000Z";
+    const url = (d: { id: string }, p = "thread") => `/api/groups/${d.id}/${p}`;
+    /** A drawn group of 6 and one pair, the Santa having opened their match. */
+    async function pairOf(extra: object = {}, build = drawnRemote) {
+      const d = await build(6, extra);
+      const a = (await env.DB.prepare("SELECT santa_id s, giftee_id g FROM assignments WHERE group_id = ? AND santa_id IS NOT NULL LIMIT 1").bind(d.id).first<any>())!;
+      const [santa, giftee] = [a.s, a.g].map((id) => d.members.find((m) => m.id === id)!);
+      await api(santa, "POST", url(d, "giftee"), undefined, deps);
+      return { ...d, santa, giftee };
+    }
+    const send = (u: any, d: any, b: object, now: string) => api(u, "POST", url(d), b, at(now));
+    const sendAll = (p: any, now: string) => [
+      send(p.santa, p, { as: "santa", kind: "hint", body: "x" }, now), send(p.santa, p, { as: "santa", kind: "answer", body: "x" }, now),
+      send(p.giftee, p, { as: "giftee", kind: "question", body: "x" }, now), send(p.giftee, p, { as: "giftee", kind: "guess", guessMemberId: p.admin.id }, now),
+    ];
+
+    it("nothing can be sent before exchange day", async () => {
+      const p = await pairOf();
+      const before = "2026-12-24T03:29:00.000Z";
+      for (const r of await Promise.all(sendAll(p, before))) expect([r.status, r.body.error.code, r.body.error.message]).toEqual([409, "game_not_started", "Hint & Guess starts on exchange day"]);
+      expect((await env.DB.prepare("SELECT count(*) n FROM messages").first<any>()).n).toBe(0);
+      expect((await api(p.giftee, "GET", url(p) + "?as=giftee", undefined, at(before))).body).toMatchObject({ startsAt: HINTS, messages: [], closed: false });
+    });
+
+    it("the game opens at 9 am on exchange day", async () => {
+      const p = await pairOf();
+      expect((await send(p.santa, p, { as: "santa", kind: "hint", body: "x" }, HINTS)).status).toBe(201);
+      expect((await send(p.giftee, p, { as: "giftee", kind: "guess", guessMemberId: p.admin.id }, HINTS)).status).toBe(201);
+      expect((await api(p.giftee, "GET", url(p) + "?as=giftee", undefined, at(HINTS))).body.startsAt).toBeNull();
+    });
+
+    it("the game stays open past the planned reveal", async () => {
+      const p = await pairOf();
+      expect((await send(p.santa, p, { as: "santa", kind: "hint", body: "x" }, "2027-01-08T00:00:00Z")).status).toBe(201);
+    });
+
+    it("in-person groups start at once", async () => {
+      const p = await pairOf({ groupType: "in_person", revealDate: undefined }, drawnRemote);
+      expect((await send(p.santa, p, { as: "santa", kind: "hint", body: "x" }, "2026-12-01T00:00:00Z")).status).toBe(201);
+      expect((await api(p.giftee, "GET", url(p) + "?as=giftee", undefined, deps)).body.startsAt).toBeNull();
+    });
+
+    it("the hint sent with a gift waits too", async () => {
+      const p = await pairOf();
+      expect((await api(p.santa, "POST", url(p, "sent"), { hint: "I like tea" }, deps)).status).toBe(200);
+      const mine = (now: string) => api(p.giftee, "GET", url(p, "my-gift"), undefined, at(now));
+      const early = await mine("2026-12-24T03:29:00.000Z");
+      expect(early.body).toMatchObject({ state: "sent", hintOnSend: null });
+      expect(JSON.stringify(early.body)).not.toContain("tea");
+      expect((await api(p.santa, "POST", url(p, "giftee"), undefined, deps)).body.gift.hintOnSend).toBe("I like tea");
+      expect((await mine(HINTS)).body.hintOnSend).toBe("I like tea");
+    });
+
+    it("an early reveal closes the thread and releases the hint", async () => {
+      const p = await pairOf();
+      await api(p.santa, "POST", url(p, "sent"), { hint: "I like tea" }, deps);
+      expect((await api(p.admin, "POST", url(p, "reveal"), undefined, deps)).status).toBe(200);
+      expect((await api(p.giftee, "GET", url(p) + "?as=giftee", undefined, deps)).body).toMatchObject({ closed: true, startsAt: null });
+      expect((await api(p.giftee, "GET", url(p, "my-gift"), undefined, deps)).body.hintOnSend).toBe("I like tea");
+    });
+
+    describe("missingAddress", () => {
+      const board = (u: any, id: string, now = deps) => api(u, "GET", `/api/groups/${id}/board`, undefined, now);
+      const setup = async () => {
+        const admin = await createUser("Admin");
+        const { body } = await api(admin, "POST", "/api/groups", REMOTE, deps);
+        const ms: any[] = [];
+        for (const n of ["Bo", "Cy", "Di", "Ed", "Fay", "Gus"]) { const u = await createUser(n); await join(u, body.code, deps); ms.push(u); }
+        await api(ms[0], "PUT", `/api/groups/${body.id}/me`, { sitOut: true }, deps);
+        await api(ms[1], "PUT", `/api/groups/${body.id}/me`, { card: { address: "Home 1" } }, deps);
+        await api(ms[2], "PUT", `/api/groups/${body.id}/me`, { card: { address: "  " } }, deps);
+        return { id: body.id, admin, ms };
+      };
+
+      it("lists everyone without one", async () => {
+        const { id, admin, ms } = await setup();
+        const want = [admin, ...ms.filter((m) => m !== ms[1])].map((u) => ({ id: u.id, name: u.name })).sort((a, b) => a.name.localeCompare(b.name));
+        const b = await board(admin, id);
+        expect(b.body.missingAddress).toEqual(want);
+        expect(want.map((w) => w.name)).toContain("Bo"); // the sitter
+        expect(JSON.stringify(b.body)).not.toContain("Home 1");
+        await api(admin, "POST", `/api/groups/${id}/draw`, undefined, deps);
+        expect((await board(admin, id)).body.missingAddress).toEqual(want);
+      });
+
+      it("is limited", async () => {
+        const { id, admin, ms } = await setup();
+        expect((await board(ms[3], id)).status).toBe(403);
+        await api(admin, "POST", `/api/groups/${id}/draw`, undefined, deps);
+        await api(admin, "POST", `/api/groups/${id}/reveal`, undefined, deps);
+        expect((await board(admin, id)).body).not.toHaveProperty("missingAddress");
+        const inPerson = await api(admin, "POST", "/api/groups", IN_PERSON, deps);
+        expect((await board(admin, inPerson.body.id)).body).not.toHaveProperty("missingAddress");
+      });
+    });
+  });
 });

@@ -14,13 +14,16 @@ const notFound = (c: Context) => fail(c, 404, "not_found", "Not found");
 /** The caller's pair in group :id, seen as `as`. Game-on depends only on the group and the GIFTEE's opt-out, never the Santa's. */
 async function pair(c: Context<G>, as: string) {
   const a = (await c.env.DB.prepare(
-    `SELECT a.id, a.santa_id santa, a.giftee_id giftee, a.guessed_correct_at found, a.thread_closed tc, g.draw_state s, g.game_on on_, g.participants_at_draw p, m.game_opt_out out,
+    `SELECT a.id, a.santa_id santa, a.giftee_id giftee, a.guessed_correct_at found, a.thread_closed tc, g.draw_state s, g.game_on on_, g.participants_at_draw p, g.hints_at, m.game_opt_out out,
        sm.opened_match_at IS NOT NULL opened
      FROM groups g LEFT JOIN assignments a ON a.group_id = g.id AND a.${as}_id = ?2 LEFT JOIN group_members m ON m.group_id = g.id AND m.user_id = a.giftee_id
      LEFT JOIN group_members sm ON sm.group_id = g.id AND sm.user_id = a.santa_id WHERE g.id = ?1`,
   ).bind(c.req.param("id"), c.var.user.id).first<any>())!;
   // A restricted partner is deliberately not reflected here: if it were, restrict/unrestrict would let an admin find their own Santa.
-  return { ...a, closed: !!a.tc || a.s === "revealed" || a.santa == null, gameOn: !!a.on_ && a.p >= 6 && a.out === 0 };
+  const [closed, gameOn] = [!!a.tc || a.s === "revealed" || a.santa == null, !!a.on_ && a.p >= 6 && a.out === 0];
+  // Remote groups: nothing is sent before exchange day. An early reveal closes the thread, so startsAt is null then.
+  const startsAt: string | null = !closed && gameOn && a.hints_at > c.var.deps.now().toISOString() ? a.hints_at : null;
+  return { ...a, closed, gameOn, startsAt };
 }
 const check = (c: Context, a: any) =>
   a.s === "open" ? fail(c, 409, "not_ready", "The draw has not happened yet") : !a.id ? notFound(c) : null;
@@ -41,7 +44,8 @@ thread.get("/api/groups/:id/thread", async (c) => {
   const err = check(c, a);
   if (err) return err;
   if (as === "santa" && !a.opened) return notOpened(c); // the giftee's questions are part of the match, so only after opening
-  if (!a.gameOn) return c.json({ messages: [], left: { mine: 0, guesses: null }, gameOn: false, closed: a.closed });
+  if (!a.gameOn) return c.json({ messages: [], left: { mine: 0, guesses: null }, gameOn: false, closed: a.closed, startsAt: null });
+  if (a.startsAt) return c.json({ messages: [], left: { mine: 10, guesses: null }, gameOn: true, closed: false, startsAt: a.startsAt });
   const { results } = await c.env.DB.prepare(
     "SELECT id, sender_role r, kind, body, guess_member_id gm, guess_correct ok, hidden FROM messages WHERE assignment_id = ? ORDER BY rowid",
   ).bind(a.id).all<any>();
@@ -58,7 +62,7 @@ thread.get("/api/groups/:id/thread", async (c) => {
     messages,
     // ponytail: the Santa gets guesses: null so the count can't leak how many wrong guesses were made
     left: { mine, guesses: as === "giftee" ? (a.found ? 0 : Math.max(0, Math.min(mine, (await cap(c, a.giftee, a.p)) - guesses))) : null },
-    gameOn: true, closed: a.closed,
+    gameOn: true, closed: a.closed, startsAt: null,
   });
 });
 
@@ -74,6 +78,7 @@ thread.post("/api/groups/:id/thread", async (c) => {
   if (as === "santa" && !a.opened) return notOpened(c);
   if (a.closed) return fail(c, 409, "thread_closed", "This thread is closed");
   if (!a.gameOn) return fail(c, 409, "game_off", "Hint & Guess is off for this pair");
+  if (a.startsAt) return fail(c, 409, "game_not_started", "Hint & Guess starts on exchange day");
   const DB = c.env.DB;
   const gm = isGuess ? b.guessMemberId : null;
   if (isGuess && (typeof gm !== "string" || gm === c.var.user.id
@@ -85,16 +90,19 @@ thread.post("/api/groups/:id/thread", async (c) => {
     DB.prepare(`INSERT INTO messages (id, assignment_id, sender_role, kind, body, guess_member_id, guess_correct, created_at)
       SELECT ?1, a.id, ?2, ?3, ?4, ?5, CASE WHEN ?3 = 'guess' THEN (a.santa_id IS ?5) END, ?6
       FROM assignments a JOIN groups g ON g.id = a.group_id
-      WHERE a.id = ?7 AND a.thread_closed = 0 AND a.santa_id IS NOT NULL AND g.draw_state IN ('drawn','locked') AND g.game_on = 1
+      WHERE a.id = ?7 AND a.thread_closed = 0 AND a.santa_id IS NOT NULL AND g.draw_state IN ('drawn','locked') AND g.game_on = 1 AND (g.hints_at IS NULL OR g.hints_at <= ?9)
         AND NOT EXISTS (SELECT 1 FROM group_members m WHERE m.group_id = a.group_id AND m.user_id = a.giftee_id AND m.game_opt_out = 1)
         AND (SELECT count(*) FROM messages WHERE assignment_id = a.id AND sender_role = ?2) < 10
         AND (?3 <> 'guess' OR ((SELECT count(*) FROM messages WHERE assignment_id = a.id AND kind = 'guess') < ?8 AND a.guessed_correct_at IS NULL))`)
-      .bind(mid, as, kind, isGuess ? "" : b.body.trim(), gm, now, a.id, isGuess ? await cap(c, a.giftee, a.p) : 0),
+      .bind(mid, as, kind, isGuess ? "" : b.body.trim(), gm, now, a.id, isGuess ? await cap(c, a.giftee, a.p) : 0, now),
     DB.prepare("UPDATE assignments SET guessed_correct_at = ?1 WHERE id = ?2 AND guessed_correct_at IS NULL AND EXISTS (SELECT 1 FROM messages WHERE id = ?3 AND guess_correct = 1)")
       .bind(now, a.id, mid),
     DB.prepare("SELECT m.guess_correct ok, u.id, u.name FROM messages m JOIN assignments a ON a.id = m.assignment_id LEFT JOIN users u ON u.id = a.santa_id WHERE m.id = ?").bind(mid),
   ]);
-  if (!ins.meta.changes) return !(await pair(c, as)).gameOn ? fail(c, 409, "game_off", "Hint & Guess is off for this pair") : fail(c, 409, "limit_reached", "No messages left");
+  if (!ins.meta.changes) {
+    const p = await pair(c, as);
+    return !p.gameOn ? fail(c, 409, "game_off", "Hint & Guess is off for this pair") : p.startsAt ? fail(c, 409, "game_not_started", "Hint & Guess starts on exchange day") : fail(c, 409, "limit_reached", "No messages left");
+  }
   const r = row.results[0];
   if (!isGuess) return c.json({ id: mid }, 201);
   return c.json({ id: mid, correct: !!r.ok, ...(r.ok && { santa: { id: r.id, name: r.name } }) }, 201);

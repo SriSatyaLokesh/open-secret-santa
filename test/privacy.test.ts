@@ -17,7 +17,7 @@ const B = (v: number) => { const r = [-1, 0, 1, 2, 3, 4, 5].map((k) => mod7(v + 
 const C = (v: number) => [0, 1, 2, 3, 4, 6, 5].map((k) => mod7(v + k));
 const GUESSED = [3, 5]; // giftees with a correct guess (U3 sees own Santa before reveal)
 
-async function seed() {
+async function seed(remote = false) {
   const u: U[] = [];
   for (let i = 0; i < 7; i++) u.push(await createUser(`U${i}`));
   const sit = await createUser("Sit"); // 8th G1 member: sits out, no assignment
@@ -26,8 +26,11 @@ async function seed() {
   for (let i = 0; i < 4; i++) g2u.push(await createUser(`W${i}`));
   const [gid, g2, code] = [crypto.randomUUID(), crypto.randomUUID(), crypto.randomUUID().slice(0, 8).toUpperCase()];
   const [pa, pb] = [crypto.randomUUID(), crypto.randomUUID()];
+  // remote: the Task 1 values for a 2026-12-24 exchange and a 2027-01-05 planned reveal
   const group = (id: string, c: string, n: number) =>
-    s("INSERT INTO groups (id, name, code, budget_min, budget_max, exchange_date, reveal_at, draw_state, participants_at_draw, created_at) VALUES (?, 'G', ?, 1, 2, '2026-12-24', '2026-12-24T03:30:00.000Z', 'locked', ?, 'x')", id, c, n);
+    remote
+      ? s("INSERT INTO groups (id, name, code, budget_min, budget_max, exchange_date, reveal_at, draw_state, participants_at_draw, created_at, group_type, reveal_date, hints_at, late_at) VALUES (?, 'G', ?, 1, 2, '2026-12-24', '2027-01-19T03:30:00.000Z', 'locked', ?, 'x', 'remote', '2027-01-05', '2026-12-24T03:30:00.000Z', '2026-12-19T03:30:00.000Z')", id, c, n)
+      : s("INSERT INTO groups (id, name, code, budget_min, budget_max, exchange_date, reveal_at, draw_state, participants_at_draw, created_at) VALUES (?, 'G', ?, 1, 2, '2026-12-24', '2026-12-24T03:30:00.000Z', 'locked', ?, 'x')", id, c, n);
   const member = (g: string, id: string, role: string, satOut: number, opened: string | null) =>
     s("INSERT INTO group_members (group_id, user_id, role, sat_out, leaderboard_opt_in, opened_match_at, joined_at) VALUES (?, ?, ?, ?, 1, ?, 'x')", g, id, role, satOut, opened);
   await env.DB.batch([
@@ -106,9 +109,9 @@ const walk = (v: any, f: (k: string, x: any) => void): void => {
 };
 const strings = (v: any): string[] => (typeof v === "string" ? [v] : v && typeof v === "object" ? Object.values(v).flatMap(strings) : []);
 
-describe("privacy sweep (spec §8)", () => {
+describe.each([false, true])("privacy sweep, remote %s (spec §8)", (remote) => {
   it("who drew whom: santa/giftee-keyed ids are only the caller's own pair", async () => {
-    const d = await seed();
+    const d = await seed(remote);
     const ids = new Set([...d.u, d.sit].map((x) => x.id));
     for (const r of await matrix(d)) {
       const allowed = r.c < 7 ? [d.u[mod7(r.c + 1)].id] : [];
@@ -120,12 +123,12 @@ describe("privacy sweep (spec §8)", () => {
   });
 
   it("differential: a viewer's responses are identical across worlds differing only in others' pairs", async () => {
-    const d = await seed();
+    const d = await seed(remote);
     for (const v of [0, 3]) // admin-participant and plain member
       for (const revealed of [false, true]) {
         await reveal(d, revealed);
         // U(v+2)'s giftee changes between the worlds, and they have opened (only U4 hasn't), so their Santa thread shows it.
-        const probe = () => api(d.u[mod7(v + 2)], "GET", `/api/groups/${d.gid}/thread?as=santa`, undefined, deps);
+        const probe = () => api(d.u[mod7(v + 2)], "GET", `/api/groups/${d.gid}/thread?as=santa`, undefined, { now: () => new Date("2026-12-25T00:00:00Z") }); // after hints_at, or a remote thread is empty
         await world(d, A);
         const [a, pa] = [await collect(d.u[v], d), await probe()];
         await world(d, B(v));
@@ -136,7 +139,7 @@ describe("privacy sweep (spec §8)", () => {
   });
 
   it("differential: before reveal, an unguessed viewer can't tell who their own Santa is", async () => {
-    const d = await seed();
+    const d = await seed(remote);
     const probe = () => api(d.u[5], "POST", `/api/groups/${d.gid}/giftee`, undefined, deps); // U5 drew U6 in A, U0 in C(0)
     const a = [await collect(d.u[0], d), await probe()];
     await world(d, C(0));
@@ -146,7 +149,7 @@ describe("privacy sweep (spec §8)", () => {
   });
 
   it("address, about and wishlist reach only that member and their Santa", async () => {
-    const d = await seed();
+    const d = await seed(remote);
     const rows = await matrix(d);
     const owners: [number, U, number][] = [...d.u.map((x, j): [number, U, number] => [j, x, d.santa[j]]), [8, d.sit, -1]];
     for (const r of rows)
@@ -157,7 +160,7 @@ describe("privacy sweep (spec §8)", () => {
   });
 
   it("claims: the wishlist owner never sees whether an item is being bought", async () => {
-    const d = await seed();
+    const d = await seed(remote);
     const rows = await matrix(d);
     for (const r of rows.filter((r) => r.c < 7))
       walk({ r: r.body }, (_, x) => {
@@ -178,7 +181,7 @@ describe("privacy sweep (spec §8)", () => {
   });
 
   it("never-pair, sit-out and keep-secret appear only in the owner's /me", async () => {
-    const d = await seed();
+    const d = await seed(remote);
     await s("UPDATE group_members SET keep_secret = 1 WHERE group_id = ? AND user_id = ?", d.gid, d.u[2].id).run();
     for (const r of await matrix(d)) {
       const found: string[] = [];
@@ -192,7 +195,7 @@ describe("privacy sweep (spec §8)", () => {
   });
 
   it("shared cards: only what a member chose, to those it admits; never claims, never the caller; outsider 404", async () => {
-    const d = await seed();
+    const d = await seed(remote);
     // U2 (Alpha) shares with project mates, U1 (Beta) with the group; everyone else keeps the default.
     await s("UPDATE group_members SET card_share = 'projects' WHERE group_id = ? AND user_id = ?", d.gid, d.u[2].id).run();
     await s("UPDATE group_members SET card_share = 'group' WHERE group_id = ? AND user_id = ?", d.gid, d.u[1].id).run();
@@ -208,13 +211,13 @@ describe("privacy sweep (spec §8)", () => {
   });
 
   it("projects: visible to every member", async () => {
-    const d = await seed();
+    const d = await seed(remote);
     for (const r of (await matrix(d)).filter((r) => r.c < 7 && r.path.endsWith("/projects")))
       expect(r.body.map((p: any) => p.name)).toEqual(["Alpha", "Beta"]);
   });
 
   it("threads: only the caller's own pairs; admin sees reported text without author; sat-out admin and cross-group moderation 404", async () => {
-    const d = await seed();
+    const d = await seed(remote);
     for (const r of await matrix(d)) {
       const own = r.c < 7 ? [d.u[r.c].id, d.u[mod7(r.c + 1)].id] : [];
       if (r.c === 0 && r.path.endsWith("/admin/reports")) own.push(d.u[4].id); // reported text from the U3 -> U4 thread
@@ -240,19 +243,19 @@ describe("privacy sweep (spec §8)", () => {
   });
 
   it("board: aggregates plus notOpened and needsBackup names; needsBackup skips the viewer and received gifts", async () => {
-    const d = await seed();
+    const d = await seed(remote);
     const b = await api(d.u[0], "GET", `/api/groups/${d.gid}/board`, undefined, deps);
     const name = (i: number) => ({ id: d.u[i].id, name: d.u[i].name });
     // One sitter and only one player still waiting: names hide so the survivors don't single anyone out.
     // needsBackup stays empty until the overdue window opens (owner decision 2026-12-08, so a deleted Santa's flag can't be tied to the deletion).
-    expect(b.body).toEqual({ joined: 8, sittingOut: 1, opened: 6, sent: 2, received: 1, confirmed: 1, overdue: 0, notOpened: [], needsBackup: [] });
+    expect(b.body).toEqual({ joined: 8, sittingOut: 1, opened: 6, sent: 2, received: 1, confirmed: 1, overdue: 0, notOpened: [], needsBackup: [], ...(remote && { missingAddress: [] }) });
     const inWindow = await api(d.u[0], "GET", `/api/groups/${d.gid}/board`, undefined, { now: () => new Date("2026-12-23T00:00:00Z") });
     expect(inWindow.body.needsBackup).toEqual([name(5)]);
     expect((await api(d.u[3], "GET", `/api/groups/${d.gid}/board`, undefined, deps)).status).toBe(403);
   });
 
   it("outsider: every group route 404s; group list and join preview give nothing away", async () => {
-    const d = await seed();
+    const d = await seed(remote);
     const r = await collect(d.out, d);
     for (const p of groupPaths) expect([p, r[`/api/groups/${d.gid}${p}`].status]).toEqual([p, 404]);
     expect(r["/api/groups"].body.map((g: any) => g.id)).toEqual([d.g2]);
@@ -261,7 +264,7 @@ describe("privacy sweep (spec §8)", () => {
   });
 
   it("join preview: id only for members (sitter included), and only that group's id", async () => {
-    const d = await seed();
+    const d = await seed(remote);
     for (const r of (await matrix(d)).filter((r) => r.path.startsWith("/api/join/"))) {
       const keys = ["budgetMax", "budgetMin", "drawState", "exchangeDate", "groupType", "member", "memberCount", "name", "pending", "revealDate", "revealMode"];
       if (r.c === 7) expect(Object.keys(r.body).sort(), `as caller ${r.c}`).toEqual(keys);
