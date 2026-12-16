@@ -412,7 +412,7 @@ function Team({ locked, list, setList, picked, setPicked }:
   return (
     <div className="grid gap-3">
       <ToggleGroup type="single" variant="chip" aria-label="My team" value={list.find((x) => picked && same(x, picked)) ?? ""} onValueChange={(v) => setPicked(v || null)} disabled={locked}>
-        {list.map((t) => <ToggleGroupItem key={t} value={t} className="[overflow-wrap:anywhere]">{t}</ToggleGroupItem>)}
+        {list.map((t) => <ToggleGroupItem key={t} value={t} className="py-2 [overflow-wrap:anywhere]">{t}</ToggleGroupItem>)}
       </ToggleGroup>
       {locked ? <Lock /> : (
         <form className="grid gap-2" onSubmit={add}>

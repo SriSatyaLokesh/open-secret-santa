@@ -9,7 +9,7 @@ Privacy is server-enforced. Every API response is built per viewer. Never send a
 | Wishlist claims | Only the Santa who claimed, never the wishlist owner |
 | Thread messages | The two people in the pair. The admin sees the text of a reported message, never its author |
 | Never-pair lists, sit-out choices, keep-me-secret | Only the member |
-| Projects | Whole group (they're the matching basis) |
+| Projects and team | Whole group (they're the matching basis) |
 | Guesses and their results | The guesser, and the Santa only for a correct guess. In party groups created since `show_guesses`, everyone sees after the reveal who found their Santa and in how many guesses; before it, only a count |
 | Admin status board | Counts, plus a missing-gift flag only if the giftee opted in, naming the giftee only |
 | Missing addresses (remote groups) | Admins, until the reveal: names only, including people sitting out, so the list doesn't expose that choice. Never the address |

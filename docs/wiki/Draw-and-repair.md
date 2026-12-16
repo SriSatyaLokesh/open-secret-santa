@@ -6,7 +6,7 @@ Code: `worker/draw.ts` (algorithm), `worker/drawRoutes.ts` (endpoints), `worker/
 
 Hard rules: nobody draws themselves; no never-pair pair in either direction; no mutual pairs (A to B and B to A); only members who have not sat out. Fewer than 4 participants gives `422 too_few`; if the never-pair choices leave no valid draw it gives `422 draw_impossible`.
 
-Among valid draws it maximizes Santa-giftee pairs that share a project. Only projects with 5 or more participants count. The draw can be re-run until any member opens their match, then it locks.
+Among valid draws it prefers, for each Santa, a giftee in this order: same project and team, same project, same team, anyone. It compares complete draws by most pairs in the first step, then the second, then the third. Each project, team and project-and-team overlap counts only with 5 or more participants. If the draw can't finish with teams, it falls back to projects only. The guess limit follows the giftee's closest counted circle in the same order. The draw can be re-run until any member opens their match, then it locks.
 
 `participants_at_draw` is the count at the draw and never changes afterwards: leaving, account deletion and late joins don't touch it. The certificate shows it, and the Hint & Guess gate (6 or more) and guess cap use it.
 

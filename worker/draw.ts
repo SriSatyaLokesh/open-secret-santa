@@ -93,12 +93,13 @@ export function draw(input: DrawInput, rng: Rng, budget = { attempts: 3, maxStep
     if (dfs(0)) {
       const ranks = participants.map((s) => rank(s, assigned.get(s)!));
       const counts = [0, 1, 2].map((r) => ranks.filter((x) => x === r).length);
-      const i = best ? counts.findIndex((c, k) => c !== best!.counts[k]) : 0; // first differing rank decides
-      if (!best || (i >= 0 && counts[i] > best.counts[i])) best = { map: assigned, counts };
+      const d = best ? counts.findIndex((c, k) => c !== best!.counts[k]) : 0; // first differing rank decides
+      if (!best || (d >= 0 && counts[d] > best.counts[d])) best = { map: assigned, counts };
       if (ranks.every((r, i) => r === hoped[i])) break;
     }
   }
 
-  if (!best) return { ok: false, reason: "impossible" };
+  // team preferences can use up the step budget on a draw that exists; retry with projects only
+  if (!best) return input.teams ? draw({ ...input, teams: undefined }, rng, budget) : { ok: false, reason: "impossible" };
   return { ok: true, pairs: participants.map((s) => ({ santa: s, giftee: best!.map.get(s)! })), projectPairs: best.counts[0] + best.counts[1] };
 }

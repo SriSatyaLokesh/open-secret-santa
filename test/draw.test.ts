@@ -162,7 +162,34 @@ describe("teams", () => {
     const input = { participants: ids(10), projects: {}, teams: team("Data", ids(5)), neverPair: [["u0", "u1"]] as Array<[string, string]> };
     for (let seed = 0; seed < 50; seed++) {
       const r = draw(input, mulberry32(seed));
+      expect(r.ok).toBe(true);
       expect(r.ok && r.pairs.some((p) => (p.santa === "u0" && p.giftee === "u1") || (p.santa === "u1" && p.giftee === "u0"))).toBe(false);
     }
+  });
+
+  it("falls back to projects only when the team preferences use up the steps", () => {
+    const participants = ids(45);
+    const teams = Object.fromEntries(participants.map((u, i) => [u, `T${Math.floor(i / 9)}`]));
+    const r = mulberry32(5);
+    const neverPair: Array<[string, string]> = [];
+    for (const u of participants) {
+      const mates = participants.filter((x) => teams[x] === teams[u] && x !== u);
+      for (let k = 0; k < 8; k++) neverPair.push([u, mates[Math.floor(r() * mates.length)]]);
+    }
+    const input = { participants, projects: {}, neverPair, teams };
+    const tight = { attempts: 3, maxSteps: 48 };
+    const res = draw(input, mulberry32(1), tight);
+    expect(res.ok).toBe(true);
+    if (!res.ok) return;
+    expect(res.pairs.map((p) => p.santa).sort()).toEqual([...participants].sort());
+    expect(res.pairs.map((p) => p.giftee).sort()).toEqual([...participants].sort());
+    const bad = new Set(neverPair.flatMap(([a, b]) => [`${a}>${b}`, `${b}>${a}`]));
+    for (const p of res.pairs) { expect(p.santa).not.toBe(p.giftee); expect(bad.has(`${p.santa}>${p.giftee}`)).toBe(false); }
+  });
+
+  it("still reports impossible with teams when nothing is valid", () => {
+    const participants = ids(6);
+    const neverPair = participants.slice(1).map((u) => ["u0", u] as [string, string]);
+    expect(draw({ participants, projects: {}, teams: team("Data", participants), neverPair }, mulberry32(1))).toEqual({ ok: false, reason: "impossible" });
   });
 });

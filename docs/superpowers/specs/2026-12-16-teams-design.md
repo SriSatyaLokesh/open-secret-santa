@@ -29,7 +29,7 @@ For each Santa, try in this order:
 3. Anyone else in the team
 4. Anyone else
 
-- A circle counts only with at least 5 people in the draw, counting the Santa. This applies to each project, each team, and each project-and-team overlap. A smaller one falls through to the next step, so nobody can work out their Santa from a tiny circle.
+- A circle counts only with at least 5 people in the draw, counting the Santa. This applies to each project, each team, and each project-and-team overlap. A smaller one falls through to the next step, so a tiny circle doesn't point straight at one person. People left over when everyone else pairs inside a big team can still be easier to guess. If the draw can't finish with teams, it falls back to projects only.
 - These are preferences. "Never pair with" always wins, nobody draws the person who drew them, and people with few possible partners are still placed first.
 - When the draw compares complete results, it prefers more step 1 pairs, then step 2, then step 3.
 - Hint & Guess: the number of guesses follows the size of the giftee's closest counted circle, in the same order. With none, it uses everyone in the draw, as today.
