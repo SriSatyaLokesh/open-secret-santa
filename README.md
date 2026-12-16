@@ -47,13 +47,14 @@ It was built for Indian office teams ("Chris Mom" / Kris Kringle games over What
 
 **Privacy, enforced by the server**
 - **The organizer can't see who drew whom.** Every API response is built for the person asking. Nothing is sent to the browser and hidden by the UI.
-- Wishlist, address and "about me" are shared only with your Santa, unless you choose to share your card.
+- Wishlist, address and "about me" are shared only with your Santa, unless you choose to share your card or an admin opens all cards to the group.
 - Wishlist claims, never-pair choices, sitting out and who reported a message are visible only to the person concerned.
 - Addresses are deleted 30 days after the reveal, everything else after 60. You can delete your account at any time.
 
 **For organizers**
 - Invite by link, 6-character code or WhatsApp. Admins approve join requests and can reset the invite link.
 - An admin dashboard with counts only: who has joined, opened their match, sent and received. Never the pairs.
+- Open every card to the whole group with one switch, for teams where everyone gifts everyone. Members see a notice on their card.
 - Co-admins, a budget poll, house rules, member restrict and remove, and moderation of reported messages.
 
 **No ads, no affiliate links, no promo messages. Ever.**

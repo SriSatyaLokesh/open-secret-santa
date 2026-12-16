@@ -30,8 +30,9 @@ export function Shared({ group }: TabProps) {
     );
   return (
     <div className="grid gap-4 d:max-w-[62ch]">
-      <h1>Shared with you</h1>
-      {list.length === 0 ? (
+      <h1>{group.openCards ? "Everyone's cards" : "Shared with you"}</h1>
+      {group.openCards && <p className="muted">An admin opened all cards to the group. Keep addresses to yourself. People with nothing on their card aren't listed.</p>}
+      {list.length === 0 ? group.openCards ? <p>Nobody else has filled in their card yet.</p> : (
         <div className="grid gap-1">
           <p>Nobody has shared their card with you yet.</p>
           <p className="muted">You choose who sees your own card under "Who can see your card and wishlist" on My card.</p>

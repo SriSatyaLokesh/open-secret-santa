@@ -191,7 +191,7 @@ export function Overview({ group, reload }: TabProps) {
       {!!board.missingAddress?.length && (
         <section className="grid gap-2 content-start" aria-labelledby="na-h">
           <h2 id="na-h">No address yet</h2>
-          <p className="small">Only names are shown. Their Santa is the only one who sees an address, unless they share their card.</p>
+          <p className="small">{group.openCards ? "Only names are shown here. Cards are open, so everyone in the group can see an address once it's added." : "Only names are shown. Their Santa is the only one who sees an address, unless they share their card."}</p>
           <Nudges people={board.missingAddress} text={(name) => `Hi ${name}, please add your address to our Secret Santa group ${group.name} so your gift can reach you: ${location.origin}/g/${gid}`} />
         </section>
       )}

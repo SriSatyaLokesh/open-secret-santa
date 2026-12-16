@@ -14,7 +14,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import type { Group } from "./Group";
 
 type Preview = {
-  name: string; budgetMin: number; budgetMax: number; exchangeDate: string; memberCount: number; drawState: string; revealMode: RevealModeValue; groupType: Group["groupType"]; revealDate: string | null;
+  name: string; budgetMin: number; budgetMax: number; exchangeDate: string; memberCount: number; drawState: string; revealMode: RevealModeValue; groupType: Group["groupType"]; revealDate: string | null; openCards: boolean;
   member: boolean; pending: boolean; restricted?: boolean; id?: string;
 };
 
@@ -128,6 +128,7 @@ function InviteStep({ code }: { code: string }) {
         <div className={remote ? "max-[520px]:col-span-2" : undefined}><dt>{remote ? "Gifts opened" : "Exchange date"}</dt><dd>{fmtDate(g.exchangeDate)}</dd><dd className="small font-medium">(<Countdown date={g.exchangeDate} />)</dd></div>
         {remote && <div className="max-[520px]:col-span-2"><dt>{g.revealMode === "none" ? "Game ends" : "Santas revealed"}</dt><dd>From {fmtDate(g.revealDate!)}</dd><dd className="small font-medium">When the organizer approves</dd></div>}
         <div className="col-span-2"><dt>Reveal</dt><dd className="small font-medium">{REVEAL_LINE[g.revealMode]}</dd></div>
+        {g.openCards && <div className="col-span-2"><dt>Cards</dt><dd className="small font-medium">Open to everyone in the group, including your wishlist and address</dd></div>}
         <div className="col-span-2"><dt>Already in</dt><dd>{g.memberCount === 1 ? "1 person" : `${g.memberCount} people`}</dd></div>
       </dl>
       {refused?.code === "group_locked" ? (

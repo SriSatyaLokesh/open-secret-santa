@@ -26,6 +26,8 @@ export type Group = {
   groupType: "in_person" | "remote"; revealDate: string | null; graceDays: number; hintsAt: string | null; lateAt: string;
   /** False for groups made before results were added to the party reveal. */
   showGuesses: boolean;
+  /** An admin opened every card to the whole group, whatever each member chose. */
+  openCards: boolean;
   /** Only between the draw and the reveal, and only when everyone will see the results. */
   guessed: { found: number; total: number } | null;
 };

@@ -32,7 +32,7 @@ describe("join requests", () => {
     expect(await isMember(t.id, u.id)).toBe(false);
     expect((await api(u, "GET", `/api/groups/${t.id}`)).status).toBe(404);
     const p = await api(u, "GET", `/api/join/${t.code}`);
-    expect(p.body).toEqual({ name: "Team", budgetMin: 1, budgetMax: 2, exchangeDate: "2026-12-24", memberCount: 1, drawState: "open", revealMode: "private", groupType: "in_person", revealDate: null, member: false, pending: true });
+    expect(p.body).toEqual({ name: "Team", budgetMin: 1, budgetMax: 2, exchangeDate: "2026-12-24", memberCount: 1, drawState: "open", revealMode: "private", groupType: "in_person", revealDate: null, openCards: false, member: false, pending: true });
   });
 
   it("admins see requests with email; members can't", async () => {
