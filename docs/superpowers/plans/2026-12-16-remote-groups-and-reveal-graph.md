@@ -12,7 +12,7 @@
 
 ## Global Constraints
 
-- Group types, exactly: `in_person` (default), `remote`. In-person behaviour doesn't change; existing tests pass without edits.
+- Group types, exactly: `in_person` (default), `remote`. In-person behaviour doesn't change; existing tests pass without edits, except the exact join-preview shapes named in Task 1.
 - Remote: exchange day at least 7 days away when set; reveal date 1 to 60 days after exchange day; `graceDays` 1 to 30, default 14; send-by is exchange day minus 7; `late_at` is exchange day minus 5. All moments are 09:00 in the group's time zone.
 - Nobody, admins included, learns or can narrow down a pair before the reveal. No copy tells a Santa to ask anyone about their giftee.
 - Privacy is enforced by the server: never send a field and hide it in the UI.
@@ -53,7 +53,7 @@ One epic ("Remote groups and reveal graph"), one story issue and PR per task, in
 **Files:**
 - Create: `migrations/0009_remote_groups.sql`, `test/remote.test.ts`
 - Modify: `worker/time.ts`, `worker/groups.ts` (`GroupFields`, `parseGroup`, create, list, `byCode`, join preview, `splicePairs`, `admitLate`, approve, group GET, PATCH), `worker/gifts.ts` (`isOverdue` and its callers), `worker/drawRoutes.ts:49,77`
-- Test: `test/remote.test.ts`, `test/time.test.ts`
+- Test: `test/remote.test.ts`, `test/time.test.ts`; join-preview shapes in `test/groups.test.ts`, `test/join-requests.test.ts`, `test/privacy.test.ts`
 - Docs: `docs/wiki/Draw-and-repair.md` ("Joining after the draw": the window is `late_at`), `docs/wiki/Architecture.md` (`time.ts` row)
 
 **Interfaces:**
@@ -134,7 +134,7 @@ Expected: FAIL (`addDays` and `moments` are not exported; schedule fields undefi
 - [ ] **Step 6: Run everything**
 
 Run: `npm test && npm run typecheck`
-Expected: PASS, with no existing test edited
+Expected: PASS. The only existing tests to edit are the exact join-preview shapes, which gain `groupType: "in_person"` and `revealDate: null`: `test/groups.test.ts:48`, `test/join-requests.test.ts:35`, `test/privacy.test.ts:259` and `:267-268` (that one builds its key list with `slice(0, 4)`, so `id` must still land in sorted order)
 
 - [ ] **Step 7: Commit**
 
