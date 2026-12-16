@@ -10,7 +10,7 @@ Privacy is server-enforced. Every API response is built per viewer. Never send a
 | Thread messages | The two people in the pair. The admin sees the text of a reported message, never its author |
 | Never-pair lists, sit-out choices, keep-me-secret | Only the member |
 | Projects | Whole group (they're the matching basis) |
-| Guesses and their results | The guesser, and the Santa only for a correct guess |
+| Guesses and their results | The guesser, and the Santa only for a correct guess. In party groups created since `show_guesses`, everyone sees after the reveal who found their Santa and in how many guesses; before it, only a count |
 | Admin status board | Counts, plus a missing-gift flag only if the giftee opted in, naming the giftee only |
 | Admin members list | Admins: name, role, joined date, card progress (count of filled parts), opened match under the board's hiding rules. Never sit-out, never-pair, keep-secret, card content or gift state |
 | Join requests | Admins: name, Google email and time asked, so they can tell two people of the same name apart. A requester sees nothing of the group beyond the invite preview, and no group id, until approved |
