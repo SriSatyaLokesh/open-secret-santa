@@ -94,7 +94,7 @@ export function Members({ group, reload }: TabProps) {
                   <th scope="row" className="[overflow-wrap:anywhere]">{r.name}{mine ? " (you)" : ""}</th>
                   <td data-label="Role">{r.role === "admin" ? "Admin" : r.restricted ? "Restricted" : "Member"}</td>
                   <td data-label="Joined" className="tabular-nums">{joined(r.joinedAt)}</td>
-                  <td data-label="Card" className="tabular-nums">{r.cardParts} of 4</td>
+                  <td data-label="Card" className="tabular-nums">{r.cardParts} of 5</td>
                   <td data-label="Opened">{r.opened === null
                     ? <><span aria-hidden="true">—</span><span className="sr-only">Hidden to keep Santas private</span></>
                     : r.opened ? "Yes" : "Not yet"}</td>

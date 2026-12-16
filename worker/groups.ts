@@ -9,6 +9,8 @@ import { addDays, moments } from "./time";
 export type G = { Bindings: AppEnv["Bindings"]; Variables: AppEnv["Variables"] & { role: string } };
 export const groups = new Hono<G>();
 
+export const TEAMS = ["Data", "Backend", "Frontend", "DevOps", "Product"];
+
 const ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
 const CAP = 100;
 const newCode = (rng: () => number) => Array.from({ length: 6 }, () => ALPHABET[Math.floor(rng() * ALPHABET.length)]).join("");
@@ -337,7 +339,8 @@ groups.get("/api/groups/:id/admin/members", requirePermission("group:manage_memb
        EXISTS (SELECT 1 FROM member_projects p WHERE p.group_id = m.group_id AND p.user_id = m.user_id)
        + EXISTS (SELECT 1 FROM wishlist_items w WHERE w.group_id = m.group_id AND w.user_id = m.user_id)
        + EXISTS (SELECT 1 FROM member_cards k WHERE k.group_id = m.group_id AND k.user_id = m.user_id AND (k.about <> '' OR k.allergies <> '' OR k.please_no <> ''))
-       + EXISTS (SELECT 1 FROM member_cards k WHERE k.group_id = m.group_id AND k.user_id = m.user_id AND coalesce(k.address, '') <> '') cardParts
+       + EXISTS (SELECT 1 FROM member_cards k WHERE k.group_id = m.group_id AND k.user_id = m.user_id AND coalesce(k.address, '') <> '')
+       + (m.team IS NOT NULL) cardParts
      FROM group_members m JOIN users u ON u.id = m.user_id WHERE m.group_id = ? ORDER BY u.name`,
   ).bind(gid).all<any>();
   return c.json(results.map((r) => ({ ...r, restricted: !!r.restricted, opened: hidden ? null : !!r.opened })));
@@ -439,13 +442,16 @@ groups.post("/api/groups/:id/projects", async (c) => {
 groups.get("/api/groups/:id/me", async (c) => {
   const [gid, uid] = [c.req.param("id"), c.var.user.id];
   const q = (sql: string) => c.env.DB.prepare(sql).bind(gid, uid);
-  const [m, p, card, w, n] = await c.env.DB.batch<any>([
-    q("SELECT sat_out, game_opt_out, leaderboard_opt_in, keep_secret, card_share FROM group_members WHERE group_id = ? AND user_id = ?"),
+  const [m, p, card, w, n, t] = await c.env.DB.batch<any>([
+    q("SELECT sat_out, game_opt_out, leaderboard_opt_in, keep_secret, card_share, team FROM group_members WHERE group_id = ? AND user_id = ?"),
     q("SELECT project_id FROM member_projects WHERE group_id = ? AND user_id = ?"),
     q("SELECT about, allergies, please_no, address FROM member_cards WHERE group_id = ? AND user_id = ?"),
     q("SELECT id, title, link, price, notes FROM wishlist_items WHERE group_id = ? AND user_id = ? ORDER BY created_at, id"),
     q("SELECT other_id FROM never_pair WHERE group_id = ? AND user_id = ?"),
+    c.env.DB.prepare("SELECT DISTINCT team FROM group_members WHERE group_id = ? AND team IS NOT NULL").bind(gid),
   ]);
+  const teams = new Map(TEAMS.map((x) => [x.toLowerCase(), x]));
+  for (const r of t.results) if (!teams.has(r.team.toLowerCase())) teams.set(r.team.toLowerCase(), r.team);
   const k = card.results[0];
   return c.json({
     projects: p.results.map((r: any) => r.project_id),
@@ -453,6 +459,7 @@ groups.get("/api/groups/:id/me", async (c) => {
     wishlist: w.results,
     neverPair: n.results.map((r: any) => r.other_id),
     sitOut: !!m.results[0].sat_out, gameOptOut: !!m.results[0].game_opt_out, leaderboardOptIn: !!m.results[0].leaderboard_opt_in, keepSecret: !!m.results[0].keep_secret, cardShare: m.results[0].card_share,
+    team: m.results[0].team, teams: [...teams.values()].sort((a, b) => a.toLowerCase().localeCompare(b.toLowerCase())),
   });
 });
 
@@ -477,6 +484,13 @@ groups.put("/api/groups/:id/me", async (c) => {
     const max = Math.min(5, Math.floor(n / 3));
     if (never.length > max) return bad(c, `You can choose at most ${max} people to never be paired with in this group`);
   }
+  let team: string | null = null; // spelling: the starters first, then other members', else as typed
+  if ("team" in b && b.team !== null) {
+    const typed = str(b.team, 60, 1);
+    if (typed === null) return bad(c, "team must be 1-60 characters, or null for none");
+    const others = (await DB.prepare("SELECT DISTINCT team FROM group_members WHERE group_id = ? AND user_id <> ? AND team IS NOT NULL ORDER BY team").bind(gid, uid).all<{ team: string }>()).results.map((r) => r.team);
+    team = [...TEAMS, ...others].find((x) => x.toLowerCase() === typed.toLowerCase()) ?? typed;
+  }
   const card: Record<string, string | null> = { about: null, allergies: null, please_no: null, address: null };
   if ("card" in b) {
     const given = b.card && typeof b.card === "object" ? b.card : {};
@@ -490,7 +504,7 @@ groups.put("/api/groups/:id/me", async (c) => {
   const s = (sql: string, ...a: unknown[]) => DB.prepare(sql).bind(...a);
   // Checked inside the batch, so a draw or reveal landing after the reads rolls the whole write back.
   const locked = [
-    ...("projects" in b || "neverPair" in b || "sitOut" in b ? ["draw_state <> 'open'"] : []),
+    ...("projects" in b || "neverPair" in b || "sitOut" in b || "team" in b ? ["draw_state <> 'open'"] : []),
     ...("keepSecret" in b ? ["draw_state = 'revealed'"] : []),
     ...(card.address !== null ? ["revealed_at <= ?2"] : []), // the cron purges addresses 30 days after the reveal; they mustn't come back
   ];
@@ -500,6 +514,7 @@ groups.put("/api/groups/:id/me", async (c) => {
       ...(locked.length ? [abortIf(DB, `EXISTS (SELECT 1 FROM groups WHERE id = ?1 AND (${locked.join(" OR ")}))`, gid, ...(card.address !== null ? [purgedBefore] : []))] : []),
       s("UPDATE group_members SET sat_out = COALESCE(?, sat_out), game_opt_out = COALESCE(?, game_opt_out), leaderboard_opt_in = COALESCE(?, leaderboard_opt_in), keep_secret = COALESCE(?, keep_secret), card_share = COALESCE(?, card_share) WHERE group_id = ? AND user_id = ?",
       ...["sitOut", "gameOptOut", "leaderboardOptIn", "keepSecret"].map((k) => (k in b ? +b[k] : null)), b.cardShare ?? null, gid, uid),
+    ...("team" in b ? [s("UPDATE group_members SET team = ? WHERE group_id = ? AND user_id = ?", team, gid, uid)] : []),
     s("INSERT OR IGNORE INTO member_cards (group_id, user_id) VALUES (?, ?)", gid, uid),
     s("UPDATE member_cards SET about = COALESCE(?, about), allergies = COALESCE(?, allergies), please_no = COALESCE(?, please_no), address = COALESCE(?, address) WHERE group_id = ? AND user_id = ?",
       card.about, card.allergies, card.please_no, card.address, gid, uid),
@@ -518,9 +533,9 @@ groups.put("/api/groups/:id/me", async (c) => {
 groups.get("/api/groups/:id/shared-cards", async (c) => {
   const [gid, uid, DB] = [c.req.param("id"), c.var.user.id, c.env.DB];
   const { results } = await DB.prepare(
-    `SELECT u.id, u.name FROM group_members m JOIN users u ON u.id = m.user_id WHERE m.group_id = ?1 AND m.user_id != ?2 AND m.restricted = 0 AND (EXISTS (SELECT 1 FROM groups WHERE id = ?1 AND open_cards = 1) OR m.card_share = 'group' OR (m.card_share = 'projects' AND EXISTS (
+    `SELECT u.id, u.name, m.team FROM group_members m JOIN users u ON u.id = m.user_id WHERE m.group_id = ?1 AND m.user_id != ?2 AND m.restricted = 0 AND (EXISTS (SELECT 1 FROM groups WHERE id = ?1 AND open_cards = 1) OR m.card_share = 'group' OR (m.card_share = 'projects' AND EXISTS (
        SELECT 1 FROM member_projects a JOIN member_projects b ON b.project_id = a.project_id WHERE a.group_id = ?1 AND a.user_id = m.user_id AND b.group_id = ?1 AND b.user_id = ?2))) ORDER BY u.name`,
-  ).bind(gid, uid).all<{ id: string; name: string }>();
+  ).bind(gid, uid).all<{ id: string; name: string; team: string | null }>();
   const who = JSON.stringify(results.map((r) => r.id));
   const q = (sql: string) => DB.prepare(sql).bind(gid, who);
   const [cards, wishes, projs] = await DB.batch<any>([
@@ -528,10 +543,10 @@ groups.get("/api/groups/:id/shared-cards", async (c) => {
     q("SELECT id, user_id, title, link, price, notes FROM wishlist_items WHERE group_id = ? AND user_id IN (SELECT value FROM json_each(?)) ORDER BY created_at, id"),
     q("SELECT mp.user_id, p.name FROM member_projects mp JOIN projects p ON p.id = mp.project_id WHERE mp.group_id = ? AND mp.user_id IN (SELECT value FROM json_each(?)) ORDER BY lower(p.name)"),
   ]);
-  return c.json(results.map(({ id, name }) => {
+  return c.json(results.map(({ id, name, team }) => {
     const k = cards.results.find((r: any) => r.user_id === id);
     return {
-      id, name, projects: projs.results.filter((r: any) => r.user_id === id).map((r: any) => r.name),
+      id, name, team, projects: projs.results.filter((r: any) => r.user_id === id).map((r: any) => r.name),
       card: { about: k?.about ?? "", allergies: k?.allergies ?? "", pleaseNo: k?.please_no ?? "", address: k?.address ?? "" },
       wishlist: wishes.results.filter((r: any) => r.user_id === id).map(({ user_id, ...w }: any) => w),
     };

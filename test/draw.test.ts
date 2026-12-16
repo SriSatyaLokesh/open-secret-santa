@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { countedProjects, draw, projectMates, type DrawInput } from "../worker/draw";
+import { circles, countedProjects, draw, projectMates, type DrawInput } from "../worker/draw";
 
 function mulberry32(seed: number) {
   return () => {
@@ -24,7 +24,9 @@ function randomInput(r: () => number): DrawInput {
     const [a, b] = pick(2);
     neverPair.push([a, b]);
   }
-  return { participants, projects, neverPair };
+  const teams: Record<string, string> = {};
+  for (const u of participants) { const t = ["Data", "Backend", "Frontend", ""][int(0, 3)]; if (t) teams[u] = t; }
+  return { participants, projects, neverPair, teams };
 }
 
 describe("draw", () => {
@@ -106,5 +108,88 @@ describe("draw", () => {
   it("same seed gives the same result", () => {
     const input = randomInput(mulberry32(5));
     expect(draw(input, mulberry32(9))).toEqual(draw(input, mulberry32(9)));
+  });
+});
+
+describe("teams", () => {
+  const span = (a: number, b: number) => ids(b).slice(a);
+  const team = (name: string, who: string[]) => Object.fromEntries(who.map((u) => [u, name]));
+  const sizes = (u: string, input: DrawInput) => circles(u, input).map((s) => s.size);
+
+  it("a circle counts from 5 people in the draw; a smaller one is empty", () => {
+    const base = { participants: ids(12), neverPair: [], projects: { p: span(0, 8) } };
+    expect(sizes("u0", { ...base, teams: team("Data", span(0, 5)) })).toEqual([4, 7, 4]);
+    expect(sizes("u0", { ...base, teams: team("Data", [...span(0, 4), "u10"]) })).toEqual([0, 7, 4]); // overlap of 4
+    expect(sizes("u0", { ...base, teams: team("Data", span(0, 4)) })).toEqual([0, 7, 0]);
+    expect(sizes("u0", { ...base, teams: team("Data", [...span(0, 4), "gone"]) })).toEqual([0, 7, 0]); // not in the draw
+    expect(sizes("u0", base)).toEqual([0, 7, 0]);
+  });
+
+  it("two overlaps under 5 don't add up to a counted one", () => {
+    const input = { participants: ids(12), neverPair: [], projects: { p: ["u0", "u1", "u2", "u6", "u7"], q: ["u0", "u3", "u4", "u8", "u9"] }, teams: team("Data", span(0, 5)) };
+    expect(sizes("u0", input)).toEqual([0, 8, 4]);
+  });
+
+  it("team names match ignoring case", () => {
+    expect(sizes("u0", { participants: ids(6), neverPair: [], projects: {}, teams: { ...team("Data", span(0, 3)), ...team("data", span(3, 5)) } })).toEqual([0, 0, 4]);
+  });
+
+  /** Share of `santas` whose giftee is in `want`, over 50 seeds. */
+  const share = (input: DrawInput, santas: string[], want: (s: string) => string[]) => {
+    let hit = 0;
+    for (let seed = 0; seed < 50; seed++) {
+      const r = draw(input, mulberry32(seed));
+      if (!r.ok) throw new Error(r.reason);
+      hit += r.pairs.filter((p) => santas.includes(p.santa) && want(p.santa).includes(p.giftee)).length;
+    }
+    return hit / (50 * santas.length);
+  };
+
+  it("same project and team comes before the rest of the project", () => {
+    const [a, b] = [span(0, 5), span(5, 10)];
+    const input = { participants: ids(10), neverPair: [], projects: { p: ids(10) }, teams: { ...team("Data", a), ...team("Backend", b) } };
+    expect(share(input, ids(10), (s) => (a.includes(s) ? a : b))).toBeGreaterThan(0.7); // 4 in 9 by chance
+  });
+
+  it("project comes before team, and team before anyone", () => {
+    const [project, mates] = [span(0, 10), [...span(0, 4), ...span(10, 20)]]; // an overlap of 4, so it doesn't count
+    const input = { participants: ids(30), neverPair: [], projects: { p: project }, teams: team("Data", mates) };
+    expect(share(input, span(0, 4), () => project)).toBeGreaterThan(0.7);
+    expect(share(input, span(10, 20), () => mates)).toBeGreaterThan(0.7);
+  });
+
+  it("never-pair beats team", () => {
+    const input = { participants: ids(10), projects: {}, teams: team("Data", ids(5)), neverPair: [["u0", "u1"]] as Array<[string, string]> };
+    for (let seed = 0; seed < 50; seed++) {
+      const r = draw(input, mulberry32(seed));
+      expect(r.ok).toBe(true);
+      expect(r.ok && r.pairs.some((p) => (p.santa === "u0" && p.giftee === "u1") || (p.santa === "u1" && p.giftee === "u0"))).toBe(false);
+    }
+  });
+
+  it("falls back to projects only when the team preferences use up the steps", () => {
+    const participants = ids(45);
+    const teams = Object.fromEntries(participants.map((u, i) => [u, `T${Math.floor(i / 9)}`]));
+    const r = mulberry32(5);
+    const neverPair: Array<[string, string]> = [];
+    for (const u of participants) {
+      const mates = participants.filter((x) => teams[x] === teams[u] && x !== u);
+      for (let k = 0; k < 8; k++) neverPair.push([u, mates[Math.floor(r() * mates.length)]]);
+    }
+    const input = { participants, projects: {}, neverPair, teams };
+    const tight = { attempts: 3, maxSteps: 48 };
+    const res = draw(input, mulberry32(1), tight);
+    expect(res.ok).toBe(true);
+    if (!res.ok) return;
+    expect(res.pairs.map((p) => p.santa).sort()).toEqual([...participants].sort());
+    expect(res.pairs.map((p) => p.giftee).sort()).toEqual([...participants].sort());
+    const bad = new Set(neverPair.flatMap(([a, b]) => [`${a}>${b}`, `${b}>${a}`]));
+    for (const p of res.pairs) { expect(p.santa).not.toBe(p.giftee); expect(bad.has(`${p.santa}>${p.giftee}`)).toBe(false); }
+  });
+
+  it("still reports impossible with teams when nothing is valid", () => {
+    const participants = ids(6);
+    const neverPair = participants.slice(1).map((u) => ["u0", u] as [string, string]);
+    expect(draw({ participants, projects: {}, teams: team("Data", participants), neverPair }, mulberry32(1))).toEqual({ ok: false, reason: "impossible" });
   });
 });

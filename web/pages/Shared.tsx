@@ -52,7 +52,7 @@ function Person({ p }: { p: SharedCard }) {
   return (
     <details className="acc">
       <summary>
-        <span className="flex-1 min-w-0 [overflow-wrap:anywhere]"><strong>{p.name}</strong>{p.projects.length > 0 && <small className="block">{p.projects.join(", ")}</small>}</span>
+        <span className="flex-1 min-w-0 [overflow-wrap:anywhere]"><strong>{p.name}</strong>{(p.team || p.projects.length > 0) && <small className="block">{[p.team, p.projects.join(", ")].filter(Boolean).join(" · ")}</small>}</span>
         <span className="small shrink-0">Open card</span>
       </summary>
       <div className="acc__body">

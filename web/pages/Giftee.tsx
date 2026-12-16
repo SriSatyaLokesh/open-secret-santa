@@ -17,7 +17,7 @@ type Item = { id: string; title: string; link: string | null; price: number | nu
 type GiftState = "not_sent" | "sent" | "received" | "confirmed";
 type Data = { giftee: null; reason: "giftee_left" } | {
   handedOn: boolean;
-  giftee: { id: string; name: string; card: { about: string; allergies: string; pleaseNo: string; address: string | null }; wishlist: Item[] };
+  giftee: { id: string; name: string; team: string | null; card: { about: string; allergies: string; pleaseNo: string; address: string | null }; wishlist: Item[] };
   gift: { state: GiftState; sentAt: string | null; hintOnSend: string | null; receivedAt: string | null; receivedNote: string | null; overdue: boolean };
 };
 
@@ -120,6 +120,7 @@ export function Giftee({ group }: TabProps) {
       <GiftTag className="ghero" aria-label={`Gift tag for ${g.name}`}>
         <span className="small">You're Secret Santa for</span>
         <h1 className="text-3xl [overflow-wrap:anywhere]">To: {g.name}</h1>
+        {g.team && <p className="small [overflow-wrap:anywhere]">Team: {g.team}</p>}
         <p className="small">Don't open until {date}</p>
         <div className="only-m mt-2">{count}</div>
       </GiftTag>

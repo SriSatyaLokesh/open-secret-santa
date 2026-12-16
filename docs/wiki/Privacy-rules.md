@@ -5,11 +5,11 @@ Privacy is server-enforced. Every API response is built per viewer. Never send a
 | Data | Who can see it |
 |---|---|
 | Who drew whom | A Santa sees their own giftee; a giftee who guessed correctly sees their own Santa. After reveal: each giftee their own Santa, unless that Santa keeps secret or has left, or the mode is `none`. In `party` mode, all pairs when no Santa is hidden or missing. Nobody, admin included, sees more before reveal. |
-| Wishlist, about me, address | The member and their Santa; also their project mates or the whole group if the member chose (`card_share`, `/shared-cards`; [spec](../superpowers/specs/2026-12-09-card-sharing-design.md)). Project mates are self-declared: members who picked one of your projects. Never claims, hints, thread or gift state. Access is computed on read, so leaving or dropping the project removes it. Addresses still purge 30 days after reveal |
+| Wishlist, about me, address | The member and their Santa; also their project mates or the whole group if the member chose (`card_share`, `/shared-cards`; [spec](../superpowers/specs/2026-12-09-card-sharing-design.md)). An admin can open every card to the whole group (`open_cards`), whatever members chose. Project mates are self-declared: members who picked one of your projects. Never claims, hints, thread or gift state. Access is computed on read, so leaving or dropping the project removes it. Addresses still purge 30 days after reveal |
 | Wishlist claims | Only the Santa who claimed, never the wishlist owner |
 | Thread messages | The two people in the pair. The admin sees the text of a reported message, never its author |
 | Never-pair lists, sit-out choices, keep-me-secret | Only the member |
-| Projects | Whole group (they're the matching basis) |
+| Projects and team | Whole group (they're the matching basis) |
 | Guesses and their results | The guesser, and the Santa only for a correct guess. In party groups created since `show_guesses`, everyone sees after the reveal who found their Santa and in how many guesses; before it, only a count |
 | Admin status board | Counts, plus a missing-gift flag only if the giftee opted in, naming the giftee only |
 | Missing addresses (remote groups) | Admins, until the reveal: names only, including people sitting out, so the list doesn't expose that choice. Never the address |

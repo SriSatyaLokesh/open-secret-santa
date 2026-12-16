@@ -36,7 +36,7 @@ It was built for Indian office teams ("Chris Mom" / Kris Kringle games over What
 
 **The game**
 - **Hint & Guess.** Your Santa sends anonymous hints in a private thread. You guess who it is from the member list, and the server tells you if you're right. Messages and guesses are capped, so it stays a game. (Groups of 6 or more.)
-- **Matched with people you've worked with.** Members list their projects, and the draw pairs project-mates when it can, so your Santa has something to go on.
+- **Matched with people you've worked with.** Members list their projects and pick a team, and the draw pairs people by project and team first, then project, then team, when it can, so your Santa has something to go on.
 - **Three reveal modes.** Private (you see only your own Santa), party (everyone sees every pair), or no reveal (you only find out by guessing).
 - **Group themes.** Hum, Christmas, Diwali or Winter, in light and dark.
 
@@ -63,7 +63,7 @@ It was built for Indian office teams ("Chris Mom" / Kris Kringle games over What
 
 1. Create a group, in person or remote, and set the budget, dates and reveal mode.
 2. Share the invite link. Admins approve who gets in.
-3. Members fill in their card: projects, wishlist, about me, address.
+3. Members fill in their card: projects, team, wishlist, about me, address.
 4. An admin runs the draw. Each Santa opens their giftee.
 5. Santas send hints; giftees guess.
 6. Both sides mark the gift as sent and received.

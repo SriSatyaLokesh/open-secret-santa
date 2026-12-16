@@ -22,7 +22,7 @@ import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 
 type Item = { id: string; title: string; link: string | null; price: number | null; notes: string };
 type Card = { about: string; allergies: string; pleaseNo: string; address: string };
-type MyData = { projects: string[]; card: Card; wishlist: Item[]; neverPair: string[]; sitOut: boolean; gameOptOut: boolean; leaderboardOptIn: boolean; keepSecret: boolean; cardShare: Share };
+type MyData = { projects: string[]; team: string | null; teams: string[]; card: Card; wishlist: Item[]; neverPair: string[]; sitOut: boolean; gameOptOut: boolean; leaderboardOptIn: boolean; keepSecret: boolean; cardShare: Share };
 type Share = "santa" | "projects" | "group";
 type Named = { id: string; name: string };
 type MyGift = { state: "not_sent" | "sent" | "received" | "confirmed"; hintOnSend: string | null; receivedAt: string | null; overdue: boolean; canRequestBackup: boolean };
@@ -84,6 +84,8 @@ function CardForm({ me, mine, projects: allProjects, members, gift, group, locke
   const [card, setCard] = useState(mine.card);
   const [projects, setProjects] = useState(mine.projects);
   const [projectList, setProjectList] = useState(allProjects);
+  const [team, setTeam] = useState(mine.team);
+  const [teamList, setTeamList] = useState(mine.teams);
   const [never, setNever] = useState(mine.neverPair);
   const [flags, setFlags] = useState({ sitOut: mine.sitOut, gameOptOut: mine.gameOptOut, leaderboardOptIn: mine.leaderboardOptIn, keepSecret: mine.keepSecret });
   const [share, setShare] = useState(mine.cardShare);
@@ -110,14 +112,14 @@ function CardForm({ me, mine, projects: allProjects, members, gift, group, locke
         // Only when changed: after the reveal it is refused.
         ...(flags.keepSecret !== mine.keepSecret && group.drawState !== "revealed" && { keepSecret: flags.keepSecret }),
         // Locked after the draw; sending them would be refused.
-        ...(!locked && { projects, neverPair: never, sitOut: flags.sitOut }),
+        ...(!locked && { projects, team, neverPair: never, sitOut: flags.sitOut }),
       });
       if (!locked) setSatOut(flags.sitOut);
       setHasAddress(!!card.address.trim());
       setStatus("saved");
     } catch (e) {
       if (e instanceof ApiError && e.code === "group_locked") {
-        setSaveError("The draw has run, so projects, never-pair and sitting out are now locked. Your other changes are still here, so save again to keep them.");
+        setSaveError("The draw has run, so projects, team, never-pair and sitting out are now locked. Your other changes are still here, so save again to keep them.");
         reloadGroup();
       } else setSaveError(e instanceof ApiError && e.code === "invalid_input" ? `Check your card: ${e.message}.` : e instanceof ApiError && e.code !== "network" ? "Something went wrong on our side. Nothing you typed is lost. Try again." : "We couldn't reach the server. Nothing you typed is lost.");
       setStatus("error");
@@ -126,6 +128,7 @@ function CardForm({ me, mine, projects: allProjects, members, gift, group, locke
 
   const parts: [string, string, Who, ReactNode, boolean][] = [
     ["projects", "Projects", "group", <Projects key="p" gid={gid} locked={locked} list={projectList} setList={setProjectList} picked={projects} setPicked={dirty(setProjects)} />, projects.length > 0],
+    ["team", "Team", "group", <Team key="t" locked={locked} list={teamList} setList={setTeamList} picked={team} setPicked={dirty(setTeam)} />, !!team],
     ["wish", "Wishlist", "santa", <Wishlist key="w" gid={gid} wish={wish} setWish={setWish} budget={`${inr(group.budgetMin)} to ${inr(group.budgetMax)}`} />, wish.length > 0],
     ["about", "About me, allergies, please no", "santa", (
       <div key="a" className="grid gap-4">
@@ -178,7 +181,7 @@ function CardForm({ me, mine, projects: allProjects, members, gift, group, locke
   const all: [string, string, Who | null, ReactNode, boolean | null][] = [...parts, neverPart, ["choices", locked ? "Game and leaderboard" : "Draw, game and leaderboard", null, choices, null]];
   const short = { santa: SANTA_SEES[sharedWith][1], group: "Group", me: "Only you" };
   const sees = (w: Who) => (w === "santa" ? SANTA_SEES[sharedWith][0] : SEES[w]);
-  const side = (k: string, who: Who | null) => (locked && (k === "projects" || k === "never") ? "Locked" : who ? short[who] : "");
+  const side = (k: string, who: Who | null) => (locked && (k === "projects" || k === "team" || k === "never") ? "Locked" : who ? short[who] : "");
   const railName = (k: string, t: string) => (k === "about" ? "About me" : t);
   const goTo = (k: string, focus = `#sec-${k} > summary`) => { setOpen(k); document.getElementById(`sec-${k}`)?.scrollIntoView({ block: "start" });
     requestAnimationFrame(() => document.querySelector<HTMLElement>(focus)?.focus());
@@ -204,7 +207,7 @@ function CardForm({ me, mine, projects: allProjects, members, gift, group, locke
           <i style={{ transform: `scaleX(${done / parts.length})` }} />
         </div>
       </div>
-      <div className="tagcol"><Preview card={card} wish={wish} /></div>
+      <div className="tagcol"><Preview card={card} wish={wish} team={team} /></div>
       <div className="mainc grid gap-4">
         {group.openCards && (
           <Alert role="region" aria-labelledby="open-h">
@@ -337,12 +340,13 @@ function NeverPair({ others, picked, setPicked, locked }: { others: Member[]; pi
 }
 
 /** The still tag my Santa reads. Never the address. */
-function Preview({ card, wish }: { card: Card; wish: Item[] }) {
+function Preview({ card, wish, team }: { card: Card; wish: Item[]; team: string | null }) {
   const none = (t: string) => <span className="muted">{t}</span>;
   return (
     <GiftTag variant="still" className="santa" aria-label="Preview of what your Santa sees">
       <h2>What my Santa sees</h2>
       <dl>
+        <div><dt>Team</dt><dd className="[overflow-wrap:anywhere]">{team || none("None picked")}</dd></div>
         <div><dt>Wishlist</dt><dd>{wish.length ? <ul>{wish.map((w) => <li key={w.id}>{w.title}{w.price ? `, ${inr(w.price)}` : ""}</li>)}</ul> : none("Nothing yet")}</dd></div>
         <div><dt>About me</dt><dd>{card.about || none("Nothing yet")}</dd></div>
         <div><dt>Allergies</dt><dd>{card.allergies || none("None given")}</dd></div>
@@ -386,6 +390,37 @@ function Projects({ gid, locked, list, setList, picked, setPicked }:
           </div>
           <p className="small">New projects are added to the list for everyone.</p>
           {error && <p className="err-text" role="alert">{error}</p>}
+        </form>
+      )}
+    </div>
+  );
+}
+
+function Team({ locked, list, setList, picked, setPicked }:
+  { locked: boolean; list: string[]; setList: (l: string[]) => void; picked: string | null; setPicked: (t: string | null) => void }) {
+  const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
+  const add = (e: FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    const f = e.currentTarget;
+    const name = String(new FormData(f).get("name")).trim();
+    if (!name) return;
+    const listed = list.find((x) => same(x, name));
+    if (!listed) setList([...list, name].sort((a, b) => a.localeCompare(b)));
+    setPicked(listed ?? name);
+    f.reset();
+  };
+  return (
+    <div className="grid gap-3">
+      <ToggleGroup type="single" variant="chip" aria-label="My team" value={list.find((x) => picked && same(x, picked)) ?? ""} onValueChange={(v) => setPicked(v || null)} disabled={locked}>
+        {list.map((t) => <ToggleGroupItem key={t} value={t} className="py-2 [overflow-wrap:anywhere]">{t}</ToggleGroupItem>)}
+      </ToggleGroup>
+      {locked ? <Lock /> : (
+        <form className="grid gap-2" onSubmit={add}>
+          <div className="flex flex-wrap gap-3 items-end">
+            <div className="grid gap-1 min-w-0 flex-1 basis-[14rem]"><Label htmlFor="nt">Not listed? Add your team</Label><Input id="nt" name="name" maxLength={60} placeholder="Team name" /></div>
+            <Button variant="secondary" size="sm" type="submit">+ Add team</Button>
+          </div>
+          <p className="small">Others in the group see a new team once you save your card.</p>
         </form>
       )}
     </div>
