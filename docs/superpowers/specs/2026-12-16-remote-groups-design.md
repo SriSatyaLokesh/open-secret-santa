@@ -1,6 +1,6 @@
 # Remote groups: Design
 
-Date: 2026-12-16. Status: draft, awaiting owner approval. Parent spec: `2026-12-04-secret-santa-design.md`. Builds on `2026-12-08-reveal-modes-design.md`.
+Date: 2026-12-16. Status: approved by the owner 2026-12-16. Parent spec: `2026-12-04-secret-santa-design.md`. Builds on `2026-12-08-reveal-modes-design.md`.
 
 Tags: **[owner]** the owner decided this. **[call]** the author's choice, open to correction.
 
@@ -49,7 +49,7 @@ All are 09:00 in the group's time zone, stored as UTC ISO strings, worked out on
 | | In person | Remote |
 |---|---|---|
 | `hints_at` | null: open once drawn, as now | exchange day |
-| `late_at` | `reveal_at` minus 48 hours, as now | 5 days before exchange day [call] |
+| `late_at` | null: `reveal_at` minus 48 hours, as now | 5 days before exchange day [call] |
 | `reveal_at` (automatic reveal) | exchange day | reveal day + grace days |
 | Send-by date (display only, not stored) | none | 7 days before exchange day [call] |
 
@@ -63,7 +63,7 @@ One migration adds to `groups`:
 - `reveal_date`: date, null for in-person groups
 - `grace_days`: integer, default 14, 1 to 30
 - `hints_at`: nullable
-- `late_at`: backfilled as `reveal_at` minus 48 hours, in the same format as `toISOString()`, because SQL compares these as strings
+- `late_at`: nullable. Null means `reveal_at` minus 48 hours, so in-person groups and existing rows need no backfill
 
 Existing groups become in-person and behave exactly as before.
 
