@@ -1,4 +1,6 @@
-import { useEffect, useState, type FormEvent, type ReactNode } from "react";
+import { Pencil } from "lucide-react";
+import { useEffect, useState, type Dispatch, type FormEvent, type ReactNode, type SetStateAction } from "react";
+import { flushSync } from "react-dom";
 import { useNavigate } from "react-router-dom";
 import { api, ApiError, capMessage, fmtDate, loadTrouble, inr, range, said, type Me, type Poll } from "../api";
 import { GiftTag } from "../components/GiftTag";
@@ -383,47 +385,83 @@ function Projects({ gid, locked, list, setList, picked, setPicked }:
   );
 }
 
-function Wishlist({ gid, wish, setWish, budget }: { gid: string; wish: Item[]; setWish: (w: Item[]) => void; budget: string }) {
+type WishFields = { title: string; link: string | null; price: number | null };
+
+/** The fields of one gift idea, for adding a new one or editing `item`. `save` throws to keep what was typed. */
+function WishForm({ item, save, onCancel }: { item?: Item; save: (f: WishFields) => Promise<void>; onCancel?: () => void }) {
   const [error, setError] = useState("");
-  const add = async (e: FormEvent<HTMLFormElement>) => {
+  const id = (f: string) => (item ? `${f}-${item.id}` : f);
+  const submit = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     const f = e.currentTarget;
     const d = new FormData(f);
     const title = String(d.get("title")).trim(), link = String(d.get("link")).trim(), price = String(d.get("price")).trim();
     if (!title) return setError("Give the gift idea a name.");
     if (link && !link.startsWith("https://")) return setError("Links need to start with https://");
+    setError("");
     try {
-      const item = await api<Item>("POST", `/api/groups/${gid}/wishlist`, { title, ...(link && { link }), ...(price && { price: Number(price) }) });
-      setWish([...wish, item]);
+      await save({ title, link: link || null, price: price ? Number(price) : null });
       f.reset();
-      setError("");
     } catch (err) {
-      setError(err instanceof ApiError && err.code === "invalid_input" ? `Check the idea: ${err.message}.` : capMessage(err) ?? "We couldn't add that. Try again.");
+      setError(err instanceof ApiError && err.code === "invalid_input" ? `Check the idea: ${err.message}.` : capMessage(err) ?? `We couldn't ${item ? "save" : "add"} that. Try again.`);
     }
   };
-  const remove = (id: string) =>
-    api("DELETE", `/api/groups/${gid}/wishlist/${id}`).then(() => { setWish(wish.filter((w) => w.id !== id)); document.getElementById("nwt")?.focus(); }, () => setError("We couldn't remove that. Try again."));
+  const err = error ? id("wish-err") : undefined;
+  return (
+    <form className="grid gap-3 grid-cols-[1fr_120px] w-full" onSubmit={submit} noValidate aria-label={item ? `Edit ${item.title}` : undefined}>
+      <div className="grid gap-1 min-w-0 col-span-2"><Label htmlFor={id("nwt")}>Gift idea</Label><Input id={id("nwt")} name="title" maxLength={120} defaultValue={item?.title} autoFocus={!!item} placeholder="Anything you would like, plain words are fine" aria-invalid={error.startsWith("Give")} aria-describedby={err} /></div>
+      <div className="grid gap-1 min-w-0"><Label htmlFor={id("nwl")}>Link, if you have one</Label><Input id={id("nwl")} name="link" type="url" maxLength={1000} defaultValue={item?.link ?? ""} placeholder="https://…" aria-invalid={error.startsWith("Links")} aria-describedby={err} /></div>
+      <div className="grid gap-1 min-w-0"><Label htmlFor={id("nwp")}>Price in ₹</Label><Input id={id("nwp")} name="price" type="number" inputMode="numeric" min={0} step={1} defaultValue={item?.price ?? ""} placeholder="Rough" /></div>
+      {error && <p id={err} className="err-text col-span-2" role="alert">{error}</p>}
+      {item ? (
+        <div className="col-span-2 flex flex-wrap gap-2">
+          <Button size="sm" type="submit">Save</Button>
+          <Button variant="secondary" size="sm" type="button" onClick={onCancel}>Cancel</Button>
+        </div>
+      ) : <Button variant="secondary" size="sm" className="col-span-2" type="submit">Add to my list</Button>}
+    </form>
+  );
+}
+
+function WishRow({ item, save, remove }: { item: Item; save: (f: WishFields) => Promise<void>; remove: () => void }) {
+  const [editing, setEditing] = useState(false);
+  const close = () => { flushSync(() => setEditing(false)); document.getElementById(`edit-${item.id}`)?.focus(); };
+  if (editing) return <li className="py-4!"><WishForm item={item} save={async (f) => { await save(f); close(); }} onCancel={close} /></li>;
+  return (
+    <li>
+      <div className="wish__t">{item.title}{item.link && <small><a href={item.link} target="_blank" rel="noopener noreferrer">Link</a></small>}</div>
+      <span className="tabular-nums whitespace-nowrap">{item.price != null ? inr(item.price) : ""}</span>
+      <div className="flex flex-none">
+        <button type="button" className="x grid place-items-center" id={`edit-${item.id}`} onClick={() => setEditing(true)} aria-label={`Edit ${item.title}`}><Pencil size={18} aria-hidden="true" /></button>
+        <button type="button" className="x" onClick={remove} aria-label={`Remove ${item.title}`}>✕</button>
+      </div>
+    </li>
+  );
+}
+
+function Wishlist({ gid, wish, setWish, budget }: { gid: string; wish: Item[]; setWish: Dispatch<SetStateAction<Item[]>>; budget: string }) {
+  const [error, setError] = useState("");
+  const url = `/api/groups/${gid}/wishlist`;
+  const add = async (f: WishFields) => {
+    const item = await api<Item>("POST", url, f);
+    setWish((l) => [...l, item]);
+  };
+  const edit = async (id: string, f: WishFields) => {
+    const item = await api<Item>("PATCH", `${url}/${id}`, f);
+    setWish((l) => l.map((w) => (w.id === id ? item : w)));
+  };
+  const remove = (id: string) => {
+    setError("");
+    api("DELETE", `${url}/${id}`).then(() => { setWish((l) => l.filter((w) => w.id !== id)); document.getElementById("nwt")?.focus(); }, () => setError("We couldn't remove that. Try again."));
+  };
   return (
     <div className="grid gap-3">
       {wish.length ? (
-        <ul className="wish">
-          {wish.map((w) => (
-            <li key={w.id}>
-              <div className="wish__t">{w.title}{w.link && <small><a href={w.link} target="_blank" rel="noopener noreferrer">Link</a></small>}</div>
-              <span className="tabular-nums whitespace-nowrap">{w.price != null ? inr(w.price) : ""}</span>
-              <button type="button" className="x" onClick={() => remove(w.id)} aria-label={`Remove ${w.title}`}>✕</button>
-            </li>
-          ))}
-        </ul>
+        <ul className="wish">{wish.map((w) => <WishRow key={w.id} item={w} save={(f) => edit(w.id, f)} remove={() => remove(w.id)} />)}</ul>
       ) : <p className="muted">Nothing here yet. Even one idea helps your Santa a lot.</p>}
-      <form className="grid gap-3 grid-cols-[1fr_120px]" onSubmit={add} noValidate>
-        <div className="grid gap-1 min-w-0 col-span-2"><Label htmlFor="nwt">Gift idea</Label><Input id="nwt" name="title" maxLength={120} placeholder="Anything you would like, plain words are fine" aria-invalid={error.startsWith("Give")} aria-describedby={error ? "wish-err" : undefined} /></div>
-        <div className="grid gap-1 min-w-0"><Label htmlFor="nwl">Link, if you have one</Label><Input id="nwl" name="link" type="url" maxLength={1000} placeholder="https://…" aria-invalid={error.startsWith("Links")} aria-describedby={error ? "wish-err" : undefined} /></div>
-        <div className="grid gap-1 min-w-0"><Label htmlFor="nwp">Price in ₹</Label><Input id="nwp" name="price" type="number" inputMode="numeric" min={0} step={1} placeholder="Rough" /></div>
-        {error && <p id="wish-err" className="err-text col-span-2" role="alert">{error}</p>}
-        <Button variant="secondary" size="sm" className="col-span-2" type="submit">Add to my list</Button>
-      </form>
-      <p className="small">Group budget is {budget}. Ideas are added straight away.</p>
+      {error && <p className="err-text" role="alert">{error}</p>}
+      <WishForm save={add} />
+      <p className="small">Group budget is {budget}. Ideas save straight away.</p>
     </div>
   );
 }

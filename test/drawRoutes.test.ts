@@ -153,6 +153,17 @@ describe("giftee view and claims", () => {
     expect(JSON.stringify(me.body)).not.toMatch(/buyingByMe|claim/i);
   });
 
+  it("editing an idea keeps the Santa's claim and tells the owner nothing about it", async () => {
+    const t = await drawn();
+    const url = `/api/groups/${t.id}/wishlist/${t.item.id}`;
+    await api(t.santa, "POST", `/api/groups/${t.id}/giftee`, undefined, deps);
+    const free = await api(t.giftee, "PATCH", url, { title: "New" });
+    expect((await api(t.santa, "POST", `/api/groups/${t.id}/claims`, { itemId: t.item.id })).status).toBe(201);
+    expect(await api(t.giftee, "PATCH", url, { title: "New" })).toEqual(free);
+    expect(Object.keys(free.body).sort()).toEqual(["id", "link", "notes", "price", "title"]);
+    expect((await api(t.santa, "POST", `/api/groups/${t.id}/giftee`, undefined, deps)).body.giftee.wishlist[0]).toMatchObject({ title: "New", buyingByMe: true });
+  });
+
   it("claims are idempotent, scoped to the giftee, and removable", async () => {
     const t = await drawn();
     const url = `/api/groups/${t.id}/claims`;

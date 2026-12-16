@@ -536,20 +536,41 @@ groups.get("/api/groups/:id/shared-cards", async (c) => {
   }).filter((x) => x.wishlist.length || Object.values(x.card).some(Boolean)));
 });
 
-groups.post("/api/groups/:id/wishlist", async (c) => {
-  const b = await body(c);
+/** A wishlist idea's checked fields, or the message saying what is wrong. */
+const wishFields = (b: any) => {
   const title = str(b.title, 120, 1);
   const notes = b.notes === undefined ? "" : str(b.notes, 1000);
   const price = b.price ?? null;
-  if (title === null) return bad(c, "title must be 1-120 characters");
-  if (notes === null) return bad(c, "notes must be at most 1000 characters");
-  if (price !== null && !int(price, 0)) return bad(c, "price must be a whole number of rupees, 0 or more");
+  if (title === null) return "title must be 1-120 characters";
+  if (notes === null) return "notes must be at most 1000 characters";
+  if (price !== null && !int(price, 0)) return "price must be a whole number of rupees, 0 or more";
   const link = typeof b.link === "string" && b.link.trim().startsWith("https://") && b.link.trim().length <= 1000 ? b.link.trim() : null;
-  const item = { id: crypto.randomUUID(), title, link, price, notes };
+  return { title, link, price, notes };
+};
+
+groups.post("/api/groups/:id/wishlist", async (c) => {
+  const f = wishFields(await body(c));
+  if (typeof f === "string") return bad(c, f);
+  const { title, link, price, notes } = f;
+  const item = { id: crypto.randomUUID(), ...f };
   const [gid, uid] = [c.req.param("id"), c.var.user.id];
   const r = await c.env.DB.prepare("INSERT INTO wishlist_items (id, group_id, user_id, title, link, price, notes, created_at) SELECT ?, ?, ?, ?, ?, ?, ?, ? WHERE (SELECT count(*) FROM wishlist_items WHERE group_id = ? AND user_id = ?) < 50")
     .bind(item.id, gid, uid, title, link, price, notes, c.var.deps.now().toISOString(), gid, uid).run();
   return r.meta.changes ? c.json(item) : fail(c, 409, "limit_reached", "You can have up to 50 wishlist ideas in a group.");
+});
+
+// Fields left out keep their value. The row stays, so a Santa's claim on it survives; the owner is never told there is one.
+groups.patch("/api/groups/:id/wishlist/:itemId", async (c) => {
+  const key = [c.req.param("itemId"), c.req.param("id"), c.var.user.id];
+  const old = await c.env.DB.prepare("SELECT title, link, price, notes FROM wishlist_items WHERE id = ? AND group_id = ? AND user_id = ?").bind(...key).first();
+  if (!old) return fail(c, 404, "not_found", "Not found");
+  const b = await body(c);
+  const f = wishFields({ ...old, ...b });
+  if (typeof f === "string") return bad(c, f);
+  // Adding drops a bad link; here that would wipe a good one.
+  if (b.link && !f.link) return bad(c, "link must start with https:// and be at most 1000 characters");
+  const r = await c.env.DB.prepare("UPDATE wishlist_items SET title = ?, link = ?, price = ?, notes = ? WHERE id = ? AND group_id = ? AND user_id = ?").bind(f.title, f.link, f.price, f.notes, ...key).run();
+  return r.meta.changes ? c.json({ id: key[0], ...f }) : fail(c, 404, "not_found", "Not found");
 });
 
 groups.delete("/api/groups/:id/wishlist/:itemId", async (c) => {

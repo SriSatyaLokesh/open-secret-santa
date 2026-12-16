@@ -147,6 +147,23 @@ describe("groups", () => {
     expect((await api(admin, "PUT", `/api/groups/${id}/me`, { card: { about: "ok" }, gameOptOut: true })).status).toBe(200);
   });
 
+  it("wishlist: owner-only edit keeps the place and anything left out, and refuses bad fields", async () => {
+    const { admin, id, code } = await make();
+    const { u } = await join(code);
+    const url = `/api/groups/${id}/wishlist`;
+    const a = (await api(admin, "POST", url, { title: "Pen", link: "https://x.test/p", price: 300, notes: "blue" })).body;
+    await api(admin, "POST", url, { title: "Mug" });
+    expect((await api(admin, "PATCH", `${url}/${a.id}`, { title: " Ink pen " })).body).toEqual({ ...a, title: "Ink pen" });
+    for (const b of [{ title: "" }, { price: -1 }, { price: 1.5 }, { link: "javascript:alert(1)" }, { link: 5 }])
+      expect([b, (await api(admin, "PATCH", `${url}/${a.id}`, b)).status]).toEqual([b, 400]);
+    const other = await make();
+    expect((await api(u, "PATCH", `${url}/${a.id}`, { title: "Hacked" })).status).toBe(404);
+    expect((await api(other.admin, "PATCH", `/api/groups/${other.id}/wishlist/${a.id}`, { title: "Hacked" })).status).toBe(404);
+    const cleared = { ...a, title: "Ink pen", link: null, price: null };
+    expect((await api(admin, "PATCH", `${url}/${a.id}`, { link: null, price: null })).body).toEqual(cleared);
+    expect((await api(admin, "GET", `/api/groups/${id}/me`)).body.wishlist).toEqual([cleared, expect.objectContaining({ title: "Mug" })]);
+  });
+
   it("wishlist: https only, owner-only delete", async () => {
     const { admin, id, code } = await make();
     const { u } = await join(code);
