@@ -125,7 +125,7 @@ describe("thread", () => {
     expect(code(await send(g.giftee, g.id, { as: "giftee", kind: "question", body: "Hi?" }))).toEqual([409, "game_off"]);
     expect(code(await hint(g.santa, g.id))).toEqual([409, "game_off"]);
     expect(code(await guess(g.giftee, g.id, g.santa))).toEqual([409, "game_off"]);
-    expect((await view(g.giftee, g.id, "giftee")).body).toEqual({ messages: [], left: { mine: 0, guesses: null }, gameOn: false, closed: false });
+    expect((await view(g.giftee, g.id, "giftee")).body).toEqual({ messages: [], left: { mine: 0, guesses: null }, gameOn: false, closed: false, startsAt: null });
   });
 
   it("a giftee who opted out is game_off; the Santa's own opt-out changes nothing", async () => {
