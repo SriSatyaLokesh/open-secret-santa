@@ -24,7 +24,7 @@ const restrict = (t: T, uid: string, on = true) => api(t.admin, "POST", `/api/gr
 // Every group route, with a body good enough to get past validation.
 const ROUTES: [string, string, unknown?][] = [
   ["GET", ""], ["PATCH", "", { name: "x" }], ["GET", "/members"], ["GET", "/projects"], ["POST", "/projects", { name: "P" }],
-  ["GET", "/me"], ["PUT", "/me", { gameOptOut: true }], ["POST", "/wishlist", { title: "t" }], ["DELETE", "/wishlist/x"], ["GET", "/shared-cards"],
+  ["GET", "/me"], ["PUT", "/me", { gameOptOut: true }], ["POST", "/wishlist", { title: "t" }], ["PATCH", "/wishlist/x", { title: "t" }], ["DELETE", "/wishlist/x"], ["GET", "/shared-cards"],
   ["DELETE", "/members/me"], ["POST", "/admins", { userId: "x" }], ["DELETE", "/admins/me"], ["GET", "/admin/members"],
   ["POST", "/draw"], ["POST", "/giftee"], ["POST", "/claims", { itemId: "x" }], ["DELETE", "/claims/x"],
   ["POST", "/sent"], ["POST", "/received"], ["GET", "/my-gift"], ["POST", "/backup-request"], ["GET", "/board"], ["POST", "/reveal"],
