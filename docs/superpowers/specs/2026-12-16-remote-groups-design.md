@@ -71,7 +71,8 @@ Existing groups become in-person and behave exactly as before.
 
 **Creating and editing**
 - Remote groups need a reveal date. It must be after exchange day and at most 60 days after it. [call] The limit also bounds how long data is kept.
-- A remote exchange day must be at least 7 days away when it is set, so the send-by date is never already past. [call]
+- A remote exchange day must be at least 7 days away when it is set, so the send-by date is never already past. [call] Switching an undrawn group to remote applies the same check, even if the date didn't change. [call]
+- Drawing after the send-by date is allowed, as late draws are today. [call]
 - In-person groups ignore the reveal date and grace period.
 - After the draw, group type, exchange date and time zone are locked. This matters for privacy: `late_at` must not move, or an admin could reopen the list of who hasn't opened their match.
 - After the draw and until the reveal, an admin may change the reveal date and grace period. A changed reveal date must be in the future. The resulting `reveal_at` must also be in the future; otherwise refuse and point to the Reveal button, so shortening the grace period never triggers a reveal by surprise.
@@ -85,13 +86,14 @@ Existing groups become in-person and behave exactly as before.
 
 **Hint & Guess**
 - Before `hints_at`, the server refuses every message and guess, from both sides, with 409 `game_not_started`. Reading the thread still works and says when it starts.
+- If the group is revealed before exchange day, the thread shows as closed, not as starting later. [call]
 - The minimum group size, caps and opt-outs are unchanged.
 - The optional hint on "mark as sent" is kept, but in remote groups the giftee receives it only from `hints_at`. The server leaves it out until then. [call]
 
 **Addresses**
 - Address stays optional, and a missing one does not block the draw. [call] Some people won't want to share one, and digital gifts don't need it.
 - In a remote group, a member with no address sees a clear prompt on their card, before and after the draw.
-- Admins of a remote group see the names of members with no address, before and after the draw, and can nudge each on WhatsApp. The list includes people who are sitting out, because leaving them off would expose that choice. It never shows an address. It is not returned for in-person groups.
+- Admins of a remote group see the names of members with no address, before and after the draw, and can nudge each on WhatsApp. The list includes people who are sitting out, because leaving them off would expose that choice. It never shows an address. It is not returned for in-person groups, or after the reveal, when the address purge would otherwise list everyone. [call]
 - A Santa whose giftee has no address reads: "No address yet. The organizer can see who's missing one and can remind them, so you don't need to ask." Telling them to ask would reveal the pair.
 
 **Deletion**
@@ -151,7 +153,7 @@ README, wiki, the landing page's late-joining and reveal wording, and in-app hel
 - The planned day passing reveals nothing; cron reveals at `reveal_at`, not before.
 - After the draw: reveal date and grace can change, `late_at` cannot; a change that would make `reveal_at` past is refused; a revealed group's schedule can't change.
 - Moving the reveal date never brings back the list of who hasn't opened their match.
-- `missingAddress` is admin-only, includes people sitting out, contains no address, and is absent for in-person groups.
+- `missingAddress` is admin-only, includes people sitting out, contains no address, and is absent for in-person groups and after the reveal.
 - The existing privacy sweep also runs on a remote group.
 
 ## Left to the builder
