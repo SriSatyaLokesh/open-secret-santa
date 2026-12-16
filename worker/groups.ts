@@ -226,16 +226,22 @@ groups.patch("/api/groups/:id", requirePermission("group:update"), async (c) => 
   const g = parseGroup(await body(c), { ...cur, gameOn: !!cur.gameOn }, c.var.deps.now());
   if (typeof g === "string") return bad(c, g);
   // party -> private only reduces exposure, so it stays allowed.
-  if (cur.drawState !== "open" && g.revealMode !== cur.revealMode && !(cur.revealMode === "party" && g.revealMode === "private"))
-    return fail(c, 409, "group_locked", "The reveal mode can't change after names are drawn");
+  const modeLocked = g.revealMode !== cur.revealMode && !(cur.revealMode === "party" && g.revealMode === "private");
+  if (cur.drawState !== "open" && modeLocked) return fail(c, 409, "group_locked", "The reveal mode can't change after names are drawn");
   // Moving the exchange date, type or zone after the draw would let the admin dodge the late window's name guard (late_at never moves once drawn).
   // The locks are in the WHERE, so a racing draw or reveal can't be overwritten. The reveal itself may move until it happens.
+  // The schedule is also compare-and-set against what was read, so a save that changes none of it can't write back a stale copy over another admin's.
   const moved = g.groupType !== cur.groupType || g.exchangeDate !== cur.exchangeDate || g.timezone !== cur.timezone;
   const reMoved = g.revealDate !== cur.revealDate || g.graceDays !== cur.graceDays;
   const r = await c.env.DB.prepare("UPDATE groups SET name = ?, budget_min = ?, budget_max = ?, house_rules = ?, exchange_date = ?, timezone = ?, reveal_at = ?, game_on = ?, reveal_mode = ?, theme = ?, group_type = ?, reveal_date = ?, grace_days = ?, hints_at = ?, late_at = ? " +
-    `WHERE id = ? AND (? = 0 OR draw_state = 'open') AND (? = 0 OR draw_state <> 'revealed')`)
-    .bind(g.name, g.budgetMin, g.budgetMax, g.houseRules, g.exchangeDate, g.timezone, g.revealAt, +g.gameOn, g.revealMode, g.theme, g.groupType, g.revealDate, g.graceDays, g.hintsAt, g.lateAt, c.req.param("id"), +moved, +reMoved).run();
-  if (!r.meta.changes) return fail(c, 409, "group_locked", "The schedule can't change now");
+    `WHERE id = ? AND (? = 0 OR draw_state = 'open') AND (? = 0 OR draw_state <> 'revealed') AND (? = 0 OR draw_state = 'open') ` +
+    "AND group_type = ? AND exchange_date = ? AND timezone = ? AND reveal_date IS ? AND grace_days = ?")
+    .bind(g.name, g.budgetMin, g.budgetMax, g.houseRules, g.exchangeDate, g.timezone, g.revealAt, +g.gameOn, g.revealMode, g.theme, g.groupType, g.revealDate, g.graceDays, g.hintsAt, g.lateAt, c.req.param("id"), +moved, +reMoved, +modeLocked, cur.groupType, cur.exchangeDate, cur.timezone, cur.revealDate, cur.graceDays).run();
+  if (!r.meta.changes)
+    return moved ? fail(c, 409, "group_locked", "The type, exchange date and time zone can't change after names are drawn")
+      : reMoved ? fail(c, 409, "group_locked", "The reveal has already happened")
+      : modeLocked ? fail(c, 409, "group_locked", "The reveal mode can't change after names are drawn")
+      : fail(c, 409, "conflict", "Someone else changed these settings. Reload and try again.");
   return c.json({ ok: true });
 });
 

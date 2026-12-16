@@ -11,7 +11,7 @@ const LATE = "2026-12-19T03:30:00.000Z";
 const get = async (u: any, id: string, d = deps) => (await api(u, "GET", `/api/groups/${id}`, undefined, d)).body;
 
 /** A group of `n` (the first is admin), drawn. Pass `extra` to override the create body. */
-export async function drawnRemote(n: number, extra: object = {}) {
+async function drawnRemote(n: number, extra: object = {}) {
   const admin = await createUser("Admin");
   const r = await api(admin, "POST", "/api/groups", { ...REMOTE, ...extra }, deps);
   const id = r.body.id as string;
@@ -157,5 +157,15 @@ describe("remote groups", () => {
     expect(await state(d.id)).toBe("revealed");
     const e = await drawnRemote(5);
     expect((await api(e.admin, "POST", `/api/groups/${e.id}/reveal`, undefined, at("2027-01-05T03:30:00Z"))).status).toBe(200);
+  });
+
+  it("a name-only save doesn't undo another admin's reveal-date change", async () => {
+    const d = await drawnRemote(5);
+    // The 2nd now() runs after PATCH read the group and before it writes: another admin's save lands there.
+    let n = 0;
+    const racing = { now: () => { if (++n === 2) void env.DB.prepare("UPDATE groups SET reveal_date = '2027-01-10', reveal_at = '2027-01-24T03:30:00.000Z' WHERE id = ?").bind(d.id).run(); return new Date("2026-12-01T00:00:00Z"); } };
+    const r = await api(d.admin, "PATCH", `/api/groups/${d.id}`, { name: "X" }, racing);
+    expect([r.status, r.body.error.code, r.body.error.message]).toEqual([409, "conflict", "Someone else changed these settings. Reload and try again."]);
+    expect(await get(d.admin, d.id)).toMatchObject({ revealDate: "2027-01-10", revealAt: "2027-01-24T03:30:00.000Z" });
   });
 });
