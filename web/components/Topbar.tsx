@@ -21,16 +21,16 @@ const getMe = () =>
     })
     .catch(() => { mePromise = undefined; return null; }));
 
-/** Wordmark, an optional context (group name, back link), then theme and account. One row at every width. */
+/** Wordmark, an optional context (group name, back link), then theme and account. One row, or from under 520px with a context, the context on a second line. */
 export function Topbar({ home = "/groups", children }: { home?: string; children?: ReactNode }) {
   // `known` skips the placeholder on remounts once /api/me has answered.
   const [me, setMe] = useState<Me | null | undefined>(known);
   useEffect(() => { if (known === undefined) getMe().then(setMe); }, []);
   return (
     <header className="topbar">
-      <Link className="wordmark" to={home}>Secret Santa</Link>
-      <div className="flex-1 min-w-0 flex items-center gap-2 ps-1">
-        {children && <span className="h-6 w-px shrink-0 bg-muted" aria-hidden="true" />}
+      <Link className="wordmark me-auto" to={home}>Secret Santa</Link>
+      <div className={`flex-1 min-w-0 flex items-center gap-2 ps-1${children ? " max-[519px]:order-last max-[519px]:basis-full max-[519px]:ps-0" : ""}`}>
+        {children && <span className="h-6 w-px shrink-0 bg-muted max-[519px]:hidden" aria-hidden="true" />}
         {children}
       </div>
       <ThemeToggle />

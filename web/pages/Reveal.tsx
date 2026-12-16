@@ -4,7 +4,7 @@ import { api, ApiError, fmtDate, hasLink, loadTrouble } from "../api";
 import { plannedAt } from "../lib/dates";
 import { GiftTag } from "../components/GiftTag";
 import { RevealCards } from "../components/RevealCards";
-import { Topbar } from "../components/Topbar";
+import { GroupShell } from "../components/GroupShell";
 import { useGroupTheme } from "../components/ThemePicker";
 import { GroupLink, GroupTabs, type Group as FullGroup } from "./Group";
 import type { Pair } from "../lib/revealCards";
@@ -39,7 +39,7 @@ export default function Reveal() {
   const [head, setHead] = useState<Group | null>(null); // the group alone, so the tabs show before the rest loads
   const [failed, setFailed] = useState<unknown>(false);
   const [opened, setOpened] = useState(false);
-  useGroupTheme(head?.theme);
+  const theme = useGroupTheme(head?.theme, id);
   const [, tick] = useState(0);
   const nameRef = useRef<HTMLHeadingElement>(null);
 
@@ -80,14 +80,10 @@ export default function Reveal() {
   }, [data]);
 
   const shell = (body: ReactNode) => (
-    <div className="app">
-      <Topbar>{head && <GroupLink id={id} name={head.name} />}</Topbar>
-      <main id="main" tabIndex={-1} className="grid gap-(--space-lg) min-w-0">
-        {head && <GroupTabs group={{ ...head, id }} current="reveal" />}
+    <GroupShell theme={theme} full name={head && <GroupLink id={id} name={head.name} />} nav={head && <GroupTabs group={{ ...head, id }} current="reveal" />}>
         {/* A 720px column, except the reveal wall, which takes the full width. */}
         <div className="grid gap-6 w-full min-w-0 *:w-full *:max-w-[720px] [&>.wall]:max-w-none">{body}</div>
-      </main>
-    </div>
+    </GroupShell>
   );
 
   if (failed)

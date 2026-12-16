@@ -5,7 +5,8 @@ import { Countdown } from "../components/Countdown";
 import { GiftTag } from "../components/GiftTag";
 import { TYPE_LINE } from "../components/GroupType";
 import { REVEAL_LINE, type RevealModeValue } from "../components/RevealMode";
-import { Topbar } from "../components/Topbar";
+import { GroupShell } from "../components/GroupShell";
+import { useGroupTheme, type ThemeValue } from "../components/ThemePicker";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -14,7 +15,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import type { Group } from "./Group";
 
 type Preview = {
-  name: string; budgetMin: number; budgetMax: number; exchangeDate: string; memberCount: number; drawState: string; revealMode: RevealModeValue; groupType: Group["groupType"]; revealDate: string | null; openCards: boolean;
+  name: string; budgetMin: number; budgetMax: number; exchangeDate: string; memberCount: number; drawState: string; revealMode: RevealModeValue; groupType: Group["groupType"]; revealDate: string | null; openCards: boolean; theme: ThemeValue;
   member: boolean; pending: boolean; restricted?: boolean; id?: string;
 };
 
@@ -25,13 +26,8 @@ const ERRORS: Record<string, (name?: string) => [string, string]> = {
   restricted: () => ["Your access to this group is restricted.", "An admin of this group has restricted your access. Ask them if you think this is a mistake."],
 };
 
-function Shell({ children }: { children: ReactNode }) {
-  return (
-    <div className="app">
-      <Topbar />
-      <main id="main" tabIndex={-1} className="grid w-full max-w-[640px] mx-auto">{children}</main>
-    </div>
-  );
+function Shell({ theme, children }: { theme?: ThemeValue; children: ReactNode }) {
+  return <GroupShell theme={theme} full><div className="grid w-full max-w-[640px] mx-auto">{children}</div></GroupShell>;
 }
 
 function Problem({ title, body, action }: { title: string; body: string; action: ReactNode }) {
@@ -47,7 +43,7 @@ function Problem({ title, body, action }: { title: string; body: string; action:
 export function Join() {
   const { code = "" } = useParams();
   useEffect(() => { document.title = "Join a group · Secret Santa"; }, []);
-  return <Shell><InviteStep code={code} /></Shell>;
+  return <InviteStep code={code} />;
 }
 
 /** Joining is a request: an admin of the group approves it before you're in. */
@@ -65,6 +61,7 @@ function InviteStep({ code }: { code: string }) {
     );
   };
   useEffect(load, [code]);
+  const theme = useGroupTheme(g?.theme);
 
   const path = `/api/join/${encodeURIComponent(code)}`;
   const join = async () => {
@@ -92,6 +89,7 @@ function InviteStep({ code }: { code: string }) {
     setBusy(false);
   };
 
+  const view = () => {
   if (error) {
     const known = ERRORS[error];
     if (known) {
@@ -164,4 +162,6 @@ function InviteStep({ code }: { code: string }) {
       )}
     </GiftTag>
   );
+  };
+  return <Shell theme={theme}>{view()}</Shell>;
 }

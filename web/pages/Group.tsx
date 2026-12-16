@@ -1,13 +1,13 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Link, Navigate, useParams } from "react-router-dom";
 import { api, ApiError, loadTrouble } from "../api";
-import { Topbar } from "../components/Topbar";
+import { GroupShell } from "../components/GroupShell";
 import { useGroupTheme, type ThemeValue } from "../components/ThemePicker";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { BackButton } from "../components/BackButton";
 import { Skeleton } from "@/components/ui/skeleton";
-import { KeyRound, LayoutDashboard, Settings as SettingsIcon, ShieldAlert, Users } from "lucide-react";
+import { Gift, KeyRound, LayoutDashboard, Mail, MessageCircleQuestion, Settings as SettingsIcon, ShieldAlert, Tag, Users, type LucideIcon } from "lucide-react";
 import { Admins } from "./admin/Admins";
 import { Members } from "./admin/Members";
 import { Moderation } from "./admin/Moderation";
@@ -35,6 +35,7 @@ export type Group = {
 export type TabProps = { group: Group; reload: () => Promise<unknown> | void };
 
 const LABELS: Record<string, string> = { card: "My card", shared: "Shared", giftee: "My giftee", game: "Hint & Guess", reveal: "Reveal" };
+const ICONS: Record<string, LucideIcon> = { card: Tag, shared: Users, giftee: Gift, game: MessageCircleQuestion, reveal: Mail };
 
 /** The group's sections. Reveal is its own route (/g/:id/reveal), so it shares this bar. */
 const tabsFor = (g: Pick<Group, "drawState">) => [
@@ -72,9 +73,10 @@ function TabBar({ current, label, className = "", children }: { current: string;
 export function GroupTabs({ group, current }: { group: Pick<Group, "id" | "drawState" | "role">; current: string }) {
   const tabs = (
     <TabBar current={current} label="Group sections">
-      {tabsFor(group).map((k) => (
-        <Link key={k} to={k === "card" ? `/g/${group.id}` : `/g/${group.id}/${k}`} aria-current={k === current ? "page" : undefined}>{LABELS[k]}</Link>
-      ))}
+      {tabsFor(group).map((k) => {
+        const Icon = ICONS[k];
+        return <Link key={k} to={k === "card" ? `/g/${group.id}` : `/g/${group.id}/${k}`} aria-current={k === current ? "page" : undefined}><Icon aria-hidden="true" size={22} />{LABELS[k]}</Link>;
+      })}
     </TabBar>
   );
   return group.role === "admin" ? <div className="grid gap-(--space-sm) min-w-0"><ModeSwitch id={group.id} admin={false} />{tabs}</div> : tabs;
@@ -82,7 +84,7 @@ export function GroupTabs({ group, current }: { group: Pick<Group, "id" | "drawS
 
 /** The group's name in the top bar, after the wordmark. Wraps rather than truncates (WCAG 1.4.10). */
 export const GroupLink = ({ id, name }: { id: string; name: string }) => (
-  <Link className="inline-flex items-center min-w-0 min-h-11 text-sm min-[520px]:text-base font-medium text-muted leading-tight no-underline rounded-stock px-2 -mx-2 hover:bg-paper-3 hover:text-ink [overflow-wrap:anywhere]" to={`/g/${id}`}>{name}</Link>
+  <Link className="inline-flex items-center min-w-0 min-h-11 text-sm min-[520px]:text-base font-semibold text-ink leading-tight no-underline rounded-[22px] px-4 py-1 bg-card shadow-[var(--shadow-card)] hover:shadow-[var(--shadow-card),0_0_0_2px_var(--color-edge)] [overflow-wrap:anywhere]" to={`/g/${id}`}>{name}</Link>
 );
 
 /** Member tabs at /g/:id/:tab?, or with `admin`, the admin dashboard at /g/:id/admin/:section?. */
@@ -92,7 +94,7 @@ export function Group({ admin = false }: { admin?: boolean }) {
   const section: AdminSection = asked && isSection(asked) ? asked : "overview";
   const [group, setGroup] = useState<Group | null>(null);
   const [error, setError] = useState<ApiError | null>(null);
-  useGroupTheme(group?.theme);
+  const theme = useGroupTheme(group?.theme, id);
   const load = () => api<Group>("GET", `/api/groups/${id}`).then((g) => (setGroup(g), setError(null)), setError);
   useEffect(() => { setGroup(null); load(); }, [id]);
   // Opening a match can lock the draw server-side; re-read quietly on every tab switch.
@@ -104,9 +106,7 @@ export function Group({ admin = false }: { admin?: boolean }) {
 
   if (error)
     return (
-      <div className="app">
-        <Topbar />
-        <main id="main" tabIndex={-1} className="grid gap-(--space-lg) min-w-0">
+      <GroupShell theme={theme}>
           <Alert variant="error" role="alert" className="d:max-w-[62ch]">
             <h1 className="text-xl max-w-none">{error.code === "restricted" ? "Your access to this group is restricted" : error.status === 404 ? "This group isn't here" : "We couldn't load this group"}</h1>
             <p className="muted">{error.code === "restricted" ? "An admin of this group has restricted your access. Ask them if you think this is a mistake." : error.status === 404 ? "It may have been deleted, or you aren't a member." : loadTrouble(error)}</p>
@@ -114,32 +114,26 @@ export function Group({ admin = false }: { admin?: boolean }) {
               ? <BackButton to="/groups" variant="default" className="">Back to my groups</BackButton>
               : <Button type="button" onClick={load}>Try again</Button>}
           </Alert>
-        </main>
-      </div>
+      </GroupShell>
     );
 
   if (!group)
     return (
-      <div className="app">
-        <Topbar />
-        <main id="main" tabIndex={-1} className="grid gap-(--space-lg) min-w-0" aria-busy="true" aria-label="Loading the group">
+      <GroupShell theme={theme} busy>
           <Skeleton className="h-12 w-full max-w-[520px]" />
           <Skeleton className="h-8 w-2/5" />
           <Skeleton className="h-[320px] rounded-card" />
-        </main>
-      </div>
+      </GroupShell>
     );
 
   const props = { group, reload: load };
   if (admin) {
     if (asked && !isSection(asked)) return <Navigate to={`/g/${id}/admin`} replace />;
     return (
-      <div className="app">
-        <Topbar><GroupLink id={id} name={group.name} /></Topbar>
-        <main id="main" tabIndex={-1} className="grid gap-(--space-lg) min-w-0">
+      <GroupShell theme={theme} name={<GroupLink id={id} name={group.name} />}
+        nav={group.role === "admin" ? <ModeSwitch id={id} admin /> : <GroupTabs group={group} current="" />}>
           {group.role !== "admin" ? (
             <>
-              <GroupTabs group={group} current="" />
               <Alert className="d:max-w-[62ch]">
                 <h1 className="text-xl max-w-none">This part is for the group's admins</h1>
                 <p className="muted">Admins run the draw and change the settings. Ask one of them if something needs changing.</p>
@@ -148,12 +142,11 @@ export function Group({ admin = false }: { admin?: boolean }) {
             </>
           ) : (
             <>
-              <ModeSwitch id={id} admin />
               <div className="adminv">
                 <TabBar current={section} label="Admin sections" className="adminnav">
                   {(Object.keys(SECTIONS) as AdminSection[]).map((k) => {
                     const [label, Icon] = SECTIONS[k];
-                    return <Link key={k} to={`/g/${id}/admin/${k}`} aria-current={k === section ? "page" : undefined}><Icon aria-hidden="true" size={18} />{label}</Link>;
+                    return <Link key={k} to={`/g/${id}/admin/${k}`} aria-current={k === section ? "page" : undefined}><Icon aria-hidden="true" size={22} />{label}</Link>;
                   })}
                 </TabBar>
                 <div className="min-w-0">
@@ -166,8 +159,7 @@ export function Group({ admin = false }: { admin?: boolean }) {
               </div>
             </>
           )}
-        </main>
-      </div>
+      </GroupShell>
     );
   }
 
@@ -175,15 +167,11 @@ export function Group({ admin = false }: { admin?: boolean }) {
   if (!tabsFor(group).includes(current)) return <Navigate to={`/g/${id}`} replace />;
 
   return (
-    <div className="app">
-      <Topbar><GroupLink id={id} name={group.name} /></Topbar>
-      <main id="main" tabIndex={-1} className="grid gap-(--space-lg) min-w-0">
-        <GroupTabs group={group} current={current} />
+    <GroupShell theme={theme} name={<GroupLink id={id} name={group.name} />} nav={<GroupTabs group={group} current={current} />}>
         {current === "card" ? <MyCard key={id} {...props} />
           : current === "shared" ? <Shared key={id} {...props} />
           : current === "giftee" ? <Giftee key={id} {...props} />
           : <Thread key={id} group={group} />}
-      </main>
-    </div>
+    </GroupShell>
   );
 }

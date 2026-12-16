@@ -33,12 +33,21 @@ export function ThemePicker({ value = "hum" }: { value?: ThemeValue }) {
   );
 }
 
-/** Sets <html data-group-theme> while a group page is mounted (see themes.css). Hum is the default look: no attribute. */
-export function useGroupTheme(theme: ThemeValue | undefined) {
+const seen = new Map<string, ThemeValue>();
+
+/**
+ * Sets <html data-group-theme> while a group page is mounted (see themes.css). Hum is the default look: no attribute.
+ * With an id, each group's last theme is remembered, so moving between its pages (separate routes) doesn't flash plain
+ * before the group loads. Returns the theme in effect.
+ */
+export function useGroupTheme(theme: ThemeValue | undefined, id?: string) {
+  if (theme && id) seen.set(id, theme);
+  const t = theme ?? (id ? seen.get(id) : undefined);
   useEffect(() => {
     const el = document.documentElement;
-    if (theme && theme !== "hum") el.dataset.groupTheme = theme;
+    if (t && t !== "hum") el.dataset.groupTheme = t;
     else delete el.dataset.groupTheme;
     return () => { delete el.dataset.groupTheme; };
-  }, [theme]);
+  }, [t]);
+  return t;
 }
