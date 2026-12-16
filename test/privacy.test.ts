@@ -110,7 +110,7 @@ const walk = (v: any, f: (k: string, x: any) => void): void => {
 };
 const strings = (v: any): string[] => (typeof v === "string" ? [v] : v && typeof v === "object" ? Object.values(v).flatMap(strings) : []);
 
-// The remote group is swept before hints_at (threads are the fixed empty view) and on the day after (game on, late window open, not revealed).
+// The remote group is swept before hints_at (startsAt set) and on the day after (game on, late window open, not revealed).
 describe.each([
   { remote: false, now: "2026-12-01T00:00:00Z" },
   { remote: true, now: "2026-12-01T00:00:00Z" },
@@ -141,7 +141,7 @@ describe.each([
         const [a, pa] = [await collect(d.u[v], d), await probe()];
         await world(d, B(v));
         const [b, pb] = [await collect(d.u[v], d), await probe()];
-        if (!remote || now > "2026-12-24") expect(pb, "worlds really differ for someone else").not.toEqual(pa); // before hints_at a remote thread is empty in every world, so there is nothing to differ
+        expect(pb, "worlds really differ for someone else").not.toEqual(pa);
         expect(b, `U${v} revealed=${revealed}`).toEqual(a);
       }
   });
