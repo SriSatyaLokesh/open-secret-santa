@@ -4,7 +4,7 @@
 
 **Goal:** Remote groups get a separate, admin-approved reveal day with hints starting on exchange day, and party groups get a graph and table of who gave to whom at the reveal.
 
-**Architecture:** Saving a group works out its key moments (`hints_at`, `late_at`, `reveal_at`) and stores them; other server code reads those and doesn't branch on group type. The cron job is unchanged. The graph is hand-drawn SVG fed by the existing all-or-nothing `/reveal-wall` endpoint.
+**Architecture:** Saving a group works out its key moments (`hints_at`, `late_at`, `reveal_at`) and stores them; other server code reads those and doesn't branch on group type. The cron job is unchanged. The graph is our own trail of gift tags fed by the existing all-or-nothing `/reveal-wall` endpoint.
 
 **Tech Stack:** Cloudflare Worker (Hono, TypeScript) + D1, vitest with `@cloudflare/vitest-plugin`; React 19, React Router, Tailwind 4 in `web/`.
 
@@ -44,7 +44,7 @@ One epic ("Remote groups and reveal graph"), one story issue and PR per task, in
 | `web/components/GroupType.tsx` | Type, date and grace fields, shared by create and settings |
 | `web/lib/dates.ts` | Client date helpers |
 | `web/lib/chains.ts` | Pairs to ordered loops (pure) |
-| `web/components/SantaGraph.tsx` | Graph and table |
+| `web/components/SantaGraph.tsx` | Trail of tags and table |
 
 ---
 
@@ -361,15 +361,18 @@ Expected: FAIL (module not found)
 
 Index pairs by Santa id. Start first from Santas who are nobody's giftee (open chains), then from any unvisited Santa (loops). Every pair is used once, so it always ends. Run the tests again: PASS.
 
-- [ ] **Step 3: Build `SantaGraph`**
+- [ ] **Step 3: Build `SantaGraph`** as look B of the prototype, the trail of gift tags the owner chose on 2026-12-16 (pictures: branch `assets/prototypes`, `remote-groups/graph-b-*`)
 
 - Null pairs: today's fixed line, "Some Santas are staying secret, so everyone sees only their own."
-- One inline SVG per chain. People sit evenly on a circle, clockwise from the top, with radius `max(90, people * 84 / (2 * Math.PI))`. Each link is an arc of that circle, trimmed at both ends, with an arrowhead. An open chain leaves out the last arc.
-- Each person is a 22px-radius circle with initials, and their name below it, cut to 12 characters with an ellipsis and the full name in `<title>`.
-- Guessed: solid line with a tick badge at its middle. Not guessed: dashed line. No `guesses` key: plain solid lines, no badges and no legend. Legend: "✓ Guessed their Santa", "Dashed: didn't guess".
-- The SVG scales down to 75% of its natural width, then its own box scrolls sideways. The box is focusable and labelled when it scrolls.
-- The SVG is `role="img"` with label "Who gave to whom. The table below has the same details."
-- Below it, a real `<table>` with a caption and the columns Santa, Gave to, and "Guessed their Santa?" ("Yes, in 1 guess", "Yes, in 3 guesses", "No"; the column is left out with no `guesses` key). Rows follow chain order.
+- Each chain is a trail of tags on a grid: it winds down through columns 2 and up, then returns up column 1 to the start. Tags are 64px tall and at most 136px wide, with 44px between columns and 38px between rows; the column count follows the box's width, never fewer than 2. It never scrolls sideways. An open chain leaves out the arrow back to the start.
+- Each person is a real `<button>` with the full name (long names get smaller type and up to 3 lines). Arrows are one decorative SVG behind the tags.
+- Guessed: solid arrow with a tick beside it. Not guessed: dashed arrow. No `guesses` key: plain solid arrows, with no ticks, key or guess wording. Key: "Giftee guessed their Santa", "Giftee didn't guess".
+- Intro: "{found} of {total} guessed their Santa. Each arrow goes from a Santa to the person they gave to. Tap a name to follow it."
+- Choosing a person highlights their two arrows, both neighbours and their table row. A one-line status stays in view: "{A} gave to {B}. {C} gave to {A}, who guessed it in 2 guesses." or "who didn't guess." Escape clears it.
+- More than one loop: caption each "Loop 1 of 2, 7 people".
+- The trail is a labelled group, not `role="img"`, which would hide the buttons from screen readers. A skip link leads to the table.
+- Below it, a real `<table>` with the caption "The same details as a list. Each person is followed by the one they gave to." and the columns Santa, Gave to, and "Did the giftee guess?" ("Yes, in 1 guess", "Yes, in 3 guesses", "No"; left out with no `guesses` key). Rows follow chain order.
+- Arrows appear one after another once, not again on resize, and not at all under reduced motion.
 
 - [ ] **Step 4: Place it**
 
