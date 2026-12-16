@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Report a security or privacy vulnerability
+    url: https://github.com/SriSatyaLokesh/open-secret-santa/security/advisories/new
+    about: Please report privately, not in a public issue.
+  - name: Contributor wiki
+    url: https://github.com/SriSatyaLokesh/open-secret-santa/blob/main/docs/wiki/Home.md
+    about: Local development, architecture, privacy rules and testing.
