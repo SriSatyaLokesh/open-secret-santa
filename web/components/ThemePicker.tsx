@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useEffect, useLayoutEffect } from "react";
 
 export type ThemeValue = "hum" | "christmas" | "diwali" | "winter";
 
@@ -9,6 +9,9 @@ const THEMES: Record<ThemeValue, { title: string; line: string; swatch: [string,
   diwali: { title: "Diwali", line: "Marigolds, lamps and gold arches.", swatch: ["oklch(80% 0.16 68)", "oklch(50% 0.19 350)"] },
   winter: { title: "Winter", line: "Icicles, snowflakes and falling snow.", swatch: ["oklch(43% 0.13 252)", "oklch(84% 0.075 225)"] },
 };
+
+// The browser's own bar, light then dark: --band in themes.css, as hex.
+const BAR: Partial<Record<ThemeValue, [string, string]>> = { christmas: ["#00301a", "#05122e"], diwali: ["#420433", "#190115"], winter: ["#002e59", "#010c24"] };
 
 /** The group's look: an uncontrolled radio group named "theme". */
 export function ThemePicker({ value = "hum" }: { value?: ThemeValue }) {
@@ -43,11 +46,14 @@ const seen = new Map<string, ThemeValue>();
 export function useGroupTheme(theme: ThemeValue | undefined, id?: string) {
   const t = theme ?? (id ? seen.get(id) : undefined);
   useEffect(() => { if (theme && id) seen.set(id, theme); }, [theme, id]);
-  useEffect(() => {
-    const el = document.documentElement;
-    if (t && t !== "hum") el.dataset.groupTheme = t;
-    else delete el.dataset.groupTheme;
-    return () => { delete el.dataset.groupTheme; };
+  // Before paint: the header draws its decoration in the same render, and needs these colours under it.
+  useLayoutEffect(() => {
+    const bar = t && BAR[t];
+    if (!bar) return;
+    const el = document.documentElement, metas = [...document.querySelectorAll<HTMLMetaElement>("meta[data-scheme]")], plain = metas.map((m) => m.content);
+    el.dataset.groupTheme = t;
+    for (const m of metas) m.content = bar[m.dataset.scheme === "dark" ? 1 : 0]; // ThemeToggle owns their `media`
+    return () => { delete el.dataset.groupTheme; metas.forEach((m, i) => { m.content = plain[i]; }); };
   }, [t]);
   return t;
 }

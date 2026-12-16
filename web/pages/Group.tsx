@@ -102,7 +102,7 @@ export const GroupName = ({ group, admin = false }: { group: Pick<Group, "id" | 
 
 /** The group's name in the top bar, after the wordmark. Wraps rather than truncates (WCAG 1.4.10). */
 export const GroupLink = ({ id, name }: { id: string; name: string }) => (
-  <Link className="inline-flex items-center min-w-0 max-w-full min-h-11 text-sm min-[520px]:text-base font-semibold text-ink leading-tight no-underline rounded-[22px] px-4 py-1 bg-card shadow-[var(--shadow-card)] hover:shadow-[var(--shadow-card),0_0_0_2px_var(--color-edge)] [overflow-wrap:anywhere]" to={`/g/${id}`}>{name}</Link>
+  <Link className="gname inline-flex items-center min-w-0 max-w-full min-h-11 text-sm min-[520px]:text-base font-semibold text-ink leading-tight no-underline rounded-[22px] px-4 py-1 bg-card shadow-[var(--shadow-card)] hover:shadow-[var(--shadow-card),0_0_0_2px_var(--color-edge)] [overflow-wrap:anywhere]" to={`/g/${id}`}>{name}</Link>
 );
 
 /** Member tabs at /g/:id/:tab?, or with `admin`, the admin dashboard at /g/:id/admin/:section?. */

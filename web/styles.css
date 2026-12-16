@@ -97,6 +97,9 @@
   .env { --color-focus: var(--env-ink, var(--color-ink)); }
   .gift-tag--coral { --color-focus: var(--color-ink); }
   .app, .shell { max-width: var(--app-max); margin: 0 auto; padding-inline: max(var(--space-md), env(safe-area-inset-left, 0px)); padding-block: var(--space-md) 120px; display: grid; gap: var(--space-lg); }
+  /* same column, but padded inside its two parts, so a themed header's band reaches both edges of the page */
+  .shell { max-width: none; padding-inline: 0; }
+  .shell > * { padding-inline: calc(max(0px, (100% - var(--app-max)) / 2) + max(var(--space-md), env(safe-area-inset-left, 0px))); }
   /* above the body and its sticky bits (savebar is 10), so the account menu covers them */
   .ghead { position: relative; z-index: 20; display: grid; gap: var(--space-sm); min-width: 0; }
   .topbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-xs); min-height: 56px; }

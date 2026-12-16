@@ -10,7 +10,7 @@
   --color-accent: oklch(50% 0.19 26); --color-accent-ink: #fff; --color-accent-deep: oklch(36% 0.14 26); --color-accent-3: oklch(70% 0.17 25); --color-kraft: oklch(50% 0.19 26);
   --color-mint: oklch(82% 0.13 152); --color-mint-deep: oklch(42% 0.11 152); --color-hill-1: oklch(90% 0.045 150); --color-hill-2: oklch(86% 0.07 150);
   --color-error: oklch(44% 0.17 27); --link-line: oklch(50% 0.19 26);
-  --band: oklch(27% 0.065 158); --band-2: oklch(36% 0.085 155); --band-ink: #fff; --env: oklch(47% 0.18 26); --env-ink: #fff; --seal: oklch(82% 0.13 88);
+  --band: oklch(27% 0.065 158); --band-2: oklch(36% 0.085 155); --band-ink: #fff; --env: oklch(47% 0.18 26); --env-ink: #fff; --seal: oklch(82% 0.13 88); --tree-1: #123f29; --tree-2: #1b5637; --ridge: transparent;
   --pat: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='150' height='150'%3E%3Cg fill='%232f7a4d' fill-opacity='.13'%3E%3Cpath d='M40 44c-9-2-13-9-22-9 2 4 1 7-2 9 4 2 4 6 3 9 8-1 14-3 21-9zM44 44c9-2 13-9 22-9-2 4-1 7 2 9-4 2-4 6-3 9-8-1-14-3-21-9z'/%3E%3Cpath transform='translate(74 72) rotate(24 42 44)' d='M40 44c-9-2-13-9-22-9 2 4 1 7-2 9 4 2 4 6 3 9 8-1 14-3 21-9zM44 44c9-2 13-9 22-9-2 4-1 7 2 9-4 2-4 6-3 9-8-1-14-3-21-9z'/%3E%3C/g%3E%3Cg fill='%23c0342b' fill-opacity='.16'%3E%3Ccircle cx='42' cy='43' r='4'/%3E%3Ccircle cx='38' cy='50' r='4'/%3E%3Ccircle cx='46' cy='50' r='4'/%3E%3Ccircle cx='116' cy='116' r='4'/%3E%3Ccircle cx='110' cy='121' r='4'/%3E%3C/g%3E%3C/svg%3E");
   --bow-gold: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='-36 -19 72 59'%3E%3Cpath d='M-2 4L-16 34L-7 31L-3 38L4 6ZM2 4L16 34L7 31L3 38L-4 6Z' fill='%23b9852a'/%3E%3Cpath d='M0 0C-10-18-34-20-34-4C-34 12-12 12 0 2C12 12 34 12 34-4C34-20 10-18 0 0Z' fill='%23f3c552'/%3E%3Cpath d='M-6-1C-14-9-26-10-27-3C-25 4-14 4-6 1ZM6-1C14-9 26-10 27-3C25 4 14 4 6 1Z' fill='%23b9852a'/%3E%3Crect x='-7' y='-7' width='14' height='15' rx='5' fill='%23f3c552'/%3E%3Cpath d='M-3-4V4' stroke='%23fff' stroke-opacity='.5' stroke-width='2' stroke-linecap='round'/%3E%3C/svg%3E");
   /* night: evergreen cards with a drawn edge, gold for buttons, ticks and the current tab */
@@ -21,7 +21,7 @@
     --color-accent: oklch(84% 0.145 86); --color-accent-ink: oklch(24% 0.06 40); --color-accent-deep: oklch(64% 0.13 70); --color-accent-3: oklch(42% 0.15 25); --color-kraft: oklch(80% 0.13 85);
     --color-mint: oklch(43% 0.09 155); --color-mint-deep: oklch(84% 0.145 86); --color-hill-1: oklch(29% 0.05 160); --color-hill-2: oklch(38% 0.07 158);
     --color-error: oklch(81% 0.11 27); --link-line: oklch(68% 0.11 85); --secondary: oklch(37% 0.06 160);
-    --band: oklch(19% 0.06 262); --band-2: oklch(37% 0.085 195); --env: oklch(45% 0.18 24);
+    --band: oklch(19% 0.06 262); --band-2: oklch(37% 0.085 195); --env: oklch(45% 0.18 24); --tree-1: #1f7a55; --tree-2: #2d9a68; --ridge: #e9f5ff;
     --shadow-card: inset 0 0 0 1px oklch(48% 0.07 158), 0 1px 2px oklch(0% 0 0 / 0.35), 0 14px 30px -14px oklch(0% 0 0 / 0.67);
     --pat: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='150' height='150'%3E%3Cg fill='%2352c48a' fill-opacity='.2'%3E%3Cpath d='M40 44c-9-2-13-9-22-9 2 4 1 7-2 9 4 2 4 6 3 9 8-1 14-3 21-9zM44 44c9-2 13-9 22-9-2 4-1 7 2 9-4 2-4 6-3 9-8-1-14-3-21-9z'/%3E%3C/g%3E%3Cg fill='%23ff6b5e' fill-opacity='.28'%3E%3Ccircle cx='42' cy='43' r='4'/%3E%3Ccircle cx='38' cy='50' r='4'/%3E%3Ccircle cx='46' cy='50' r='4'/%3E%3C/g%3E%3Cg fill='%23ffd67a' fill-opacity='.22'%3E%3Cpath d='M116 100l3 10 10 3-10 3-3 10-3-10-10-3 10-3z'/%3E%3Ccircle cx='86' cy='74' r='1.8'/%3E%3Ccircle cx='24' cy='118' r='1.8'/%3E%3C/g%3E%3C/svg%3E");
   }
@@ -74,6 +74,47 @@
 }
 :root[data-group-theme] .env .text-ink { color: var(--env-ink); }
 
+/* The header: a full-width band, with the decoration (GroupShell) behind its content. Negative z-index stays inside
+   .ghead's stacking context, so it paints over the band and under everything else. */
+:root[data-group-theme] .shell { padding-top: 0; }
+:root[data-group-theme] .ghead {
+  --gar: 67px; --edge-h: 41px; --on-band: color-mix(in oklab, var(--band-ink) 15%, var(--band-2));
+  padding-block: var(--gar) calc(var(--edge-h) + 6px); background: linear-gradient(var(--band), var(--band-2));
+  &[data-full] { --gar: 112px; --edge-h: 58px; }
+}
+.festoon { position: absolute; inset: 0; z-index: -1; pointer-events: none; }
+.festoon svg { position: absolute; left: 0; display: block; width: 100%; }
+.festoon .gar { z-index: 1; top: 0; height: var(--gar); }
+.festoon .edge { bottom: -1px; height: var(--edge-h); }
+/* the page's paper grain, so the edge's paper doesn't end in a line against the page below */
+.festoon::after { content: ""; position: absolute; inset: 0 0 -1px; background: var(--grain), var(--fibre); }
+:root[data-group-theme="christmas"] .festoon { @variant dark { &::before { content: ""; position: absolute; inset: 0 0 auto; height: var(--gar); background: radial-gradient(circle, #fff 1.2px, transparent 1.8px) 12px 96px / 127px 91px, radial-gradient(circle, #ffe9b0 1.6px, transparent 2.2px) 70px 130px / 211px 137px, radial-gradient(circle, #cfe6ff 1px, transparent 1.6px) 40px 110px / 83px 71px; opacity: .85; } } }
+/* Snow is bright beside the column and above it, and faint behind the header's text, which must keep its contrast. */
+.festoon .snow {
+  position: absolute; inset: 0; overflow: hidden;
+  --m: calc(max(0px, (100% - var(--app-max)) / 2));
+  mask: linear-gradient(#000 calc(var(--gar) - 20px), transparent var(--gar)), linear-gradient(90deg, #000 calc(var(--m) - 40px), #0003 var(--m) calc(100% - var(--m)), #000 calc(100% - var(--m) + 40px));
+}
+.festoon .snow i { position: absolute; top: -12px; border-radius: 50%; background: #fff; animation: festoon-fall linear infinite; }
+.festoon .tw { animation: festoon-twinkle 2.4s ease-in-out infinite; }
+.festoon .fl { transform-box: fill-box; transform-origin: 50% 100%; animation: festoon-flicker 1.1s ease-in-out infinite; }
+.festoon .sp { animation: festoon-turn 26s linear infinite; }
+@keyframes festoon-twinkle { 50% { opacity: .2; } }
+@keyframes festoon-flicker { 25% { transform: scale(.9, 1.1) rotate(-3deg); } 60% { transform: scale(1.07, .92) rotate(3deg); } }
+@keyframes festoon-turn { to { transform: rotate(360deg); } }
+@keyframes festoon-fall { 0% { opacity: 0; } 12% { opacity: .95; } 80% { opacity: .8; } to { transform: translate(26px, 330px); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .festoon * { animation: none !important; } .festoon .snow { display: none; } }
+
+/* Text on the band. Only these: the account menu, the nav bar and the Member/Admin switch keep their own surfaces.
+   Solid fills, so nothing falling behind them shows through. */
+:root[data-group-theme] .topbar :is(.wordmark, .gname), :root[data-group-theme] .topbar > button, :root[data-group-theme] .topbar > div > button { color: var(--band-ink); --color-focus: var(--band-ink); }
+:root[data-group-theme] .topbar .gname { background: var(--on-band); box-shadow: none; }
+:root[data-group-theme] .topbar .gname:hover { box-shadow: 0 0 0 2px var(--band-ink); }
+:root[data-group-theme] :is(.topbar > button, .topbar > div > button):is(:hover, :active) { background: var(--on-band); }
+:root[data-group-theme] .topbar > div > span { background: var(--band-ink); opacity: .4; }
+/* the ring stays on the switch's own track */
+:root[data-group-theme] .modeswitch a:focus-visible { outline-offset: 0; }
+
 /* Gift tags. These padding rules are unlayered, so they also win over a tag's own padding utilities:
    the ornament, ribbon or border never has text under it. */
 :root[data-group-theme] .gift-tag::before { z-index: 1; border-radius: 0; box-shadow: none; pointer-events: none; }
@@ -87,7 +128,7 @@
   &::before { top: 11px; width: 79px; height: 65px; background: var(--bow) center / 100% 100% no-repeat; }
   @media (max-width: 479px) { --rib: 10px; .facts > div { grid-column: 1 / -1; } }
 }
-:root[data-group-theme="christmas"] .gift-tag:is(.gside, .text-center) { --rib: 20px; --rib-dir: 180deg; padding-left: var(--space-lg); }
+:root[data-group-theme="christmas"] .gift-tag:is(.gside, .text-center) { --rib: 20px; --rib-dir: 180deg; padding-inline: var(--space-lg); }
 @media (max-width: 719px) { :root[data-group-theme="christmas"] .ghero { --rib: 20px; --rib-dir: 180deg; padding-left: var(--space-lg); } }
 /* gold ribbon and bow: on the coral tag, and on every tag at night */
 :root[data-group-theme="christmas"] .gift-tag--coral { --rib-1: #f0c04f; --rib-2: #8e1b22; --bow: var(--bow-gold); }
@@ -107,6 +148,8 @@
   &::before { top: 4px; width: 80px; height: 65px; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='-42 -23 84 68'%3E%3Cg fill='%233a9c58'%3E%3Cpath transform='rotate(-62)' d='M0 8C11 18 9 34 0 44C-9 34-11 18 0 8Z'/%3E%3Cpath transform='rotate(-30)' d='M0 8C11 18 9 34 0 44C-9 34-11 18 0 8Z'/%3E%3Cpath transform='rotate(30)' d='M0 8C11 18 9 34 0 44C-9 34-11 18 0 8Z'/%3E%3Cpath transform='rotate(62)' d='M0 8C11 18 9 34 0 44C-9 34-11 18 0 8Z'/%3E%3C/g%3E%3Cg transform='translate(0 4) scale(2.4)' fill='%23ff9a0a'%3E%3Ccircle cx='7' cy='0' r='3.8'/%3E%3Ccircle cx='5.4' cy='4.5' r='3.8'/%3E%3Ccircle cx='1.2' cy='6.9' r='3.8'/%3E%3Ccircle cx='-3.5' cy='6.1' r='3.8'/%3E%3Ccircle cx='-6.6' cy='2.4' r='3.8'/%3E%3Ccircle cx='-6.6' cy='-2.4' r='3.8'/%3E%3Ccircle cx='-3.5' cy='-6.1' r='3.8'/%3E%3Ccircle cx='1.2' cy='-6.9' r='3.8'/%3E%3Ccircle cx='5.4' cy='-4.5' r='3.8'/%3E%3Ccircle r='7.4' fill='%23e85d04'/%3E%3Ccircle r='4.4'/%3E%3Ccircle r='1.8' fill='%23e85d04'/%3E%3C/g%3E%3C/svg%3E") center / 100% 100% no-repeat; }
 }
 :root[data-group-theme="diwali"] .gift-tag--coral { --gold: #ffe08a; @variant dark { --gold: #d99a1c; } }
+/* left-aligned text: clear of the inner line */
+@media (min-width: 480px) { :root[data-group-theme="diwali"] .gift-tag:not(.gside, .text-center) { padding-inline: 32px; } }
 
 /* Winter: frosted edge, snow along the top */
 :root[data-group-theme="winter"] .gift-tag {
