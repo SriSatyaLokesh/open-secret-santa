@@ -1,10 +1,10 @@
 import { Hono, type Context } from "hono";
 import type { AppEnv } from "./env";
-import { isOverdue, namesHidden } from "./gifts";
+import { isOverdue, LATE_AT, namesHidden } from "./gifts";
 import { fail } from "./http";
 import { can, requirePermission } from "./rbac";
 import { abortIf, repairStatements } from "./repair";
-import { revealAtUtc } from "./time";
+import { addDays, moments } from "./time";
 
 export type G = { Bindings: AppEnv["Bindings"]; Variables: AppEnv["Variables"] & { role: string } };
 export const groups = new Hono<G>();
@@ -22,9 +22,9 @@ const str = (v: unknown, max: number, min = 0) => {
   return t.length >= min && t.length <= max ? t : null;
 };
 
-type GroupFields = { name: string; budgetMin: number; budgetMax: number; houseRules: string; exchangeDate: string; timezone: string; gameOn: boolean; revealMode: string; theme: string };
+type GroupFields = { name: string; budgetMin: number; budgetMax: number; houseRules: string; exchangeDate: string; timezone: string; gameOn: boolean; revealMode: string; theme: string; groupType: string; revealDate: string | null; graceDays: number };
 
-/** Merge `b` over `cur` and validate; returns the fields plus revealAt, or an error message. */
+/** Merge `b` over `cur` and validate; returns the fields plus the schedule moments, or an error message. */
 function parseGroup(b: any, cur: Partial<GroupFields>, now: Date) {
   const g = { ...cur, ...b } as any;
   const name = str(g.name, 60, 1);
@@ -38,19 +38,33 @@ function parseGroup(b: any, cur: Partial<GroupFields>, now: Date) {
   if (typeof g.timezone !== "string") return "timezone must be a string";
   let today: string;
   try { today = new Intl.DateTimeFormat("en-CA", { timeZone: g.timezone }).format(now); } catch { return "unknown timezone"; }
+  if (!["in_person", "remote"].includes(g.groupType)) return "groupType must be in_person or remote";
+  const remote = g.groupType === "remote";
+  const day = (d: string) => Date.parse(`${d}T00:00:00Z`);
+  const real = (d: any) => typeof d === "string" && /^\d{4}-\d{2}-\d{2}$/.test(d) && !isNaN(day(d)) && new Date(day(d)).toISOString().startsWith(d);
   const d = g.exchangeDate;
+  const fromToday = (x: string) => (day(x) - day(today)) / 864e5;
   if (!cur.exchangeDate || d !== cur.exchangeDate) {
-    const t = `${d}T00:00:00Z`;
-    const real = typeof d === "string" && /^\d{4}-\d{2}-\d{2}$/.test(d) && !isNaN(Date.parse(t)) && new Date(t).toISOString().startsWith(d);
-    if (!real || d <= today) return "exchangeDate must be a real future date (YYYY-MM-DD)";
-    if ((Date.parse(t) - Date.parse(`${today}T00:00:00Z`)) / 864e5 > 366) return "exchangeDate must be within a year from today";
+    if (!real(d) || d <= today) return "exchangeDate must be a real future date (YYYY-MM-DD)";
+    if (fromToday(d) > 366) return "exchangeDate must be within a year from today";
   }
-  return { name, budgetMin: g.budgetMin, budgetMax: g.budgetMax, houseRules, exchangeDate: d, timezone: g.timezone, gameOn: g.gameOn, revealMode: g.revealMode, theme: g.theme, revealAt: revealAtUtc(d, g.timezone) };
+  let revealDate = null, graceDays = 14;
+  if (remote) {
+    if (!real(g.revealDate) || (g.revealDate !== cur.revealDate && g.revealDate <= today)) return "revealDate must be a real future date (YYYY-MM-DD)";
+    if (!int(g.graceDays, 1) || g.graceDays > 30) return "graceDays must be a whole number from 1 to 30";
+    const after = (day(g.revealDate) - day(d)) / 864e5;
+    if (after < 1 || after > 60) return "revealDate must be 1 to 60 days after the exchange date";
+    if ((d !== cur.exchangeDate || g.groupType !== cur.groupType) && fromToday(d) < 7) return "exchangeDate must be at least 7 days away for a remote group";
+    ({ revealDate, graceDays } = g);
+  }
+  const m = moments({ groupType: g.groupType, exchangeDate: d, timezone: g.timezone, revealDate, graceDays });
+  if (remote && (revealDate !== cur.revealDate || graceDays !== cur.graceDays) && Date.parse(m.revealAt) <= now.getTime()) return "graceDays would reveal the group right away. Use Reveal now instead.";
+  return { name, budgetMin: g.budgetMin, budgetMax: g.budgetMax, houseRules, exchangeDate: d, timezone: g.timezone, gameOn: g.gameOn, revealMode: g.revealMode, theme: g.theme, groupType: g.groupType, revealDate, graceDays, ...m };
 }
 
 groups.post("/api/groups", async (c) => {
   const now = c.var.deps.now();
-  const g = parseGroup(await body(c), { houseRules: "", timezone: "Asia/Kolkata", gameOn: true, revealMode: "private", theme: "hum" }, now);
+  const g = parseGroup(await body(c), { houseRules: "", timezone: "Asia/Kolkata", gameOn: true, revealMode: "private", theme: "hum", groupType: "in_person", graceDays: 14 }, now);
   if (typeof g === "string") return bad(c, g);
   const id = crypto.randomUUID();
   for (let attempt = 0; attempt < 5; attempt++) {
@@ -58,8 +72,8 @@ groups.post("/api/groups", async (c) => {
     try {
       // The cap check is part of the insert, so racing creates can't both slip past 20.
       const [made] = await c.env.DB.batch([
-        c.env.DB.prepare("INSERT INTO groups (id, name, code, budget_min, budget_max, house_rules, exchange_date, timezone, reveal_at, game_on, reveal_mode, theme, created_at) SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ? WHERE (SELECT count(*) FROM group_members WHERE user_id = ? AND role = 'admin') < 20")
-          .bind(id, g.name, code, g.budgetMin, g.budgetMax, g.houseRules, g.exchangeDate, g.timezone, g.revealAt, +g.gameOn, g.revealMode, g.theme, now.toISOString(), c.var.user.id),
+        c.env.DB.prepare("INSERT INTO groups (id, name, code, budget_min, budget_max, house_rules, exchange_date, timezone, reveal_at, game_on, reveal_mode, theme, created_at, group_type, reveal_date, grace_days, hints_at, late_at) SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ? WHERE (SELECT count(*) FROM group_members WHERE user_id = ? AND role = 'admin') < 20")
+          .bind(id, g.name, code, g.budgetMin, g.budgetMax, g.houseRules, g.exchangeDate, g.timezone, g.revealAt, +g.gameOn, g.revealMode, g.theme, now.toISOString(), g.groupType, g.revealDate, g.graceDays, g.hintsAt, g.lateAt, c.var.user.id),
         c.env.DB.prepare("INSERT INTO group_members (group_id, user_id, role, joined_at) SELECT id, ?, 'admin', ? FROM groups WHERE id = ?").bind(c.var.user.id, now.toISOString(), id),
       ]);
       if (!made.meta.changes) return fail(c, 409, "limit_reached", "You can be the organiser of up to 20 groups.");
@@ -73,7 +87,7 @@ groups.post("/api/groups", async (c) => {
 
 groups.get("/api/groups", async (c) => {
   const { results } = await c.env.DB.prepare(
-    "SELECT g.id, g.name, m.role, g.draw_state drawState, g.exchange_date exchangeDate, m.restricted FROM group_members m JOIN groups g ON g.id = m.group_id WHERE m.user_id = ? ORDER BY g.created_at",
+    "SELECT g.id, g.name, m.role, g.draw_state drawState, g.exchange_date exchangeDate, g.group_type groupType, m.restricted FROM group_members m JOIN groups g ON g.id = m.group_id WHERE m.user_id = ? ORDER BY g.created_at",
   ).bind(c.var.user.id).all<any>();
   // Restricted groups stay listed (no details), so the group doesn't just vanish.
   return c.json(results.map((r) => ({ ...r, restricted: !!r.restricted })));
@@ -86,7 +100,7 @@ groups.use("/api/join/:code", async (c, next) =>
   (await c.env.JOIN_RL.limit({ key: c.var.user.id })).success ? next() : fail(c, 429, "rate_limited", "Too many tries. Wait a minute and try again."));
 
 const byCode = (c: Context<G>) =>
-  c.env.DB.prepare("SELECT id, name, budget_min budgetMin, budget_max budgetMax, exchange_date exchangeDate, draw_state drawState, reveal_at revealAt, reveal_mode revealMode, (SELECT count(*) FROM group_members WHERE group_id = groups.id) memberCount FROM groups WHERE code = ?")
+  c.env.DB.prepare(`SELECT id, name, budget_min budgetMin, budget_max budgetMax, exchange_date exchangeDate, draw_state drawState, ${LATE_AT} lateAt, group_type groupType, reveal_date revealDate, reveal_mode revealMode, (SELECT count(*) FROM group_members WHERE group_id = groups.id) memberCount FROM groups WHERE code = ?`)
     .bind(c.req.param("code")!.toUpperCase()).first<any>();
 
 /** The caller in group `gid`: restricted is null for a non-member. */
@@ -104,7 +118,7 @@ groups.get("/api/join/:code", async (c) => {
   const s = await standing(c, g.id);
   // The group id is only for active members, so they can be sent back to their group.
   return c.json({
-    name: g.name, budgetMin: g.budgetMin, budgetMax: g.budgetMax, exchangeDate: g.exchangeDate, memberCount: g.memberCount, drawState: g.drawState, revealMode: g.revealMode,
+    name: g.name, budgetMin: g.budgetMin, budgetMax: g.budgetMax, exchangeDate: g.exchangeDate, memberCount: g.memberCount, drawState: g.drawState, revealMode: g.revealMode, groupType: g.groupType, revealDate: g.revealDate,
     member: s.restricted !== null, pending: !!s.pending, ...(s.restricted === 1 && { restricted: true }), ...(s.restricted === 0 && { id: g.id }),
   });
 });
@@ -118,7 +132,7 @@ groups.post("/api/join/:code", async (c) => {
   if (s.restricted === 0) return c.json({ id: gid, status: "member" });
   if (g.drawState === "revealed") return revealedLocked(c);
   // Nothing is spliced until an admin approves, and asking says nothing about the draw (which pairs are still open); only the public date can refuse here.
-  if (g.drawState !== "open" && isOverdue(g.revealAt, null, c.var.deps.now())) return tooLate(c);
+  if (g.drawState !== "open" && isOverdue(g.lateAt, null, c.var.deps.now())) return tooLate(c);
   const pending = () => c.json({ pending: true, name: g.name }, 202);
   // Members and waiting requests are each capped, so strangers can't flood a group's queue.
   const r = await DB.prepare(
@@ -148,8 +162,8 @@ const tooLate = (c: Context) => fail(c, 409, "group_locked", "It's too close to 
  * Pairs a late joiner N can go into (spec 5.3): unopened, unsettled, message-free, both ends members. Or why there are none.
  * Restriction is ignored on purpose: if it narrowed the choice, restrict/unrestrict plus approve would let an admin map the pairs.
  */
-async function splicePairs(c: Context<G>, gid: string, revealAt: string): Promise<Pair[] | Response> {
-  if (isOverdue(revealAt, null, c.var.deps.now())) return tooLate(c);
+async function splicePairs(c: Context<G>, gid: string, lateAt: string): Promise<Pair[] | Response> {
+  if (isOverdue(lateAt, null, c.var.deps.now())) return tooLate(c);
   const { results } = await c.env.DB.prepare(
     "SELECT a.id, a.santa_id s, a.giftee_id g FROM assignments a JOIN group_members m ON m.group_id = a.group_id AND m.user_id = a.santa_id JOIN group_members gm ON gm.group_id = a.group_id AND gm.user_id = a.giftee_id " +
     "WHERE a.group_id = ? AND m.opened_match_at IS NULL AND a.sent_at IS NULL AND a.received_at IS NULL AND NOT EXISTS (SELECT 1 FROM messages WHERE assignment_id = a.id)",
@@ -165,8 +179,8 @@ const admitOpen = (DB: D1Database, gid: string, uid: string, now: Date) => DB.ba
 ]);
 
 /** Admit `uid` after the draw: splice N into a random spliceable pair A->B, giving A->N and N->B. */
-async function admitLate(c: Context<G>, gid: string, uid: string, revealAt: string): Promise<Response | null> {
-  const pairs = await splicePairs(c, gid, revealAt);
+async function admitLate(c: Context<G>, gid: string, uid: string, lateAt: string): Promise<Response | null> {
+  const pairs = await splicePairs(c, gid, lateAt);
   if (pairs instanceof Response) return pairs;
   const [DB, now] = [c.env.DB, c.var.deps.now()];
   const p = pairs[Math.floor(c.var.deps.rng() * pairs.length)];
@@ -200,24 +214,34 @@ const draw = (c: Context<G>) => c.env.DB.prepare("SELECT draw_state s FROM group
 
 groups.get("/api/groups/:id", async (c) => {
   const g = await c.env.DB.prepare(
-    "SELECT id, name, code, budget_min budgetMin, budget_max budgetMax, house_rules houseRules, exchange_date exchangeDate, timezone, reveal_at revealAt, game_on gameOn, reveal_mode revealMode, theme, draw_state drawState, participants_at_draw p, (SELECT count(*) FROM group_members WHERE group_id = groups.id) memberCount FROM groups WHERE id = ?",
+    `SELECT id, name, code, budget_min budgetMin, budget_max budgetMax, house_rules houseRules, exchange_date exchangeDate, timezone, reveal_at revealAt, game_on gameOn, reveal_mode revealMode, theme, draw_state drawState, participants_at_draw p, group_type groupType, reveal_date revealDate, grace_days graceDays, hints_at hintsAt, ${LATE_AT} lateAt, (SELECT count(*) FROM group_members WHERE group_id = groups.id) memberCount FROM groups WHERE id = ?`,
   ).bind(c.req.param("id")).first<any>();
   const { p, gameOn, ...rest } = g;
   return c.json({ ...rest, gameOn: !!gameOn, role: c.var.role, certificate: p == null ? null : { participants: p } });
 });
 
 groups.patch("/api/groups/:id", requirePermission("group:update"), async (c) => {
-  const cur = await c.env.DB.prepare("SELECT name, budget_min budgetMin, budget_max budgetMax, house_rules houseRules, exchange_date exchangeDate, timezone, game_on gameOn, reveal_mode revealMode, theme, draw_state drawState FROM groups WHERE id = ?")
+  const cur = await c.env.DB.prepare("SELECT name, budget_min budgetMin, budget_max budgetMax, house_rules houseRules, exchange_date exchangeDate, timezone, game_on gameOn, reveal_mode revealMode, theme, draw_state drawState, group_type groupType, reveal_date revealDate, grace_days graceDays FROM groups WHERE id = ?")
     .bind(c.req.param("id")).first<any>();
   const g = parseGroup(await body(c), { ...cur, gameOn: !!cur.gameOn }, c.var.deps.now());
   if (typeof g === "string") return bad(c, g);
-  // Moving the date after the draw would let the admin dodge the status board's 48h name guard.
-  if (cur.drawState !== "open" && (g.exchangeDate !== cur.exchangeDate || g.timezone !== cur.timezone)) return fail(c, 409, "group_locked", "The date can't change after names are drawn");
   // party -> private only reduces exposure, so it stays allowed.
-  if (cur.drawState !== "open" && g.revealMode !== cur.revealMode && !(cur.revealMode === "party" && g.revealMode === "private"))
-    return fail(c, 409, "group_locked", "The reveal mode can't change after names are drawn");
-  await c.env.DB.prepare("UPDATE groups SET name = ?, budget_min = ?, budget_max = ?, house_rules = ?, exchange_date = ?, timezone = ?, reveal_at = ?, game_on = ?, reveal_mode = ?, theme = ? WHERE id = ?")
-    .bind(g.name, g.budgetMin, g.budgetMax, g.houseRules, g.exchangeDate, g.timezone, g.revealAt, +g.gameOn, g.revealMode, g.theme, c.req.param("id")).run();
+  const modeLocked = g.revealMode !== cur.revealMode && !(cur.revealMode === "party" && g.revealMode === "private");
+  if (cur.drawState !== "open" && modeLocked) return fail(c, 409, "group_locked", "The reveal mode can't change after names are drawn");
+  // Moving the exchange date, type or zone after the draw would let the admin dodge the late window's name guard (late_at never moves once drawn).
+  // The locks are in the WHERE, so a racing draw or reveal can't be overwritten. The reveal itself may move until it happens.
+  // The schedule is also compare-and-set against what was read, so a save that changes none of it can't write back a stale copy over another admin's.
+  const moved = g.groupType !== cur.groupType || g.exchangeDate !== cur.exchangeDate || g.timezone !== cur.timezone;
+  const reMoved = g.revealDate !== cur.revealDate || g.graceDays !== cur.graceDays;
+  const r = await c.env.DB.prepare("UPDATE groups SET name = ?, budget_min = ?, budget_max = ?, house_rules = ?, exchange_date = ?, timezone = ?, reveal_at = ?, game_on = ?, reveal_mode = ?, theme = ?, group_type = ?, reveal_date = ?, grace_days = ?, hints_at = ?, late_at = ? " +
+    `WHERE id = ? AND (? = 0 OR draw_state = 'open') AND (? = 0 OR draw_state <> 'revealed') AND (? = 0 OR draw_state = 'open') ` +
+    "AND group_type = ? AND exchange_date = ? AND timezone = ? AND reveal_date IS ? AND grace_days = ?")
+    .bind(g.name, g.budgetMin, g.budgetMax, g.houseRules, g.exchangeDate, g.timezone, g.revealAt, +g.gameOn, g.revealMode, g.theme, g.groupType, g.revealDate, g.graceDays, g.hintsAt, g.lateAt, c.req.param("id"), +moved, +reMoved, +modeLocked, cur.groupType, cur.exchangeDate, cur.timezone, cur.revealDate, cur.graceDays).run();
+  if (!r.meta.changes)
+    return moved ? fail(c, 409, "group_locked", "The type, exchange date and time zone can't change after names are drawn")
+      : reMoved ? fail(c, 409, "group_locked", "The reveal has already happened")
+      : modeLocked ? fail(c, 409, "group_locked", "The reveal mode can't change after names are drawn")
+      : fail(c, 409, "conflict", "Someone else changed these settings. Reload and try again.");
   return c.json({ ok: true });
 });
 
@@ -334,7 +358,7 @@ groups.get("/api/groups/:id/join-requests", requirePermission("group:manage_memb
 // Approving never returns pair data: where a late joiner was spliced in stays secret, from admins too.
 groups.post("/api/groups/:id/join-requests/:userId/approve", requirePermission("group:manage_members"), async (c) => {
   const [gid, uid, DB] = [c.req.param("id"), c.req.param("userId"), c.env.DB];
-  const g = (await DB.prepare("SELECT draw_state s, reveal_at r, EXISTS (SELECT 1 FROM join_requests WHERE group_id = ?1 AND user_id = ?2) asked, EXISTS (SELECT 1 FROM group_members WHERE group_id = ?1 AND user_id = ?2) m FROM groups WHERE id = ?1")
+  const g = (await DB.prepare(`SELECT draw_state s, ${LATE_AT} r, EXISTS (SELECT 1 FROM join_requests WHERE group_id = ?1 AND user_id = ?2) asked, EXISTS (SELECT 1 FROM group_members WHERE group_id = ?1 AND user_id = ?2) m FROM groups WHERE id = ?1`)
     .bind(gid, uid).first<{ s: string; r: string; asked: number; m: number }>())!;
   if (!g.asked) return fail(c, 404, "not_found", "Not found");
   if (g.m) { // a stale request from someone already in: drop it, never splice them again

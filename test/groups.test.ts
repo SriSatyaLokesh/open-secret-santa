@@ -21,7 +21,7 @@ describe("groups", () => {
     expect(res.status).toBe(200);
     expect(code).toMatch(/^[ABCDEFGHJKMNPQRSTUVWXYZ23456789]{6}$/);
     const list = await api(admin, "GET", "/api/groups");
-    expect(list.body).toEqual([{ id, name: "Team", role: "admin", drawState: "open", exchangeDate: "2026-12-24", restricted: false }]);
+    expect(list.body).toEqual([{ id, name: "Team", role: "admin", drawState: "open", exchangeDate: "2026-12-24", groupType: "in_person", restricted: false }]);
     const g = await api(admin, "GET", `/api/groups/${id}`);
     expect(g.body.revealAt).toBe("2026-12-24T03:30:00.000Z");
     expect(g.body).toMatchObject({ role: "admin", memberCount: 1, certificate: null, gameOn: true, houseRules: "" });
@@ -45,7 +45,7 @@ describe("groups", () => {
     const { id, code } = await make();
     const u = await createUser("J");
     const p = await api(u, "GET", `/api/join/${code}`);
-    expect(p.body).toEqual({ name: "Team", budgetMin: 500, budgetMax: 1000, exchangeDate: "2026-12-24", memberCount: 1, drawState: "open", revealMode: "private", member: false, pending: false });
+    expect(p.body).toEqual({ name: "Team", budgetMin: 500, budgetMax: 1000, exchangeDate: "2026-12-24", memberCount: 1, drawState: "open", revealMode: "private", groupType: "in_person", revealDate: null, member: false, pending: false });
     expect((await joinCode(u, code)).body).toEqual({ ok: true });
     expect((await api(u, "GET", `/api/join/${code}`)).body).toMatchObject({ member: true, id, memberCount: 2 });
     expect((await api(u, "POST", `/api/join/${code}`)).body).toEqual({ id, status: "member" });

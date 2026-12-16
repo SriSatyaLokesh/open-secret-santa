@@ -4,12 +4,14 @@ import type { G } from "./groups";
 import { fail } from "./http";
 import { requirePermission } from "./rbac";
 
+/** When a group's late window opens: its stored `late_at`, else 48h before the reveal (in-person groups, and rows seeded without one). */
+export const LATE_AT = "COALESCE(late_at, strftime('%Y-%m-%dT%H:%M:%fZ', reveal_at, '-48 hours'))";
+
 export type GiftState = "not_sent" | "sent" | "received" | "confirmed";
 export const giftState = (r: { sent_at: string | null; received_at: string | null }): GiftState =>
   r.received_at ? (r.sent_at ? "confirmed" : "received") : r.sent_at ? "sent" : "not_sent";
-/** The 48h window before reveal_at opens; overdue = window open and nothing received. */
-export const isOverdue = (revealAt: string, receivedAt: string | null, now: Date): boolean =>
-  !receivedAt && now.getTime() >= Date.parse(revealAt) - 48 * 36e5;
+/** Overdue = the late window is open and nothing is received. */
+export const isOverdue = (lateAt: string, receivedAt: string | null, now: Date): boolean => !receivedAt && now.getTime() >= Date.parse(lateAt);
 
 export const gifts = new Hono<G>();
 
@@ -50,33 +52,33 @@ gifts.post("/api/groups/:id/received", async (c) => {
 });
 
 const myRow = (c: C) =>
-  c.env.DB.prepare("SELECT a.sent_at, a.hint_on_send, a.received_at, a.received_note IS NOT NULL thanked, a.backup_needed, g.reveal_at FROM assignments a JOIN groups g ON g.id = a.group_id WHERE a.group_id = ? AND a.giftee_id = ?")
+  c.env.DB.prepare(`SELECT a.sent_at, a.hint_on_send, a.received_at, a.received_note IS NOT NULL thanked, a.backup_needed, ${LATE_AT} late_at FROM assignments a JOIN groups g ON g.id = a.group_id WHERE a.group_id = ? AND a.giftee_id = ?`)
     .bind(c.req.param("id"), c.var.user.id).first<any>();
 
 gifts.get("/api/groups/:id/my-gift", async (c) => {
   const a = await myRow(c);
   if (!a) return notFound(c);
-  const overdue = isOverdue(a.reveal_at, a.received_at, c.var.deps.now());
+  const overdue = isOverdue(a.late_at, a.received_at, c.var.deps.now());
   return c.json({ state: giftState(a), hintOnSend: a.hint_on_send, receivedAt: a.received_at, thanked: !!a.thanked, overdue,canRequestBackup: overdue && !a.backup_needed });
 });
 
 gifts.post("/api/groups/:id/backup-request", async (c) => {
   const a = await myRow(c);
   if (!a) return notFound(c);
-  if (!isOverdue(a.reveal_at, a.received_at, c.var.deps.now())) return fail(c, 409, "not_overdue", "Backup can be requested once the gift is overdue");
+  if (!isOverdue(a.late_at, a.received_at, c.var.deps.now())) return fail(c, 409, "not_overdue", "Backup can be requested once the gift is overdue");
   await c.env.DB.prepare("UPDATE assignments SET backup_needed = 1 WHERE group_id = ? AND giftee_id = ? AND received_at IS NULL").bind(c.req.param("id"), c.var.user.id).run();
   return c.json({ ok: true });
 });
 
 /** True when "who hasn't opened" must stay hidden: the reveal window is open, or sitters exist and fewer than 3 players still wait. Sitters never open, so as players drop off the survivors would be singled out. */
 export async function namesHidden(DB: D1Database, gid: string, now: Date): Promise<boolean> {
-  const r = (await DB.prepare("SELECT g.reveal_at, count(*) joined, coalesce(sum(m.sat_out), 0) sittingOut, coalesce(sum(m.sat_out = 0 AND m.opened_match_at IS NOT NULL), 0) opened FROM groups g JOIN group_members m ON m.group_id = g.id WHERE g.id = ?").bind(gid).first<any>())!;
-  return isOverdue(r.reveal_at, null, now) || (r.sittingOut > 0 && r.joined - r.sittingOut - r.opened < 3);
+  const r = (await DB.prepare(`SELECT ${LATE_AT} late_at, count(*) joined, coalesce(sum(m.sat_out), 0) sittingOut, coalesce(sum(m.sat_out = 0 AND m.opened_match_at IS NOT NULL), 0) opened FROM groups g JOIN group_members m ON m.group_id = g.id WHERE g.id = ?`).bind(gid).first<any>())!;
+  return isOverdue(r.late_at, null, now) || (r.sittingOut > 0 && r.joined - r.sittingOut - r.opened < 3);
 }
 
 gifts.get("/api/groups/:id/board", requirePermission("board:read"), async (c) => {
   const [gid, DB] = [c.req.param("id"), c.env.DB];
-  const g = (await DB.prepare("SELECT reveal_at FROM groups WHERE id = ?").bind(gid).first<{ reveal_at: string }>())!;
+  const g = (await DB.prepare(`SELECT ${LATE_AT} late_at FROM groups WHERE id = ?`).bind(gid).first<{ late_at: string }>())!;
   const [m, a, notOpened, needsBackup] = await DB.batch<any>([
     DB.prepare("SELECT count(*) joined, coalesce(sum(sat_out), 0) sittingOut, coalesce(sum(sat_out = 0 AND opened_match_at IS NOT NULL), 0) opened FROM group_members WHERE group_id = ?").bind(gid),
     DB.prepare("SELECT coalesce(sum(sent_at IS NOT NULL), 0) sent, coalesce(sum(received_at IS NOT NULL), 0) received, coalesce(sum(sent_at IS NOT NULL AND received_at IS NOT NULL), 0) confirmed, coalesce(sum(received_at IS NULL), 0) unreceived FROM assignments WHERE group_id = ?").bind(gid),
@@ -84,7 +86,7 @@ gifts.get("/api/groups/:id/board", requirePermission("board:read"), async (c) =>
     DB.prepare("SELECT u.id, u.name FROM assignments a JOIN users u ON u.id = a.giftee_id WHERE a.group_id = ? AND a.backup_needed = 1 AND a.received_at IS NULL AND a.giftee_id <> ? ORDER BY u.name").bind(gid, c.var.user.id),
   ]);
   const { unreceived, ...counts } = a.results[0];
-  const windowOpen = isOverdue(g.reveal_at, null, c.var.deps.now());
+  const windowOpen = isOverdue(g.late_at, null, c.var.deps.now());
   const hidden = await namesHidden(DB, gid, c.var.deps.now());
   // Near the swap, "who hasn't opened" plus the backup list could single out a Santa; only the count (joined - sittingOut - opened) stays.
   return c.json({ ...m.results[0], ...counts, overdue: windowOpen ? unreceived : 0, notOpened: hidden ? [] : notOpened.results, needsBackup: windowOpen ? needsBackup.results : [] });

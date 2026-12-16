@@ -62,7 +62,7 @@ describe("restricted members", () => {
     const t = await setup();
     const x = t.m[0];
     await restrict(t, x.id);
-    expect((await api(x, "GET", "/api/groups")).body).toEqual([{ id: t.id, name: "T", role: "member", drawState: "open", exchangeDate: "2026-12-24", restricted: true }]);
+    expect((await api(x, "GET", "/api/groups")).body).toEqual([{ id: t.id, name: "T", role: "member", drawState: "open", exchangeDate: "2026-12-24", groupType: "in_person", restricted: true }]);
     expect((await restrict(t, x.id, false)).status).toBe(200);
     expect((await api(x, "GET", `/api/groups/${t.id}`)).status).toBe(200);
     expect((await api(x, "GET", "/api/groups")).body[0].restricted).toBe(false);
