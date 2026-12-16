@@ -56,14 +56,16 @@ gifts.post("/api/groups/:id/received", async (c) => {
 });
 
 const myRow = (c: C) =>
-  c.env.DB.prepare(`SELECT a.sent_at, a.hint_on_send, a.received_at, a.received_note IS NOT NULL thanked, a.backup_needed, ${LATE_AT} late_at FROM assignments a JOIN groups g ON g.id = a.group_id WHERE a.group_id = ? AND a.giftee_id = ?`)
+  c.env.DB.prepare(`SELECT a.sent_at, a.hint_on_send, a.received_at, a.received_note IS NOT NULL thanked, a.backup_needed, g.hints_at, g.draw_state, ${LATE_AT} late_at FROM assignments a JOIN groups g ON g.id = a.group_id WHERE a.group_id = ? AND a.giftee_id = ?`)
     .bind(c.req.param("id"), c.var.user.id).first<any>();
 
 gifts.get("/api/groups/:id/my-gift", async (c) => {
   const a = await myRow(c);
   if (!a) return notFound(c);
   const overdue = isOverdue(a.late_at, a.received_at, c.var.deps.now());
-  return c.json({ state: giftState(a), hintOnSend: a.hint_on_send, receivedAt: a.received_at, thanked: !!a.thanked, overdue,canRequestBackup: overdue && !a.backup_needed });
+  // The hint sent with the gift waits for exchange day too, unless the group is revealed.
+  const hintOnSend = !a.hints_at || a.hints_at <= c.var.deps.now().toISOString() || a.draw_state === "revealed" ? a.hint_on_send : null;
+  return c.json({ state: giftState(a), hintOnSend, receivedAt: a.received_at, thanked: !!a.thanked, overdue,canRequestBackup: overdue && !a.backup_needed });
 });
 
 gifts.post("/api/groups/:id/backup-request", async (c) => {
@@ -82,18 +84,20 @@ export async function namesHidden(DB: D1Database, gid: string, now: Date): Promi
 
 gifts.get("/api/groups/:id/board", requirePermission("board:read"), async (c) => {
   const [gid, DB] = [c.req.param("id"), c.env.DB];
-  const g = (await DB.prepare(`SELECT ${LATE_AT} late_at FROM groups WHERE id = ?`).bind(gid).first<{ late_at: string }>())!;
-  const [m, a, notOpened, needsBackup] = await DB.batch<any>([
+  const g = (await DB.prepare(`SELECT ${LATE_AT} late_at, group_type = 'remote' AND draw_state <> 'revealed' remote FROM groups WHERE id = ?`).bind(gid).first<{ late_at: string; remote: number }>())!;
+  const [m, a, notOpened, needsBackup, missing] = await DB.batch<any>([
     DB.prepare("SELECT count(*) joined, coalesce(sum(sat_out), 0) sittingOut, coalesce(sum(sat_out = 0 AND opened_match_at IS NOT NULL), 0) opened FROM group_members WHERE group_id = ?").bind(gid),
     DB.prepare("SELECT coalesce(sum(sent_at IS NOT NULL), 0) sent, coalesce(sum(received_at IS NOT NULL), 0) received, coalesce(sum(sent_at IS NOT NULL AND received_at IS NOT NULL), 0) confirmed, coalesce(sum(received_at IS NULL), 0) unreceived FROM assignments WHERE group_id = ?").bind(gid),
     DB.prepare("SELECT u.id, u.name FROM group_members m JOIN users u ON u.id = m.user_id WHERE m.group_id = ? AND m.opened_match_at IS NULL ORDER BY u.name").bind(gid),
     DB.prepare("SELECT u.id, u.name FROM assignments a JOIN users u ON u.id = a.giftee_id WHERE a.group_id = ? AND a.backup_needed = 1 AND a.received_at IS NULL AND a.giftee_id <> ? ORDER BY u.name").bind(gid, c.var.user.id),
+    // Names only, sitters included so the list doesn't show who sits out; never the address itself.
+    DB.prepare("SELECT u.id, u.name FROM group_members m JOIN users u ON u.id = m.user_id LEFT JOIN member_cards k ON k.group_id = m.group_id AND k.user_id = m.user_id WHERE m.group_id = ? AND trim(coalesce(k.address, '')) = '' ORDER BY u.name").bind(gid),
   ]);
   const { unreceived, ...counts } = a.results[0];
   const windowOpen = isOverdue(g.late_at, null, c.var.deps.now());
   const hidden = await namesHidden(DB, gid, c.var.deps.now());
   // Near the swap, "who hasn't opened" plus the backup list could single out a Santa; only the count (joined - sittingOut - opened) stays.
-  return c.json({ ...m.results[0], ...counts, overdue: windowOpen ? unreceived : 0, notOpened: hidden ? [] : notOpened.results, needsBackup: windowOpen ? needsBackup.results : [] });
+  return c.json({ ...m.results[0], ...counts, overdue: windowOpen ? unreceived : 0, notOpened: hidden ? [] : notOpened.results, needsBackup: windowOpen ? needsBackup.results : [], ...(g.remote && { missingAddress: missing.results }) });
 });
 
 gifts.post("/api/groups/:id/reveal", requirePermission("reveal:run"), async (c) => {
