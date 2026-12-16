@@ -117,4 +117,32 @@ describe("card sharing", () => {
     expect(r.body).toEqual([]);
     expect(JSON.stringify(r.body)).not.toContain(t.b.id);
   });
+
+  it("open cards: an admin shows every card, saved addresses included; closing brings back each member's own choice", async () => {
+    const t = await setup();
+    const open = (u: typeof t.a, openCards: unknown) => api(u, "PATCH", `/api/groups/${t.id}`, { openCards }, deps);
+    const other = (await api(t.a, "POST", "/api/groups", { name: "T2", budgetMin: 1, budgetMax: 2, exchangeDate: "2026-12-24" }, deps)).body;
+    await join(t.b, other.code, deps);
+    await api(t.b, "PUT", `/api/groups/${other.id}/me`, { card: { address: "other" } }, deps);
+    await t.share(t.b, "projects");
+    expect((await open(t.b, true)).status).toBe(403);
+    for (const v of ["yes", 1, null]) expect((await open(t.a, v)).status).toBe(400);
+    expect(await t.seen(t.c)).toEqual([]);
+
+    expect((await open(t.a, true)).status).toBe(200);
+    expect((await api(t.c, "GET", `/api/groups/${t.id}`)).body.openCards).toBe(true);
+    expect(await t.seen(t.c)).toEqual(["A", "B", "D"]);
+    expect((await api(t.c, "GET", `/api/groups/${t.id}/shared-cards`)).body.map((x: any) => x.card.address)).toEqual(["addr A", "addr B", "addr D"]);
+    expect((await api(t.a, "GET", `/api/groups/${other.id}/shared-cards`)).body).toEqual([]); // this group only
+    await sql("UPDATE group_members SET restricted = 1 WHERE group_id = ? AND user_id = ?", t.id, t.d.id).run();
+    expect(await t.seen(t.c)).toEqual(["A", "B"]);
+    expect((await api(t.d, "GET", `/api/groups/${t.id}/shared-cards`)).status).toBe(403);
+
+    await api(t.a, "PATCH", `/api/groups/${t.id}`, { name: "Renamed" }, deps); // a save that doesn't mention it leaves it open
+    expect(await t.seen(t.c)).toEqual(["A", "B"]);
+    expect((await api(t.b, "GET", `/api/groups/${t.id}/me`)).body.cardShare).toBe("projects");
+    expect((await open(t.a, false)).status).toBe(200);
+    expect(await t.seen(t.c)).toEqual([]);
+    expect(await t.seen(t.a)).toEqual(["B"]);
+  });
 });

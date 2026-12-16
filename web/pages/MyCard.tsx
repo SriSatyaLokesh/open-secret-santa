@@ -87,6 +87,7 @@ function CardForm({ me, mine, projects: allProjects, members, gift, group, locke
   const [never, setNever] = useState(mine.neverPair);
   const [flags, setFlags] = useState({ sitOut: mine.sitOut, gameOptOut: mine.gameOptOut, leaderboardOptIn: mine.leaderboardOptIn, keepSecret: mine.keepSecret });
   const [share, setShare] = useState(mine.cardShare);
+  const sharedWith: Share = group.openCards ? "group" : share; // an admin's switch wins; the member's own choice is kept
   const [satOut, setSatOut] = useState(mine.sitOut); // as saved, for the note under the heading
   const remote = group.groupType === "remote";
   const [hasAddress, setHasAddress] = useState(!!mine.card.address.trim()); // as saved, for the notice
@@ -138,7 +139,7 @@ function CardForm({ me, mine, projects: allProjects, members, gift, group, locke
       <div key="ad" className="grid gap-1 min-w-0"><Label htmlFor="address">Where should a gift be sent?</Label>
         <Textarea {...field("address")} placeholder={remote ? "Where your Santa should ship your gift" : "Optional, add it only if gifts will be posted"} autoComplete="street-address" aria-describedby="ad-help" />
         <p id="ad-help" className="text-sm text-muted">It is deleted 30 days after the reveal.</p>
-        <fieldset className="grid min-w-0 mt-3" aria-describedby="cs-help">
+        {group.openCards ? <p className="lock mt-3" role="note">An admin opened all cards to the group, so everyone in it can see your card and wishlist.</p> : <fieldset className="grid min-w-0 mt-3" aria-describedby="cs-help">
           <legend className="font-semibold mb-1">Who can see your card and wishlist</legend>
           {([["santa", "Only my Santa"], ["projects", "My project mates"], ["group", "Everyone in the group"]] as const).map(([v, t]) => (
             <label key={v} className="flex items-center gap-3 min-h-11 cursor-pointer">
@@ -146,7 +147,7 @@ function CardForm({ me, mine, projects: allProjects, members, gift, group, locke
             </label>
           ))}
           <p id="cs-help" className="text-sm text-muted">Your Santa always can. Project mates are members who picked one of your projects.</p>
-        </fieldset></div>
+        </fieldset>}</div>
     ), !!card.address],
   ];
   const neverPart: [string, string, Who, ReactNode, null] = ["never", "Never pair with", "me",
@@ -175,8 +176,8 @@ function CardForm({ me, mine, projects: allProjects, members, gift, group, locke
   );
   // No "who sees this" on the choices: the leaderboard publishes your name.
   const all: [string, string, Who | null, ReactNode, boolean | null][] = [...parts, neverPart, ["choices", locked ? "Game and leaderboard" : "Draw, game and leaderboard", null, choices, null]];
-  const short = { santa: SANTA_SEES[share][1], group: "Group", me: "Only you" };
-  const sees = (w: Who) => (w === "santa" ? SANTA_SEES[share][0] : SEES[w]);
+  const short = { santa: SANTA_SEES[sharedWith][1], group: "Group", me: "Only you" };
+  const sees = (w: Who) => (w === "santa" ? SANTA_SEES[sharedWith][0] : SEES[w]);
   const side = (k: string, who: Who | null) => (locked && (k === "projects" || k === "never") ? "Locked" : who ? short[who] : "");
   const railName = (k: string, t: string) => (k === "about" ? "About me" : t);
   const goTo = (k: string, focus = `#sec-${k} > summary`) => { setOpen(k); document.getElementById(`sec-${k}`)?.scrollIntoView({ block: "start" });
@@ -205,6 +206,12 @@ function CardForm({ me, mine, projects: allProjects, members, gift, group, locke
       </div>
       <div className="tagcol"><Preview card={card} wish={wish} /></div>
       <div className="mainc grid gap-4">
+        {group.openCards && (
+          <Alert role="region" aria-labelledby="open-h">
+            <h2 id="open-h" className="text-md">Everyone in the group can see your card</h2>
+            <p className="muted">An admin opened all cards. That includes your wishlist, about me, allergies and address, whatever you chose before. Clear anything you'd rather not show, then save. Your Santa won't see it either.</p>
+          </Alert>
+        )}
         {!locked && <BudgetPoll gid={gid} reloadGroup={reloadGroup} />}
         {status === "error" && (
           <div className="alert" role="alert"><p><strong>Your card did not save.</strong> {saveError}</p>
@@ -213,7 +220,7 @@ function CardForm({ me, mine, projects: allProjects, members, gift, group, locke
         {remote && !hasAddress && group.drawState !== "revealed" && (
           <Alert role="region" aria-labelledby="addr-h">
             <h2 id="addr-h" className="text-md">Add your address so your gift can reach you</h2>
-            <p className="muted">Only your Santa sees it, unless you share your card.</p>
+            <p className="muted">{group.openCards ? "Everyone in the group will see it, because an admin opened all cards." : "Only your Santa sees it, unless you share your card."}</p>
             <Button type="button" variant="secondary" size="sm" onClick={() => goTo("address", "#address")}>Add my address</Button>
           </Alert>
         )}

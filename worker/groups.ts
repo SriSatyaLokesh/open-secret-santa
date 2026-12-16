@@ -100,7 +100,7 @@ groups.use("/api/join/:code", async (c, next) =>
   (await c.env.JOIN_RL.limit({ key: c.var.user.id })).success ? next() : fail(c, 429, "rate_limited", "Too many tries. Wait a minute and try again."));
 
 const byCode = (c: Context<G>) =>
-  c.env.DB.prepare(`SELECT id, name, budget_min budgetMin, budget_max budgetMax, exchange_date exchangeDate, draw_state drawState, ${LATE_AT} lateAt, group_type groupType, reveal_date revealDate, reveal_mode revealMode, (SELECT count(*) FROM group_members WHERE group_id = groups.id) memberCount FROM groups WHERE code = ?`)
+  c.env.DB.prepare(`SELECT id, name, budget_min budgetMin, budget_max budgetMax, exchange_date exchangeDate, draw_state drawState, ${LATE_AT} lateAt, group_type groupType, reveal_date revealDate, reveal_mode revealMode, open_cards openCards, (SELECT count(*) FROM group_members WHERE group_id = groups.id) memberCount FROM groups WHERE code = ?`)
     .bind(c.req.param("code")!.toUpperCase()).first<any>();
 
 /** The caller in group `gid`: restricted is null for a non-member. */
@@ -118,7 +118,7 @@ groups.get("/api/join/:code", async (c) => {
   const s = await standing(c, g.id);
   // The group id is only for active members, so they can be sent back to their group.
   return c.json({
-    name: g.name, budgetMin: g.budgetMin, budgetMax: g.budgetMax, exchangeDate: g.exchangeDate, memberCount: g.memberCount, drawState: g.drawState, revealMode: g.revealMode, groupType: g.groupType, revealDate: g.revealDate,
+    name: g.name, budgetMin: g.budgetMin, budgetMax: g.budgetMax, exchangeDate: g.exchangeDate, memberCount: g.memberCount, drawState: g.drawState, revealMode: g.revealMode, groupType: g.groupType, revealDate: g.revealDate, openCards: !!g.openCards,
     member: s.restricted !== null, pending: !!s.pending, ...(s.restricted === 1 && { restricted: true }), ...(s.restricted === 0 && { id: g.id }),
   });
 });
@@ -214,20 +214,22 @@ const draw = (c: Context<G>) => c.env.DB.prepare("SELECT draw_state s FROM group
 
 groups.get("/api/groups/:id", async (c) => {
   const g = await c.env.DB.prepare(
-    `SELECT id, name, code, budget_min budgetMin, budget_max budgetMax, house_rules houseRules, exchange_date exchangeDate, timezone, reveal_at revealAt, game_on gameOn, reveal_mode revealMode, theme, draw_state drawState, participants_at_draw p, show_guesses sg, group_type groupType, reveal_date revealDate, grace_days graceDays, hints_at hintsAt, ${LATE_AT} lateAt, (SELECT count(*) FROM group_members WHERE group_id = groups.id) memberCount, ` +
+    `SELECT id, name, code, budget_min budgetMin, budget_max budgetMax, house_rules houseRules, exchange_date exchangeDate, timezone, reveal_at revealAt, game_on gameOn, reveal_mode revealMode, theme, draw_state drawState, participants_at_draw p, show_guesses sg, open_cards openCards, group_type groupType, reveal_date revealDate, grace_days graceDays, hints_at hintsAt, ${LATE_AT} lateAt, (SELECT count(*) FROM group_members WHERE group_id = groups.id) memberCount, ` +
     // Only a count before the reveal (the wall carries the results after), never which giftees; opted-out solvers don't count.
     `CASE WHEN ${RESULTS_SHOWN} AND draw_state <> 'revealed' THEN (SELECT count(guessed_correct_at) FROM assignments a WHERE group_id = groups.id AND NOT ${OPTED_OUT}) END gf,`
     + " (SELECT count(*) FROM assignments WHERE group_id = groups.id) gt FROM groups WHERE id = ?",
   ).bind(c.req.param("id")).first<any>();
-  const { p, gameOn, sg, gf, gt, ...rest } = g;
-  return c.json({ ...rest, gameOn: !!gameOn, showGuesses: !!sg, guessed: gf == null ? null : { found: gf, total: gt }, role: c.var.role, certificate: p == null ? null : { participants: p } });
+  const { p, gameOn, openCards, sg, gf, gt, ...rest } = g;
+  return c.json({ ...rest, gameOn: !!gameOn, openCards: !!openCards, showGuesses: !!sg, guessed: gf == null ? null : { found: gf, total: gt }, role: c.var.role, certificate: p == null ? null : { participants: p } });
 });
 
 groups.patch("/api/groups/:id", requirePermission("group:update"), async (c) => {
   const cur = await c.env.DB.prepare("SELECT name, budget_min budgetMin, budget_max budgetMax, house_rules houseRules, exchange_date exchangeDate, timezone, game_on gameOn, reveal_mode revealMode, theme, draw_state drawState, group_type groupType, reveal_date revealDate, grace_days graceDays FROM groups WHERE id = ?")
     .bind(c.req.param("id")).first<any>();
-  const g = parseGroup(await body(c), { ...cur, gameOn: !!cur.gameOn }, c.var.deps.now());
+  const b = await body(c);
+  const g = parseGroup(b, { ...cur, gameOn: !!cur.gameOn }, c.var.deps.now());
   if (typeof g === "string") return bad(c, g);
+  if (b.openCards !== undefined && typeof b.openCards !== "boolean") return bad(c, "openCards must be true or false");
   // party -> private only reduces exposure, so it stays allowed.
   const modeLocked = g.revealMode !== cur.revealMode && !(cur.revealMode === "party" && g.revealMode === "private");
   if (cur.drawState !== "open" && modeLocked) return fail(c, 409, "group_locked", "The reveal mode can't change after names are drawn");
@@ -236,10 +238,10 @@ groups.patch("/api/groups/:id", requirePermission("group:update"), async (c) => 
   // The schedule is also compare-and-set against what was read, so a save that changes none of it can't write back a stale copy over another admin's.
   const moved = g.groupType !== cur.groupType || g.exchangeDate !== cur.exchangeDate || g.timezone !== cur.timezone;
   const reMoved = g.revealDate !== cur.revealDate || g.graceDays !== cur.graceDays;
-  const r = await c.env.DB.prepare("UPDATE groups SET name = ?, budget_min = ?, budget_max = ?, house_rules = ?, exchange_date = ?, timezone = ?, reveal_at = ?, game_on = ?, reveal_mode = ?, theme = ?, group_type = ?, reveal_date = ?, grace_days = ?, hints_at = ?, late_at = ? " +
+  const r = await c.env.DB.prepare("UPDATE groups SET name = ?, budget_min = ?, budget_max = ?, house_rules = ?, exchange_date = ?, timezone = ?, reveal_at = ?, game_on = ?, reveal_mode = ?, theme = ?, group_type = ?, reveal_date = ?, grace_days = ?, hints_at = ?, late_at = ?, open_cards = COALESCE(?, open_cards) " + // written only when sent, so another save can't reopen cards an admin just closed
     `WHERE id = ? AND (? = 0 OR draw_state = 'open') AND (? = 0 OR draw_state <> 'revealed') AND (? = 0 OR draw_state = 'open') ` +
     "AND group_type = ? AND exchange_date = ? AND timezone = ? AND reveal_date IS ? AND grace_days = ?")
-    .bind(g.name, g.budgetMin, g.budgetMax, g.houseRules, g.exchangeDate, g.timezone, g.revealAt, +g.gameOn, g.revealMode, g.theme, g.groupType, g.revealDate, g.graceDays, g.hintsAt, g.lateAt, c.req.param("id"), +moved, +reMoved, +modeLocked, cur.groupType, cur.exchangeDate, cur.timezone, cur.revealDate, cur.graceDays).run();
+    .bind(g.name, g.budgetMin, g.budgetMax, g.houseRules, g.exchangeDate, g.timezone, g.revealAt, +g.gameOn, g.revealMode, g.theme, g.groupType, g.revealDate, g.graceDays, g.hintsAt, g.lateAt, b.openCards === undefined ? null : +b.openCards, c.req.param("id"), +moved, +reMoved, +modeLocked, cur.groupType, cur.exchangeDate, cur.timezone, cur.revealDate, cur.graceDays).run();
   if (!r.meta.changes) {
     const now = (await c.env.DB.prepare("SELECT draw_state FROM groups WHERE id = ?").bind(c.req.param("id")).first<{ draw_state: string }>())?.draw_state;
     if (!now) return fail(c, 404, "not_found", "Not found");
@@ -512,11 +514,11 @@ groups.put("/api/groups/:id/me", async (c) => {
   return c.json({ ok: true });
 });
 
-// Cards members chose to show the caller. Claims, hints and gift state are never selected here.
+// Cards members chose to show the caller, or every card when an admin opened them (the members' own choices stay stored). Claims, hints and gift state are never selected here.
 groups.get("/api/groups/:id/shared-cards", async (c) => {
   const [gid, uid, DB] = [c.req.param("id"), c.var.user.id, c.env.DB];
   const { results } = await DB.prepare(
-    `SELECT u.id, u.name FROM group_members m JOIN users u ON u.id = m.user_id WHERE m.group_id = ?1 AND m.user_id != ?2 AND m.restricted = 0 AND (m.card_share = 'group' OR (m.card_share = 'projects' AND EXISTS (
+    `SELECT u.id, u.name FROM group_members m JOIN users u ON u.id = m.user_id WHERE m.group_id = ?1 AND m.user_id != ?2 AND m.restricted = 0 AND (EXISTS (SELECT 1 FROM groups WHERE id = ?1 AND open_cards = 1) OR m.card_share = 'group' OR (m.card_share = 'projects' AND EXISTS (
        SELECT 1 FROM member_projects a JOIN member_projects b ON b.project_id = a.project_id WHERE a.group_id = ?1 AND a.user_id = m.user_id AND b.group_id = ?1 AND b.user_id = ?2))) ORDER BY u.name`,
   ).bind(gid, uid).all<{ id: string; name: string }>();
   const who = JSON.stringify(results.map((r) => r.id));

@@ -38,7 +38,7 @@ export function Settings({ group, reload }: TabProps) {
     try {
       const all = {
         name: String(d.get("name")).trim(), budgetMin: Number(d.get("budgetMin")), budgetMax: Number(d.get("budgetMax")),
-        houseRules: String(d.get("houseRules")), exchangeDate: String(d.get("exchangeDate")), ...scheduleFields(d), timezone: drawn ? group.timezone : String(d.get("timezone")), gameOn: d.get("gameOn") === "on", revealMode: String(d.get("revealMode") ?? group.revealMode), theme: String(d.get("theme") ?? group.theme),
+        houseRules: String(d.get("houseRules")), exchangeDate: String(d.get("exchangeDate")), ...scheduleFields(d), timezone: drawn ? group.timezone : String(d.get("timezone")), gameOn: d.get("gameOn") === "on", openCards: d.get("openCards") === "on", revealMode: String(d.get("revealMode") ?? group.revealMode), theme: String(d.get("theme") ?? group.theme),
       };
       // Only what changed: resending the rest from a stale tab would undo another admin's save.
       await api("PATCH", `/api/groups/${group.id}`, Object.fromEntries(Object.entries(all).filter(([k, v]) => v !== group[k as keyof typeof group])));
@@ -76,6 +76,8 @@ export function Settings({ group, reload }: TabProps) {
           : !remote && <p id="s-tz-help" className="small -mt-2">{none ? "The game ends at 9:00 am on the exchange date in this time zone." : "Names are revealed at 9:00 am on the exchange date in this time zone."}</p>}
         <label className="sw"><span className="sw__t">Hint &amp; Guess<small>Anonymous hints and guessing between each Santa and giftee.</small></span>
           <input type="checkbox" role="switch" name="gameOn" defaultChecked={group.gameOn} /></label>
+        <label className="sw"><span className="sw__t">Open all cards to the group<small>Everyone sees everyone's wishlist, about me, allergies and address, whatever each person chose. Addresses already saved show right away, so tell your group first. Turn it off to go back to their own choices.</small></span>
+          <input type="checkbox" role="switch" name="openCards" defaultChecked={group.openCards} /></label>
         <RevealMode key={`${group.revealMode}-${drawn}`} value={group.revealMode} drawn={drawn} />
         <ThemePicker key={group.theme} value={group.theme} />
         <p className={msg[1] ? "text-sm text-mint-deep" : "err-text"} role="status">{msg[0]}</p>

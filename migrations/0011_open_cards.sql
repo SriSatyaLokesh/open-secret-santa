@@ -1,0 +1,1 @@
+ALTER TABLE groups ADD COLUMN open_cards INTEGER NOT NULL DEFAULT 0 CHECK (open_cards IN (0, 1));

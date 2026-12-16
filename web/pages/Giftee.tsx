@@ -154,7 +154,7 @@ export function Giftee({ group }: TabProps) {
               <p className="[overflow-wrap:anywhere] whitespace-pre-line">{g.card.address || (remote && group.drawState !== "revealed"
                 ? <span className="block measure">No address yet. The organizer can see who's missing one and can remind them, so you don't need to ask.</span>
                 : <span className="muted">No address given.{!remote && " Hand it over on the day."}</span>)}</p>
-              {g.card.address && <p className="small">Keep this address to yourself.</p>}
+              {g.card.address && !group.openCards && <p className="small">Keep this address to yourself.</p>}
             </section>
           </>
         )}
