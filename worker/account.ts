@@ -2,7 +2,7 @@ import { Hono } from "hono";
 import { deleteCookie } from "hono/cookie";
 import type { AppEnv } from "./env";
 import { fail } from "./http";
-import { abortIf, repairStatements } from "./repair";
+import { abortIf, countDeparture, flagBackup, repairStatements } from "./repair";
 
 export const account = new Hono<AppEnv>();
 
@@ -34,6 +34,7 @@ account.delete("/api/me", async (c) => {
       // A live draw that names me as giftee again (a re-draw after the repairs above) would lose that row to the cascade and strand its Santa.
       abortIf(c.env.DB, "EXISTS (SELECT 1 FROM assignments a JOIN groups g ON g.id = a.group_id JOIN group_members m ON m.group_id = a.group_id AND m.user_id = ?1 " +
         "WHERE a.giftee_id = ?1 AND g.draw_state IN ('drawn', 'locked'))", me),
+      countDeparture(c.env.DB, me), // here, not with the repairs above: those are committed first and may run again on a retry
       // Where I'm the only admin, hand admin to the earliest-joined other unrestricted member (the 20-group cap is deliberately not applied: succession must always
       // leave the group an admin); the IN is false for NULL, so groups with nobody else are untouched, and those with only restricted members are deleted below.
       c.env.DB.prepare(
@@ -42,9 +43,9 @@ account.delete("/api/me", async (c) => {
       ).bind(me, me, me),
       c.env.DB.prepare(`DELETE FROM groups WHERE id IN (${mine}) AND NOT EXISTS (SELECT 1 FROM group_members o WHERE o.group_id = groups.id AND o.user_id <> ? AND o.restricted = 0)`).bind(me, me),
       c.env.DB.prepare("DELETE FROM never_pair WHERE other_id = ?").bind(me),
-      // A row that still names me as Santa in a live draw (a race the repairs above didn't see) asks for a backup instead of silently losing its Santa.
-      c.env.DB.prepare("UPDATE assignments SET santa_id = NULL, backup_needed = CASE WHEN sent_at IS NULL AND received_at IS NULL THEN 1 ELSE backup_needed END " +
-        "WHERE santa_id = ? AND group_id IN (SELECT id FROM groups WHERE draw_state IN ('drawn', 'locked'))").bind(me),
+      // A row that still names me as Santa in a live draw (a race the repairs above didn't see) is freed, and flagged for a backup by the same rule, instead of silently losing its Santa.
+      c.env.DB.prepare(`UPDATE assignments SET santa_id = NULL, ${flagBackup("?2")} ` +
+        "WHERE santa_id = ?1 AND group_id IN (SELECT id FROM groups WHERE draw_state IN ('drawn', 'locked'))").bind(me, now.toISOString()),
       c.env.DB.prepare("DELETE FROM users WHERE id = ?").bind(me),
     ]);
   } catch (e) {

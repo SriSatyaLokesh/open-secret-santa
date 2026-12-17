@@ -250,13 +250,13 @@ describe.each([
     for (const [who, p] of tries) expect([p, (await api(who, "POST", p, undefined, deps)).status]).toEqual([p, 404]);
   });
 
-  it("board: aggregates plus notOpened and needsBackup names; needsBackup skips the viewer and received gifts", async () => {
+  it("board: aggregates plus needsBackup names; needsBackup skips the viewer and received gifts", async () => {
     const d = await seed(remote);
     const b = await api(d.u[0], "GET", `/api/groups/${d.gid}/board`, undefined, at("2026-12-01T00:00:00Z"));
     const name = (i: number) => ({ id: d.u[i].id, name: d.u[i].name });
-    // One sitter and only one player still waiting: names hide so the survivors don't single anyone out.
+    // Who has opened is only a count.
     // needsBackup stays empty until the overdue window opens (owner decision 2026-12-08, so a deleted Santa's flag can't be tied to the deletion).
-    expect(b.body).toEqual({ joined: 8, sittingOut: 1, opened: 6, sent: 2, received: 1, confirmed: 1, overdue: 0, notOpened: [], needsBackup: [], ...(remote && { missingAddress: [] }) });
+    expect(b.body).toEqual({ joined: 8, sittingOut: 1, opened: 6, sent: 2, received: 1, confirmed: 1, overdue: 0, needsBackup: [], ...(remote && { missingAddress: [] }) });
     const inWindow = await api(d.u[0], "GET", `/api/groups/${d.gid}/board`, undefined, at("2026-12-23T00:00:00Z"));
     expect(inWindow.body.needsBackup).toEqual([name(5)]);
     expect((await api(d.u[3], "GET", `/api/groups/${d.gid}/board`, undefined, at("2026-12-01T00:00:00Z"))).status).toBe(403);

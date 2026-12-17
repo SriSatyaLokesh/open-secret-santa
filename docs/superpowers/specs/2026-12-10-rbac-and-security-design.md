@@ -31,7 +31,7 @@ This deployment hosts groups for multiple independent companies/teams on shared 
 - No relaxation of blind-organizer rules (`docs/wiki/Privacy-rules.md`): admins still never see who drew whom, sit-out identities, never-pair lists, poll voter identities, or report authors.
 
 ### Anti-Goals
-- An admin must never be able to use restrict, remove, approve, or draw retries to infer who drew whom or who excluded whom.
+- An admin must never be able to use restrict, remove, approve, or draw retries to infer who drew whom or who excluded whom. **Amended 2026-12-17:** one exception is accepted for Remove. The leaver's Santa usually takes over their giftee, so people matched with them can see that change in their own match. The confirmation says so, and after the draw approvals stop once 2 people have left since it, or when fewer than 2 people other than the approving admin still have to open their match. See [Draw and repair](../../wiki/Draw-and-repair.md#joining-after-the-draw).
 - A restricted member must never be able to read or mutate any group resource (including shared cards, wishlists, threads, polls, or reveal walls).
 - A pending joiner must never see group members, projects, cards, polls, or group IDs, and must never trigger `lateJoin` pair splicing before admin approval.
 

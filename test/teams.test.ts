@@ -133,6 +133,7 @@ describe("teams", () => {
       const g = await group(12, `C${teamed}`);
       for (const m of g.members.slice(0, teamed)) await put(m, g.id, { team: "Data" });
       await drawIt(g);
+      await api(g.members[0], "POST", `/api/groups/${g.id}/giftee`, undefined, deps); // guessing starts once someone has opened
       const ids = new Set(g.members.slice(0, teamed).map((m) => m.id));
       const rows = (await env.DB.prepare("SELECT giftee_id g FROM assignments WHERE group_id = ?").bind(g.id).all<{ g: string }>()).results;
       const who = g.members.find((m) => (teamed ? ids.has(m.id) : true) && rows.some((r) => r.g === m.id))!;

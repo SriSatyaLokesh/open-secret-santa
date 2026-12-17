@@ -96,7 +96,8 @@ describe("leave and delete races", () => {
 
   it("a late-join approval rolls back if the pair's Santa leaves after the reads", async () => {
     const t = await cycle(4);
-    await sql("UPDATE group_members SET opened_match_at = 'x' WHERE group_id = ? AND user_id <> ?", t.id, t.u[1].id).run(); // only u1 -> u2 can be spliced
+    for (const i of [0, 2, 3]) // messages everywhere else: only u1 -> u2 can be spliced
+      await sql("INSERT INTO messages (id, assignment_id, sender_role, kind, body, created_at) VALUES (?, ?, 'santa', 'hint', 'hi', 'x')", crypto.randomUUID(), `${t.id}-${i}`).run();
     const n = await createUser("New");
     expect((await api(n, "POST", `/api/join/${t.code}`, undefined, deps)).status).toBe(202);
     const before = await all(t.id);

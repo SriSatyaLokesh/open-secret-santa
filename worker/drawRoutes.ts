@@ -21,7 +21,12 @@ drawRoutes.post("/api/groups/:id/draw", requirePermission("draw:run"), async (c)
   const neverPair = (await all<{ a: string; b: string }>("SELECT user_id a, other_id b FROM never_pair WHERE group_id = ?")).map((r): [string, string] => [r.a, r.b]);
   const teams: Record<string, string> = {};
   for (const r of await all<{ u: string; t: string }>("SELECT user_id u, team t FROM group_members WHERE group_id = ? AND sat_out = 0 AND team IS NOT NULL")) teams[r.u] = r.t;
-  const res = draw({ participants, projects, neverPair, teams }, c.var.deps.rng);
+  // Someone's list can outgrow the group when others sit out after it was saved. Same answer as any other impossible draw.
+  const inDraw = new Set(participants);
+  const own = new Map<string, number>();
+  for (const [a, b] of neverPair) if (inDraw.has(a) && inDraw.has(b)) own.set(a, (own.get(a) ?? 0) + 1);
+  const tooLong = participants.length >= 4 && [...own.values()].some((n) => n > Math.max(1, participants.length - 4));
+  const res = tooLong ? ({ ok: false, reason: "impossible" } as const) : draw({ participants, projects, neverPair, teams }, c.var.deps.rng);
   if (!res.ok) return res.reason === "too_few" ? fail(c, 422, "too_few", "At least 4 people are needed to draw") : fail(c, 422, "draw_impossible", "No valid draw exists with these never-pair choices");
   const locked = () => fail(c, 409, "group_locked", "The draw is locked; matches have been opened");
   // Someone who left or sat out since the reads leaves giftee_id NULL, and the NOT NULL constraint rolls the whole draw back.
@@ -36,7 +41,8 @@ drawRoutes.post("/api/groups/:id/draw", requirePermission("draw:run"), async (c)
       DB.prepare(`DELETE FROM budget_votes WHERE group_id = ?1 AND ${OPEN}`).bind(gid),
       DB.prepare(`DELETE FROM assignments WHERE group_id = ?1 AND ${OPEN}`).bind(gid),
       ...res.pairs.map((p) => DB.prepare(`INSERT INTO assignments (id, group_id, santa_id, giftee_id) SELECT ?2, ?1, ?3, CASE WHEN ${active} THEN ?4 END WHERE ${OPEN}`).bind(gid, crypto.randomUUID(), p.santa, p.giftee)),
-      DB.prepare(`UPDATE groups SET draw_state = 'drawn', participants_at_draw = ?2, poll_options = NULL WHERE id = ?1 AND ${OPEN}`).bind(gid, participants.length),
+      DB.prepare(`UPDATE group_members SET joined_late = 0 WHERE group_id = ?1 AND joined_late = 1 AND ${OPEN}`).bind(gid),
+      DB.prepare(`UPDATE groups SET draw_state = 'drawn', participants_at_draw = ?2, poll_options = NULL, left_since_draw = 0 WHERE id = ?1 AND ${OPEN}`).bind(gid, participants.length),
     ]);
   } catch (e) {
     if (!/NOT NULL constraint failed/.test(String(e))) throw e;
@@ -63,7 +69,7 @@ drawRoutes.post("/api/groups/:id/giftee", async (c) => {
     // Drawn and not sitting out, yet no row: whoever they were giving to left the group.
     const m = await DB.prepare("SELECT sat_out FROM group_members WHERE group_id = ? AND user_id = ?").bind(gid, uid).first<{ sat_out: number }>();
     if (m?.sat_out !== 0) return fail(c, 404, "not_found", "You are not in the draw");
-    // Once locked, they've seen the news and drop off the admin's not-opened list. While 'drawn' a re-draw can still fix it, so don't block it.
+    // Once locked, they've seen the news and count as opened. While 'drawn' a re-draw can still fix it, so don't block it.
     await DB.prepare("UPDATE group_members SET opened_match_at = COALESCE(opened_match_at, ?3) WHERE group_id = ?1 AND user_id = ?2 AND EXISTS (SELECT 1 FROM groups WHERE id = ?1 AND draw_state <> 'drawn')").bind(gid, uid, c.var.deps.now().toISOString()).run();
     return c.json({ giftee: null, reason: "giftee_left" });
   }

@@ -5,7 +5,7 @@ import { GiftTag } from "../../components/GiftTag";
 import { Button } from "@/components/ui/button";
 import { addDays, todayIn } from "../../lib/dates";
 import type { TabProps } from "../Group";
-import { Confirm, LoadFailed, Loading, type Board, type Named } from "./common";
+import { Confirm, LoadFailed, Loading, reminder, whatsApp, type Board, type Named } from "./common";
 
 const DRAW_ERR: Record<string, string> = {
   too_few: "At least 4 people need to be playing. Share the code and check back.",
@@ -13,12 +13,12 @@ const DRAW_ERR: Record<string, string> = {
   group_locked: "Someone has already opened their match, so the draw can't run again.",
 };
 
-const Nudges = ({ people, text }: { people: Named[]; text: (name: string) => string }) => (
+const Nudges = ({ people, text }: { people: Named[]; text: string }) => (
   <ul className="rows">
     {people.map((m) => (
       <li key={m.id} className="row"><span className="font-semibold [overflow-wrap:anywhere]">{m.name}</span>
         <Button variant="secondary" size="sm" asChild>
-          <a target="_blank" rel="noopener noreferrer" aria-label={`Nudge on WhatsApp: ${m.name}`} href={`https://wa.me/?text=${encodeURIComponent(text(m.name))}`}>Nudge on WhatsApp</a>
+          <a target="_blank" rel="noopener noreferrer" aria-label={`Nudge on WhatsApp: ${m.name}`} href={whatsApp(text)}>Nudge on WhatsApp</a>
         </Button></li>
     ))}
   </ul>
@@ -56,9 +56,7 @@ export function Overview({ group, reload }: TabProps) {
   // The group prop can lag the server (opening a match locks the draw); the board's count is fresher.
   const locked = group.drawState === "locked" || (group.drawState === "drawn" && board.opened > 0);
   const playing = board.joined - board.sittingOut;
-  // Close to the swap the server drops the names but keeps the count; a shortfall means the names are hidden.
   const waiting = playing - board.opened;
-  const hidden = waiting > board.notOpened.length;
   const n = group.certificate?.participants ?? playing;
   const remote = group.groupType === "remote";
   const none = group.revealMode === "none"; // the game ends, but no Santa is ever shown
@@ -105,7 +103,7 @@ export function Overview({ group, reload }: TabProps) {
       <div className="flex flex-wrap gap-2">
         <Button variant="secondary" size="sm" type="button" onClick={copy}>Copy invite link</Button>
         <Button variant="secondary" size="sm" asChild>
-          <a target="_blank" rel="noopener noreferrer" href={`https://wa.me/?text=${encodeURIComponent(link)}`}>Share on WhatsApp</a>
+          <a target="_blank" rel="noopener noreferrer" href={whatsApp(link)}>Share on WhatsApp</a>
         </Button>
       </div>
       <p className="text-sm text-mint-deep min-h-[1.4em] [overflow-wrap:anywhere]" role="status">{copied}</p>
@@ -192,7 +190,7 @@ export function Overview({ group, reload }: TabProps) {
         <section className="grid gap-2 content-start" aria-labelledby="na-h">
           <h2 id="na-h">No address yet</h2>
           <p className="small">{group.openCards ? "Only names are shown here. Cards are open, so everyone in the group can see an address once it's added." : "Only names are shown. Their Santa is the only one who sees an address, unless they share their card."}</p>
-          <Nudges people={board.missingAddress} text={(name) => `Hi ${name}, please add your address to our Secret Santa group ${group.name} so your gift can reach you: ${location.origin}/g/${gid}`} />
+          <Nudges people={board.missingAddress} text={`Please add your address to our Secret Santa group ${group.name} so your gift can reach you: ${location.origin}/g/${gid}`} />
         </section>
       )}
       {remote && drawn && inviteBox}
@@ -200,14 +198,16 @@ export function Overview({ group, reload }: TabProps) {
       {drawn && (
         <section className="grid gap-2 content-start" aria-labelledby="no-h">
           <h2 id="no-h">Not opened yet</h2>
-          {hidden ? (
+          {waiting > 0 ? (
             <>
               <p className="font-semibold">{waiting} {waiting === 1 ? "person hasn't" : "people haven't"} opened their match.</p>
-              <p className="small">{late ? `Names are hidden close to ${remote ? "exchange day" : "the swap"} so nobody can work out a Santa.` : "Names show only while 3 or more people are still to open."}</p>
+              <p className="small">You only see the number, so nobody can work out a Santa.</p>
+              {group.drawState !== "revealed" && (
+                <Button variant="secondary" size="sm" className="justify-self-start" asChild>
+                  <a target="_blank" rel="noopener noreferrer" href={reminder(group)}>Remind the group on WhatsApp</a>
+                </Button>
+              )}
             </>
-          ) : <p className="small">A nudge never says who they drew.</p>}
-          {hidden ? null : board.notOpened.length ? (
-            <Nudges people={board.notOpened} text={(name) => `Hi ${name}, a quick reminder to check in on our Secret Santa group ${group.name} when you get a minute: ${location.origin}/g/${gid}`} />
           ) : <p className="muted">Everyone has opened their match.</p>}
         </section>
       )}

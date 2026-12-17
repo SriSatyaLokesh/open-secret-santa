@@ -5,13 +5,13 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import type { TabProps } from "../Group";
-import { Confirm, LoadFailed, Loading } from "./common";
+import { Confirm, LoadFailed, Loading, reminder } from "./common";
 import { Requests } from "./Requests";
 
-// Privacy-safe by construction: the server sends nothing else (no sit-out, pairs, card content).
-type Row = { id: string; name: string; role: "admin" | "member"; restricted: boolean; joinedAt: string; cardParts: number; opened: boolean | null };
-type Filter = "all" | "unopened" | "nocard";
-const FILTERS: [Filter, string][] = [["all", "All"], ["unopened", "Not opened"], ["nocard", "Card not started"]];
+// Privacy-safe by construction: the server sends nothing else (no sit-out, pairs, card content, or who has opened).
+type Row = { id: string; name: string; role: "admin" | "member"; restricted: boolean; joinedAt: string; cardParts: number };
+type Filter = "all" | "nocard";
+const FILTERS: [Filter, string][] = [["all", "All"], ["nocard", "Card not started"]];
 
 const joined = (iso: string) => new Date(iso).toLocaleDateString("en-IN", { day: "numeric", month: "short" });
 
@@ -40,7 +40,7 @@ export function Members({ group, reload }: TabProps) {
   const needle = q.trim().toLocaleLowerCase();
   const shown = rows.filter((r) =>
     r.name.toLocaleLowerCase().includes(needle)
-    && (filter === "all" || (filter === "unopened" ? r.opened === false : r.cardParts === 0)));
+    && (filter === "all" || r.cardParts === 0));
 
   const run = async (r: Row, method: "POST" | "DELETE", path: string, body?: unknown) => {
     setBusy(true);
@@ -57,14 +57,12 @@ export function Members({ group, reload }: TabProps) {
     }
     setBusy(false);
   };
-  const remind = (name: string) =>
-    `https://wa.me/?text=${encodeURIComponent(`Hi ${name}, a quick reminder to check in on our Secret Santa group ${group.name} when you get a minute: ${location.origin}/g/${gid}`)}`;
 
   return (
     <section className="grid gap-4 content-start min-w-0" aria-labelledby="mem-h">
       <div className="grid gap-1">
         <h1 id="mem-h" tabIndex={-1}>Members</h1>
-        <p className="small">{rows.length} {rows.length === 1 ? "person" : "people"} in the group. You never see who sits out, who has whom, or what's on anyone's card.</p>
+        <p className="small">{rows.length} {rows.length === 1 ? "person" : "people"} in the group. You never see who sits out, who has whom, who has opened their match, or what's on anyone's card.</p>
       </div>
 
       <Requests group={group} reload={reload} onAdmitted={load} />
@@ -82,7 +80,7 @@ export function Members({ group, reload }: TabProps) {
       {shown.length === 0 ? <p className="empty" role="status">Nobody matches.</p> : (
         <table className="mtable">
           <caption className="sr-only">Group members</caption>
-          <thead><tr><th scope="col">Name</th><th scope="col">Role</th><th scope="col">Joined</th><th scope="col">Card</th><th scope="col">Opened</th><th scope="col"><span className="sr-only">Actions</span></th></tr></thead>
+          <thead><tr><th scope="col">Name</th><th scope="col">Role</th><th scope="col">Joined</th><th scope="col">Card</th><th scope="col"><span className="sr-only">Actions</span></th></tr></thead>
           <tbody>
             {shown.map((r) => {
               const mine = r.id === me;
@@ -95,12 +93,9 @@ export function Members({ group, reload }: TabProps) {
                   <td data-label="Role">{r.role === "admin" ? "Admin" : r.restricted ? "Restricted" : "Member"}</td>
                   <td data-label="Joined" className="tabular-nums">{joined(r.joinedAt)}</td>
                   <td data-label="Card" className="tabular-nums">{r.cardParts} of 5</td>
-                  <td data-label="Opened">{r.opened === null
-                    ? <><span aria-hidden="true">—</span><span className="sr-only">Hidden to keep Santas private</span></>
-                    : r.opened ? "Yes" : "Not yet"}</td>
                   <td className="mtable__act">
                     {asking === "remove" ? (
-                      <Confirm text={`Remove ${r.name}? Their card and wishlist are deleted.${drawing ? " The draw is repaired automatically, and nobody is shown who had whom." : ""} They can ask to rejoin with the invite code.`} yes="Yes, remove"
+                      <Confirm text={`Remove ${r.name}? Their card and wishlist are deleted.${drawing ? " Their Santa usually takes over their giftee, so the people matched with them may work out those old matches. They can ask to rejoin with the invite code, but may not be able to get back into this draw." : " They can ask to rejoin with the invite code."}`} yes="Yes, remove"
                         onYes={() => run(r, "DELETE", `members/${r.id}`)} onNo={() => setConfirm({ id: "", act: "" })} primary={false} busy={busy} back={`rm-${r.id}`} />
                     ) : asking === "restrict" ? (
                       <Confirm text={`Restrict ${r.name}? They can't open the group or do anything in it until you unrestrict them. Their match, if any, stays as it is.`} yes="Restrict"
@@ -110,9 +105,9 @@ export function Members({ group, reload }: TabProps) {
                         onYes={() => run(r, "POST", "admins", { userId: r.id })} onNo={() => setConfirm({ id: "", act: "" })} primary={false} busy={busy} back={`ad-${r.id}`} />
                     ) : (
                       <div className="mtable__btns">
-                        {r.opened !== true && !mine && (
+                        {drawing && !mine && (
                           <Button variant="secondary" size="sm" asChild>
-                            <a target="_blank" rel="noopener noreferrer" aria-label={`Remind on WhatsApp: ${r.name}`} href={remind(r.name)}>Remind</a>
+                            <a target="_blank" rel="noopener noreferrer" aria-label={`Remind on WhatsApp: ${r.name}`} href={reminder(group)}>Remind</a>
                           </Button>
                         )}
                         {canPromote && <Button id={`ad-${r.id}`} variant="secondary" size="sm" type="button" aria-label={`Make admin: ${r.name}`} onClick={() => setConfirm({ id: r.id, act: "admin" })}>Make admin</Button>}

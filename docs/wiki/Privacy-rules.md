@@ -10,10 +10,11 @@ Privacy is server-enforced. Every API response is built per viewer. Never send a
 | Thread messages | The two people in the pair. The admin sees the text of a reported message, never its author |
 | Never-pair lists, sit-out choices, keep-me-secret | Only the member |
 | Projects and team | Whole group (they're the matching basis) |
+| When a reported message was written | Admins: the date only |
 | Guesses and their results | The guesser, and the Santa only for a correct guess. In party groups created since `show_guesses`, everyone sees after the reveal who found their Santa and in how many guesses; before it, only a count |
-| Admin status board | Counts, plus a missing-gift flag only if the giftee opted in, naming the giftee only |
+| Admin status board | Counts, plus a missing-gift flag naming the giftee only: people who asked for a backup, or whose Santa left before the late window opened. Who has opened their match is only a count |
 | Missing addresses (remote groups) | Admins, until the reveal: names only, including people sitting out, so the list doesn't expose that choice. Never the address |
-| Admin members list | Admins: name, role, joined date, card progress (count of filled parts), opened match under the board's hiding rules. Never sit-out, never-pair, keep-secret, card content or gift state |
+| Admin members list | Admins: name, role, joined date, card progress (count of filled parts). Never who has opened, sit-out, never-pair, keep-secret, card content or gift state |
 | Join requests | Admins: name, Google email and time asked, so they can tell two people of the same name apart. A requester sees nothing of the group beyond the invite preview, and no group id, until approved |
 | Restricted status | Admins only (`/members`, `/admin/members`). The restricted member sees the group listed as restricted and gets `403 restricted` everywhere in it |
 
@@ -22,7 +23,11 @@ Repair additions:
 - Leave, join, approve and admin-remove responses carry no pair data.
 - RBAC ([spec](../superpowers/specs/2026-12-10-rbac-and-security-design.md)): `worker/rbac.ts` is the one gate. Non-members get 404, restricted members 403 on every `/api/groups/:id` route; admin-only routes declare `requirePermission(...)`. Restricting changes no assignments; Remove repairs the draw like a leave.
 - `handed_on_at` is returned only to the Santa of that row.
-- Repairs happen inside the leaver's or joiner's request; nothing about them is shown to the admin.
+- Repairs happen inside the leaver's or joiner's request; nothing about them is shown to the admin, except in their own match. When someone leaves or is removed, their Santa usually takes over their giftee, so people matched with them can see that change in their own match.
+- Guesses are accepted only once the draw is locked (someone has opened their match), and never from someone who joined after the draw. Their questions and hints work as usual.
+- Approving someone after the draw has limits that depend only on counts ([Draw and repair](Draw-and-repair.md#joining-after-the-draw)). Every refusal there reads the same, except the late window's.
+- When someone leaves inside the late window, no backup flag is set for their giftee, who can ask for one on their own card. An earlier departure sets it, and it shows once the window opens.
+- `draw_impossible` never says whose never-pair list is in the way, or whether one is too long.
 - Reveal modes ([design](../superpowers/specs/2026-12-08-reveal-modes-design.md)): the party wall (`/reveal-wall`) is all pairs or `{ pairs: null }`, never partial, and the response is the same whether one Santa or many is hidden or missing. A Santa who keeps secret is hidden from their giftee after reveal; a correct guess still shows them. A Santa who left the group or deleted their account is treated as hidden (`hidden: "santa"`), and the wall is off.
 - Budget poll votes: totals only, to the admin and to members who have voted; never who voted what, and the draw deletes them.
 

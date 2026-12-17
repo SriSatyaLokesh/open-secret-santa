@@ -1,6 +1,16 @@
+import { LATE_AT } from "./gifts";
+
 /** A batch statement that fails (NOT NULL) and so rolls the whole batch back when `cond` holds at that point in the batch. */
 export const abortIf = (DB: D1Database, cond: string, ...binds: unknown[]) =>
   DB.prepare(`INSERT INTO assignments (id, group_id, giftee_id) SELECT 'abort', 'abort', NULL WHERE ${cond}`).bind(...binds);
+
+/** Counts `uid` leaving each drawn, unrevealed group they are in (only `gid` if given). Goes in the batch that ends the membership, before it does, so each departure counts once. */
+export const countDeparture = (DB: D1Database, uid: string, gid: string | null = null) =>
+  DB.prepare("UPDATE groups SET left_since_draw = left_since_draw + 1 WHERE draw_state IN ('drawn', 'locked') AND id IN (SELECT group_id FROM group_members WHERE user_id = ?1 AND (?2 IS NULL OR group_id = ?2))").bind(uid, gid);
+
+/** SET clause for a row that loses its Santa: flagged for a backup unless settled or already in the late window, where the giftee can ask for one. `now` is the bound ISO time. */
+export const flagBackup = (now: string) =>
+  `backup_needed = backup_needed OR (sent_at IS NULL AND received_at IS NULL AND (SELECT ${LATE_AT} FROM groups WHERE groups.id = assignments.group_id) > ${now})`;
 
 type Row = { id: string; santa_id: string | null; giftee_id: string; sent_at: string | null; received_at: string | null };
 const settled = (r: Row) => !!(r.sent_at || r.received_at);
@@ -34,11 +44,11 @@ export async function repairStatements(DB: D1Database, gid: string, uid: string,
           crypto.randomUUID(), gid, S, G, sx.id, xg.id, now.toISOString(), uid),
       ];
   }
-  // Rule 1 (X->G settled: G is fine) or rule 3 (fallback: G needs a backup). S, if any, now has nobody to give to.
+  // Rule 1 (X->G settled: G is fine) or rule 3 (fallback: G may need a backup). S, if any, now has nobody to give to.
   // Only the rows that were read; if any row still names X afterwards (a racing splice or hand-on), draw_state goes NULL and the batch rolls back.
   return [
     s("DELETE FROM assignments WHERE id = ? AND giftee_id = ?", sx?.id ?? null, uid),
-    s("UPDATE assignments SET santa_id = NULL, backup_needed = backup_needed OR (sent_at IS NULL AND received_at IS NULL) WHERE id = ? AND santa_id = ?", xg?.id ?? null, uid),
+    s(`UPDATE assignments SET santa_id = NULL, ${flagBackup("?3")} WHERE id = ?1 AND santa_id = ?2`, xg?.id ?? null, uid, now.toISOString()),
     s("UPDATE groups SET draw_state = CASE WHEN NOT EXISTS (SELECT 1 FROM assignments WHERE group_id = ?1 AND (giftee_id = ?2 OR santa_id = ?2)) THEN draw_state END WHERE id = ?1", gid, uid),
   ];
 }

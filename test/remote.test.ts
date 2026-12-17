@@ -138,14 +138,6 @@ describe("remote groups", () => {
     expect([r.status, r.body.error.code]).toEqual([409, "group_locked"]);
   });
 
-  it("moving the reveal never brings names back", async () => {
-    const d = await drawnRemote(5);
-    const now = at(LATE);
-    expect((await api(d.admin, "GET", `/api/groups/${d.id}/board`, undefined, now)).body.notOpened).toEqual([]);
-    expect((await api(d.admin, "PATCH", `/api/groups/${d.id}`, { revealDate: "2027-02-01" }, now)).status).toBe(200);
-    expect((await api(d.admin, "GET", `/api/groups/${d.id}/board`, undefined, now)).body.notOpened).toEqual([]);
-  });
-
   it("the planned day reveals nothing", async () => {
     const d = await drawnRemote(5);
     const state = async (id: string) => (await env.DB.prepare("SELECT draw_state s FROM groups WHERE id = ?").bind(id).first<any>()).s; // not the API: the cron also expires the test sessions

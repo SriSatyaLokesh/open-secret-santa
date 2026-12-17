@@ -1,9 +1,9 @@
 import { Hono, type Context } from "hono";
 import type { AppEnv } from "./env";
-import { isOverdue, LATE_AT, namesHidden, OPTED_OUT, RESULTS_SHOWN } from "./gifts";
+import { isOverdue, LATE_AT, OPTED_OUT, RESULTS_SHOWN } from "./gifts";
 import { fail } from "./http";
 import { can, requirePermission } from "./rbac";
-import { abortIf, repairStatements } from "./repair";
+import { abortIf, countDeparture, repairStatements } from "./repair";
 import { addDays, moments } from "./time";
 
 export type G = { Bindings: AppEnv["Bindings"]; Variables: AppEnv["Variables"] & { role: string } };
@@ -112,6 +112,7 @@ const standing = (c: Context<G>, gid: string) =>
 
 const noGroup = (c: Context) => fail(c, 404, "not_found", "No group with that code");
 const restrictedHere = (c: Context) => fail(c, 403, "restricted", "Your access to this group has been restricted by an admin.");
+const groupFull = (c: Context) => fail(c, 409, "group_full", "This group is full");
 const revealedLocked = (c: Context) => fail(c, 409, "group_locked", "The draw has happened; this group is closed");
 
 groups.get("/api/join/:code", async (c) => {
@@ -146,7 +147,7 @@ groups.post("/api/join/:code", async (c) => {
   const now = await standing(c, gid);
   if (now.restricted === 1) return restrictedHere(c);
   if (now.restricted === 0) return c.json({ id: gid, status: "member" });
-  return now.pending ? pending() : fail(c, 409, "group_full", "This group is full");
+  return now.pending ? pending() : groupFull(c);
 });
 
 groups.delete("/api/join/:code", async (c) => {
@@ -159,19 +160,20 @@ groups.delete("/api/join/:code", async (c) => {
 type Pair = { id: string; s: string; g: string };
 
 const tooLate = (c: Context) => fail(c, 409, "group_locked", "It's too close to the exchange to join.");
+/** One answer for every other late refusal, so it never says which reason applied. */
+const closedToNew = (c: Context) => fail(c, 409, "group_locked", "This group can't take new people now that matches are being opened.");
+/** Holds once 2 people have left since the draw (?1), or fewer than 2 of those drawn, besides the approving admin (?2), still have to open. Both follow from counts admins can see. */
+const CLOSED = "((SELECT left_since_draw FROM groups WHERE id = ?1) >= 2 OR (SELECT count(*) FROM group_members WHERE group_id = ?1 AND user_id <> ?2 AND joined_late = 0 AND sat_out = 0 AND opened_match_at IS NULL) < 2)";
 
 /**
- * Pairs a late joiner N can go into (spec 5.3): unopened, unsettled, message-free, both ends members. Or why there are none.
+ * Pairs a late joiner N can go into (spec 5.3): unopened, unsettled, message-free, both ends members.
  * Restriction is ignored on purpose: if it narrowed the choice, restrict/unrestrict plus approve would let an admin map the pairs.
  */
-async function splicePairs(c: Context<G>, gid: string, lateAt: string): Promise<Pair[] | Response> {
-  if (isOverdue(lateAt, null, c.var.deps.now())) return tooLate(c);
-  const { results } = await c.env.DB.prepare(
+const splicePairs = (DB: D1Database, gid: string) =>
+  DB.prepare(
     "SELECT a.id, a.santa_id s, a.giftee_id g FROM assignments a JOIN group_members m ON m.group_id = a.group_id AND m.user_id = a.santa_id JOIN group_members gm ON gm.group_id = a.group_id AND gm.user_id = a.giftee_id " +
     "WHERE a.group_id = ? AND m.opened_match_at IS NULL AND a.sent_at IS NULL AND a.received_at IS NULL AND NOT EXISTS (SELECT 1 FROM messages WHERE assignment_id = a.id)",
-  ).bind(gid).all<Pair>();
-  return results.length ? results : fail(c, 409, "group_locked", "Everyone has opened their match, so this group can't take new people.");
-}
+  ).bind(gid).all<Pair>().then((r) => r.results);
 
 /** Admit `uid` into an open group. The membership insert needs the request to still be there, so a withdrawn or declined request can't be approved. */
 const admitOpen = (DB: D1Database, gid: string, uid: string, now: Date) => DB.batch([
@@ -182,9 +184,13 @@ const admitOpen = (DB: D1Database, gid: string, uid: string, now: Date) => DB.ba
 
 /** Admit `uid` after the draw: splice N into a random spliceable pair A->B, giving A->N and N->B. */
 async function admitLate(c: Context<G>, gid: string, uid: string, lateAt: string): Promise<Response | null> {
-  const pairs = await splicePairs(c, gid, lateAt);
-  if (pairs instanceof Response) return pairs;
-  const [DB, now] = [c.env.DB, c.var.deps.now()];
+  const [DB, now, admin] = [c.env.DB, c.var.deps.now(), c.var.user.id];
+  if (isOverdue(lateAt, null, now)) return tooLate(c);
+  const g = (await DB.prepare(`SELECT ${CLOSED} closed, (SELECT count(*) FROM group_members WHERE group_id = ?1) n`).bind(gid, admin).first<{ closed: number; n: number }>())!;
+  if (g.closed) return closedToNew(c);
+  if (g.n >= CAP) return groupFull(c); // before looking for a pair, so a full group's answer doesn't depend on there being one
+  const pairs = await splicePairs(DB, gid);
+  if (!pairs.length) return closedToNew(c);
   const p = pairs[Math.floor(c.var.deps.rng() * pairs.length)];
   const s = (sql: string, ...a: unknown[]) => DB.prepare(sql).bind(...a);
   const isMember = "EXISTS (SELECT 1 FROM group_members WHERE group_id = ?2 AND user_id = ?1)";
@@ -195,7 +201,8 @@ async function admitLate(c: Context<G>, gid: string, uid: string, lateAt: string
   try {
     await DB.batch([
       abortIf(DB, isMember, uid, gid), // already a member (a racing approval): splicing them again would break their pairs
-      s("INSERT OR IGNORE INTO group_members (group_id, user_id, role, joined_at) SELECT id, ?1, 'member', ?3 FROM groups WHERE id = ?2 AND draw_state IN ('drawn', 'locked') " +
+      abortIf(DB, CLOSED, gid, admin),
+      s("INSERT OR IGNORE INTO group_members (group_id, user_id, role, joined_at, joined_late) SELECT id, ?1, 'member', ?3, 1 FROM groups WHERE id = ?2 AND draw_state IN ('drawn', 'locked') " +
         "AND (SELECT count(*) FROM group_members WHERE group_id = ?2) < ?4 AND EXISTS (SELECT 1 FROM join_requests WHERE group_id = ?2 AND user_id = ?1)", uid, gid, now.toISOString(), CAP),
       s(`DELETE FROM assignments WHERE id = ?3 AND santa_id = ?4 AND giftee_id = ?5 AND sent_at IS NULL AND received_at IS NULL AND NOT EXISTS (SELECT 1 FROM messages WHERE assignment_id = ?3) ` +
         `AND EXISTS (SELECT 1 FROM group_members WHERE group_id = ?2 AND user_id = ?4 AND opened_match_at IS NULL) AND ${isMember}`, uid, gid, p.id, p.s, p.g),
@@ -211,8 +218,6 @@ async function admitLate(c: Context<G>, gid: string, uid: string, lateAt: string
 }
 
 // -- everything below needs active membership of :id; index.ts registers rbac.requireGroupAccess --
-
-const draw = (c: Context<G>) => c.env.DB.prepare("SELECT draw_state s FROM groups WHERE id = ?").bind(c.req.param("id")).first<{ s: string }>().then((r) => r!.s);
 
 groups.get("/api/groups/:id", async (c) => {
   const g = await c.env.DB.prepare(
@@ -295,13 +300,14 @@ groups.delete("/api/groups/:id/admins/me", requirePermission("group:manage_admin
 });
 
 /**
- * Takes `uid` out of group `gid` in one batch, repairing the draw (spec 5.2). The membership delete goes first and only happens if `guard` holds;
- * if it doesn't, abortIf rolls the repair back too. Returns false when the batch was refused or something changed meanwhile.
+ * Takes `uid` out of group `gid` in one batch, repairing the draw (spec 5.2). The membership delete goes before the repair and only happens if `guard` holds;
+ * if it doesn't, abortIf rolls the whole batch back. Returns false when the batch was refused or something changed meanwhile.
  */
 async function removeMember(c: Context<G>, gid: string, uid: string, guard: string): Promise<boolean> {
   const DB = c.env.DB;
   try {
     await DB.batch([
+      countDeparture(DB, uid, gid),
       DB.prepare(`DELETE FROM group_members WHERE group_id = ?1 AND user_id = ?2 AND ${guard}`).bind(gid, uid),
       abortIf(DB, "EXISTS (SELECT 1 FROM group_members WHERE group_id = ?1 AND user_id = ?2)", gid, uid),
       ...(await repairStatements(DB, gid, uid, c.var.deps.now())),
@@ -330,12 +336,11 @@ groups.delete("/api/groups/:id/members/me", async (c) => {
   return (await roleOf(c, gid, uid))?.role === "admin" ? lastAdmin() : changed(c);
 });
 
-// Admin view: name, role, join date, card progress and (under the board's hiding rules) whether they opened. A sitter reads as a non-opener.
+// Admin view: name, role, join date, card progress. Who has opened is only a count, on the board.
 groups.get("/api/groups/:id/admin/members", requirePermission("group:manage_members"), async (c) => {
   const [gid, DB] = [c.req.param("id"), c.env.DB];
-  const hidden = (await draw(c)) === "open" || (await namesHidden(DB, gid, c.var.deps.now()));
   const { results } = await DB.prepare(
-    `SELECT u.id, u.name, m.role, m.restricted, m.joined_at joinedAt, m.opened_match_at IS NOT NULL opened,
+    `SELECT u.id, u.name, m.role, m.restricted, m.joined_at joinedAt,
        EXISTS (SELECT 1 FROM member_projects p WHERE p.group_id = m.group_id AND p.user_id = m.user_id)
        + EXISTS (SELECT 1 FROM wishlist_items w WHERE w.group_id = m.group_id AND w.user_id = m.user_id)
        + EXISTS (SELECT 1 FROM member_cards k WHERE k.group_id = m.group_id AND k.user_id = m.user_id AND (k.about <> '' OR k.allergies <> '' OR k.please_no <> ''))
@@ -343,7 +348,7 @@ groups.get("/api/groups/:id/admin/members", requirePermission("group:manage_memb
        + (m.team IS NOT NULL) cardParts
      FROM group_members m JOIN users u ON u.id = m.user_id WHERE m.group_id = ? ORDER BY u.name`,
   ).bind(gid).all<any>();
-  return c.json(results.map((r) => ({ ...r, restricted: !!r.restricted, opened: hidden ? null : !!r.opened })));
+  return c.json(results.map((r) => ({ ...r, restricted: !!r.restricted })));
 });
 
 // Same clean-up and draw repair as leaving; nothing about pairs comes back to the admin.
@@ -386,7 +391,7 @@ groups.post("/api/groups/:id/join-requests/:userId/approve", requirePermission("
     .bind(gid, uid).first<{ s: string; m: number; asked: number }>())!;
   if (now.m) return c.json({ ok: true });
   if (!now.asked) return fail(c, 404, "not_found", "Not found"); // withdrawn or declined meanwhile
-  return now.s === g.s ? fail(c, 409, "group_full", "This group is full") : fail(c, 409, "conflict", "Something changed in the group. Try approving again.");
+  return now.s === g.s ? groupFull(c) : fail(c, 409, "conflict", "Something changed in the group. Try approving again.");
 });
 
 groups.post("/api/groups/:id/join-requests/:userId/decline", requirePermission("group:manage_members"), async (c) => {
@@ -479,10 +484,13 @@ groups.put("/api/groups/:id/me", async (c) => {
   if (projects === false) return bad(c, "projects must be ids of projects in this group");
   if (never === false) return bad(c, "neverPair must be ids of other members of this group");
   if (never) {
-    // One person blocking nearly everyone could probe, by whether the draw stays possible, who blocked them.
-    const n = (await DB.prepare("SELECT count(*) n FROM group_members WHERE group_id = ? AND restricted = 0").bind(gid).first<{ n: number }>())!.n;
-    const max = Math.min(5, Math.floor(n / 3));
-    if (never.length > max) return bad(c, `You can choose at most ${max} people to never be paired with in this group`);
+    // A third of the people who play, as in the draw. A longer list saved before someone sat out may stay (the draw refuses it), but can't gain a name.
+    const others = (await DB.prepare("SELECT count(*) n FROM group_members WHERE group_id = ? AND user_id <> ? AND sat_out = 0").bind(gid, uid).first<{ n: number }>())!.n;
+    const max = Math.min(5, Math.floor((others + 1) / 3));
+    if (never.length > max) {
+      const saved = new Set((await DB.prepare("SELECT other_id id FROM never_pair WHERE group_id = ? AND user_id = ?").bind(gid, uid).all<{ id: string }>()).results.map((r) => r.id));
+      if (!never.every((x) => saved.has(x))) return bad(c, `You can choose at most ${max} people to never be paired with in this group`);
+    }
   }
   let team: string | null = null; // spelling: the starters first, then other members', else as typed
   if ("team" in b && b.team !== null) {

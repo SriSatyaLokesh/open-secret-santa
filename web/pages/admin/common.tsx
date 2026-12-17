@@ -2,10 +2,16 @@ import { loadTrouble } from "../../api";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
+import type { TabProps } from "../Group";
 
 export type Named = { id: string; name: string };
-// Counts and name lists. Nothing here pairs a Santa with a giftee, and nothing below derives it.
-export type Board = { joined: number; sittingOut: number; opened: number; sent: number; received: number; confirmed: number; overdue: number; notOpened: Named[]; needsBackup: Named[]; missingAddress?: Named[] };
+// Counts and name lists; who has opened is only a count. Nothing here pairs a Santa with a giftee, and nothing below derives it.
+export type Board = { joined: number; sittingOut: number; opened: number; sent: number; received: number; confirmed: number; overdue: number; needsBackup: Named[]; missingAddress?: Named[] };
+
+export const whatsApp = (text: string) => `https://wa.me/?text=${encodeURIComponent(text)}`;
+/** A reminder that names nobody, so it can go to one person or the whole group. */
+export const reminder = (group: TabProps["group"]) =>
+  whatsApp(`A quick reminder to check in on our Secret Santa group ${group.name} when you get a minute: ${location.origin}/g/${group.id}`);
 
 export const LoadFailed = ({ error, retry }: { error: unknown; retry: () => void }) => (
   <Alert variant="error" role="alert" className="d:max-w-[62ch]">

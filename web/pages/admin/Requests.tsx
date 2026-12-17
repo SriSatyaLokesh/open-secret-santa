@@ -8,7 +8,6 @@ type Request = { userId: string; name: string; email: string; requestedAt: strin
 
 const APPROVE_ERR: Record<string, string> = {
   group_full: "The group is full (100 people).",
-  group_locked: "They can't join now: everyone has opened their match, it's too close to the exchange, or the group has revealed.",
   conflict: "Something changed in the group. Try again.",
 };
 const when = (iso: string) => new Date(iso).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" });
@@ -33,7 +32,7 @@ export function Requests({ group, reload, onAdmitted }: TabProps & { onAdmitted:
       else if (path.endsWith("/approve")) onAdmitted();
       await Promise.all([load(), reload()]);
     } catch (e) {
-      setError({ id, msg: (e instanceof ApiError && APPROVE_ERR[e.code]) || "That didn't go through. Try again." });
+      setError({ id, msg: (e instanceof ApiError && (APPROVE_ERR[e.code] || (e.code === "group_locked" && e.message))) || "That didn't go through. Try again." });
       if (e instanceof ApiError && e.status === 404) load();
     }
     setBusy(false);
