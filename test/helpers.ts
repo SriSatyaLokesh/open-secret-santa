@@ -30,9 +30,12 @@ export async function join(user: { id: string; cookie: string }, code: string, d
   return api({ cookie: await sessionFor(g.admin) }, "POST", `/api/groups/${g.gid}/join-requests/${user.id}/approve`, undefined, deps);
 }
 
-/** Adds an address for everyone in `gid` who has none, so a remote group can draw. */
+/** Adds an address and phone for everyone in `gid` who has none, so a remote group can draw. */
 export const addAddresses = (gid: string) =>
-  env.DB.prepare("INSERT INTO member_cards (group_id, user_id, address) SELECT group_id, user_id, 'Home' FROM group_members WHERE group_id = ? ON CONFLICT DO UPDATE SET address = 'Home' WHERE trim(coalesce(address, '')) = ''").bind(gid).run();
+  env.DB.prepare(
+    "INSERT INTO member_cards (group_id, user_id, address, phone) SELECT group_id, user_id, 'Home', '9876543210' FROM group_members WHERE group_id = ? " +
+    "ON CONFLICT DO UPDATE SET address = CASE WHEN trim(coalesce(address, '')) = '' THEN 'Home' ELSE address END, phone = CASE WHEN trim(coalesce(phone, '')) = '' THEN '9876543210' ELSE phone END",
+  ).bind(gid).run();
 
 /** One request. Where a test doesn't say otherwise, people are in India: an ask to join without a body, and the admin of a new group. */
 export async function api(

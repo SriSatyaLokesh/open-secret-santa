@@ -39,12 +39,12 @@ async function seed(remote = false) {
     ...u.map((x, i) => member(gid, x.id, i ? "member" : "admin", 0, i === 4 ? null : "x")), // U4 hasn't opened
     s("INSERT INTO projects (id, group_id, name) VALUES (?, ?, 'Alpha'), (?, ?, 'Beta')", pa, gid, pb, gid),
     member(gid, sit.id, "member", 1, null),
-    s("INSERT INTO member_cards (group_id, user_id, about, address) VALUES (?, ?, ?, ?)", gid, sit.id, `ABOUT-${sit.id}`, `ADDR-${sit.id}`),
+    s("INSERT INTO member_cards (group_id, user_id, about, address, phone) VALUES (?, ?, ?, ?, ?)", gid, sit.id, `ABOUT-${sit.id}`, `ADDR-${sit.id}`, `PHONE-${sit.id}`),
     s("INSERT INTO wishlist_items (id, group_id, user_id, title, created_at) VALUES (?, ?, ?, ?, 'x')", `${sit.id}-w`, gid, sit.id, `WISH-${sit.id}`),
     s("INSERT INTO never_pair (group_id, user_id, other_id) VALUES (?, ?, ?)", gid, sit.id, u[0].id),
     ...u.flatMap((x, i) => [
       s("INSERT INTO member_projects (group_id, user_id, project_id) VALUES (?, ?, ?)", gid, x.id, i % 2 ? pb : pa),
-      s("INSERT INTO member_cards (group_id, user_id, about, address) VALUES (?, ?, ?, ?)", gid, x.id, `ABOUT-${x.id}`, `ADDR-${x.id}`),
+      s("INSERT INTO member_cards (group_id, user_id, about, address, phone) VALUES (?, ?, ?, ?, ?)", gid, x.id, `ABOUT-${x.id}`, `ADDR-${x.id}`, `PHONE-${x.id}`),
       s("INSERT INTO wishlist_items (id, group_id, user_id, title, created_at) VALUES (?, ?, ?, ?, 'x')", `${x.id}-w`, gid, x.id, `WISH-${x.id}`),
       s("INSERT INTO never_pair (group_id, user_id, other_id) VALUES (?, ?, ?)", gid, x.id, u[mod7(i + 3)].id),
     ]),
@@ -156,15 +156,16 @@ describe.each([
     expect(c[0]).toEqual(a[0]);
   });
 
-  it("address, about and wishlist reach only that member and their Santa", async () => {
+  it("address, phone, about and wishlist reach only that member and their Santa", async () => {
     const d = await seed(remote);
     const rows = await matrix(d);
     const owners: [number, U, number][] = [...d.u.map((x, j): [number, U, number] => [j, x, d.santa[j]]), [8, d.sit, -1]];
     for (const r of rows)
       for (const [j, x, santa] of owners)
-        for (const tag of ["ADDR", "ABOUT", "WISH"])
+        for (const tag of ["ADDR", "PHONE", "ABOUT", "WISH"])
           if (JSON.stringify(r.body).includes(`${tag}-${x.id}`)) expect([j, santa], `${tag} of ${x.name}: ${r.path} as caller ${r.c}`).toContain(r.c);
     expect(rows.some((r) => r.c === 0 && r.path.endsWith("/giftee") && JSON.stringify(r.body).includes(`ADDR-${d.u[1].id}`))).toBe(true);
+    expect(rows.some((r) => r.c === 0 && r.path.endsWith("/giftee") && JSON.stringify(r.body).includes(`PHONE-${d.u[1].id}`))).toBe(true);
   });
 
   it("claims: the wishlist owner never sees whether an item is being bought", async () => {
