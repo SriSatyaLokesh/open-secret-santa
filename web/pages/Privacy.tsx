@@ -65,7 +65,7 @@ export function Privacy() {
           <h2>When it's deleted</h2>
           <p>Addresses are deleted 30 days after a group's reveal. Everything else about the group is deleted 60 days after the reveal.</p>
           <p>A group that never draws names is deleted 60 days after its planned reveal, with the cards and addresses in it.</p>
-          <p>Your name and email stay until you delete your account.</p>
+          <p>Your name and email stay until you delete your account. Accounts that never accepted the terms and belong to no group are deleted after 7 days.</p>
           <p>You can delete your account any time: open "Account" at the top of any page and choose "Delete my account".</p>
           <p>Deleted data can stay in database backups for up to 30 days.</p>
         </section>

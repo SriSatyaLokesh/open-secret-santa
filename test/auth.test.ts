@@ -117,6 +117,50 @@ describe("google sign-in", () => {
     expect((await api({ cookie: first }, "GET", "/api/me")).status).toBe(401);
     for (const cookie of [second, elsewhere]) expect((await api({ cookie }, "GET", "/api/me")).status).toBe(200);
   });
+
+  it("token fetch failures redirect to sign-in error and pass a timeout signal", async () => {
+    let seenSignal: AbortSignal | undefined;
+    const start = await call("/auth/google/start?next=%2Fjoin%2FABC123");
+    const oauth = cookieOf(start, "ss_oauth")!.split(";")[0];
+    const st = decodeURIComponent(oauth.slice("ss_oauth=".length)).split(".")[0];
+    const res = await call(
+      `/auth/google/callback?code=c&state=${st}`,
+      {
+        googleFetch: (async (_url: RequestInfo | URL, init?: RequestInit) => {
+          seenSignal = init?.signal ?? undefined;
+          throw new Error("network down");
+        }) as unknown as typeof fetch,
+      },
+      { headers: { cookie: oauth } },
+    );
+    expect(seenSignal).toBeInstanceOf(AbortSignal);
+    expect(res.status).toBe(302);
+    expect(res.headers.get("location")).toBe("/start?error=signin&next=%2Fjoin%2FABC123");
+  });
+
+  it("rate limits /auth/google/* by CF-Connecting-IP (falling back to unknown) and redirects to the sign-in error page", async () => {
+    let seenKey: string | undefined;
+    await makeApp().request("/auth/google/start", { redirect: "manual" }, {
+      ...env,
+      AUTH_RL: { limit: async ({ key }: { key: string }) => { seenKey = key; return { success: true }; } } as RateLimit,
+    });
+    expect(seenKey).toBe("unknown");
+
+    const ip = { "cf-connecting-ip": "198.51.100.10" };
+    for (let i = 0; i < 300; i++) {
+      const r = await call("/auth/google/start", {}, { headers: ip });
+      expect(r.status).toBe(302);
+      expect(new URL(r.headers.get("location")!, "http://localhost").host).toBe("accounts.google.com");
+    }
+    const limited = await call("/auth/google/start?next=%2Fgroups", {}, { headers: ip });
+    expect(limited.status).toBe(302);
+    expect(limited.headers.get("location")).toBe("/start?error=signin&next=%2Fgroups");
+    const limitedCb = await call("/auth/google/callback?code=c&state=s", {}, { headers: ip });
+    expect(limitedCb.status).toBe(302);
+    expect(limitedCb.headers.get("location")).toBe("/start?error=signin");
+    const other = await call("/auth/google/start", {}, { headers: { "cf-connecting-ip": "198.51.100.11" } });
+    expect(new URL(other.headers.get("location")!, "http://localhost").host).toBe("accounts.google.com");
+  });
 });
 
 describe("gates", () => {

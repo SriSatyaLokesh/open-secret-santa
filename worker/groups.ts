@@ -1,7 +1,7 @@
 import { Hono, type Context } from "hono";
 import type { AppEnv } from "./env";
 import { isOverdue, LATE_AT, MISSING, OPTED_OUT, RESULTS_SHOWN } from "./gifts";
-import { fail } from "./http";
+import { fail, rateLimited } from "./http";
 import { can, requirePermission } from "./rbac";
 import { abortIf, countDeparture, repairStatements } from "./repair";
 import { addDays, moments } from "./time";
@@ -17,9 +17,10 @@ const isCountry = (v: unknown) => v === "IN" || v === "US";
 const ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
 const CAP = 100;
 const newCode = (rng: () => number) => Array.from({ length: 6 }, () => ALPHABET[Math.floor(rng() * ALPHABET.length)]).join("");
+export const MAX_RUPEES = 10_000_000;
 export const bad = (c: Context, message: string) => fail(c, 400, "invalid_input", message);
 export const body = (c: Context): Promise<any> => c.req.json().catch(() => ({})).then((b) => (b && typeof b === "object" ? b : {}));
-export const int = (v: unknown, min: number) => Number.isInteger(v) && (v as number) >= min;
+export const int = (v: unknown, min: number, max = Infinity) => Number.isInteger(v) && (v as number) >= min && (v as number) <= max;
 /** Trimmed string within [min, max] chars, else null. */
 const str = (v: unknown, max: number, min = 0) => {
   if (typeof v !== "string") return null;
@@ -34,7 +35,7 @@ function parseGroup(b: any, cur: Partial<GroupFields>, now: Date) {
   const g = { ...cur, ...b } as any;
   const name = str(g.name, 60, 1);
   if (name === null) return "name must be 1-60 characters";
-  if (!int(g.budgetMin, 1) || !int(g.budgetMax, 1) || g.budgetMin > g.budgetMax) return "budget must be whole rupees with 0 < budgetMin <= budgetMax";
+  if (!int(g.budgetMin, 1, MAX_RUPEES) || !int(g.budgetMax, 1, MAX_RUPEES) || g.budgetMin > g.budgetMax) return "budget must be whole rupees from 1 to 10,000,000 with budgetMin <= budgetMax";
   const houseRules = str(g.houseRules, 1000);
   if (houseRules === null) return "houseRules must be at most 1000 characters";
   if (typeof g.gameOn !== "boolean") return "gameOn must be true or false";
@@ -102,7 +103,7 @@ groups.get("/api/groups", async (c) => {
 
 // Per signed-in user, so guessing codes is slow; preview, ask and withdraw share one budget.
 groups.use("/api/join/:code", async (c, next) =>
-  (await c.env.JOIN_RL.limit({ key: c.var.user.id })).success ? next() : fail(c, 429, "rate_limited", "Too many tries. Wait a minute and try again."));
+  (await c.env.JOIN_RL.limit({ key: c.var.user.id })).success ? next() : rateLimited(c));
 
 const byCode = (c: Context<G>) =>
   c.env.DB.prepare(`SELECT id, name, budget_min budgetMin, budget_max budgetMax, exchange_date exchangeDate, draw_state drawState, ${LATE_AT} lateAt, group_type groupType, reveal_date revealDate, reveal_mode revealMode, open_cards openCards, theme, (SELECT count(*) FROM group_members WHERE group_id = groups.id) memberCount FROM groups WHERE code = ?`)
@@ -498,15 +499,18 @@ groups.put("/api/groups/:id/me", async (c) => {
   const never = await ids("neverPair", "SELECT user_id id FROM group_members WHERE group_id = ?", true);
   if (projects === false) return bad(c, "projects must be ids of projects in this group");
   if (never === false) return bad(c, "neverPair must be ids of other members of this group");
+  const sameSet = (a: Set<string>, b: string[]) => a.size === b.length && b.every((x) => a.has(x));
+  const curIds = async (sql: string) => new Set((await DB.prepare(sql).bind(gid, uid).all<{ id: string }>()).results.map((r) => r.id));
+  const curProjects = projects ? await curIds("SELECT project_id id FROM member_projects WHERE group_id = ? AND user_id = ?") : null;
+  const curNever = never ? await curIds("SELECT other_id id FROM never_pair WHERE group_id = ? AND user_id = ?") : null;
   if (never) {
     // A third of the people who play in the member's own country (or haven't set one yet), as in the draw. A longer list saved before someone sat out may stay (the draw refuses it), but can't gain a name.
     const others = (await DB.prepare("SELECT count(*) n FROM group_members WHERE group_id = ?1 AND user_id <> ?2 AND sat_out = 0 AND (country IS NULL OR country = coalesce(?3, (SELECT country FROM group_members WHERE group_id = ?1 AND user_id = ?2), country))").bind(gid, uid, country).first<{ n: number }>())!.n;
     const max = Math.min(5, Math.floor((others + 1) / 3));
-    if (never.length > max) {
-      const saved = new Set((await DB.prepare("SELECT other_id id FROM never_pair WHERE group_id = ? AND user_id = ?").bind(gid, uid).all<{ id: string }>()).results.map((r) => r.id));
-      if (!never.every((x) => saved.has(x))) return bad(c, `You can choose at most ${max} people to never be paired with in this group`);
-    }
+    if (never.length > max && !never.every((x) => curNever!.has(x))) return bad(c, `You can choose at most ${max} people to never be paired with in this group`);
   }
+  const writeProjects = projects && !sameSet(curProjects!, projects) ? projects : null;
+  const writeNever = never && !sameSet(curNever!, never) ? never : null;
   let team: string | null = null; // spelling: the starters first, then other members', else as typed
   if ("team" in b && b.team !== null) {
     const typed = str(b.team, 60, 1);
@@ -547,8 +551,8 @@ groups.put("/api/groups/:id/me", async (c) => {
     s("INSERT OR IGNORE INTO member_cards (group_id, user_id) VALUES (?, ?)", gid, uid),
     s("UPDATE member_cards SET about = COALESCE(?, about), allergies = COALESCE(?, allergies), please_no = COALESCE(?, please_no), address = COALESCE(?, address) WHERE group_id = ? AND user_id = ?",
       card.about, card.allergies, card.please_no, card.address, gid, uid),
-    ...(projects ? [s("DELETE FROM member_projects WHERE group_id = ? AND user_id = ?", gid, uid), ...projects.map((p) => s("INSERT INTO member_projects (group_id, user_id, project_id) VALUES (?, ?, ?)", gid, uid, p))] : []),
-    ...(never ? [s("DELETE FROM never_pair WHERE group_id = ? AND user_id = ?", gid, uid), ...never.map((o) => s("INSERT INTO never_pair (group_id, user_id, other_id) VALUES (?, ?, ?)", gid, uid, o))] : []),
+    ...(writeProjects ? [s("DELETE FROM member_projects WHERE group_id = ? AND user_id = ?", gid, uid), ...writeProjects.map((p) => s("INSERT INTO member_projects (group_id, user_id, project_id) VALUES (?, ?, ?)", gid, uid, p))] : []),
+    ...(writeNever ? [s("DELETE FROM never_pair WHERE group_id = ? AND user_id = ?", gid, uid), ...writeNever.map((o) => s("INSERT INTO never_pair (group_id, user_id, other_id) VALUES (?, ?, ?)", gid, uid, o))] : []),
     ]);
   } catch (e) {
     if (/FOREIGN KEY constraint failed/.test(String(e))) return fail(c, 404, "not_found", "Not found"); // removed from the group meanwhile
@@ -590,7 +594,7 @@ const wishFields = (b: any) => {
   const price = b.price ?? null;
   if (title === null) return "title must be 1-120 characters";
   if (notes === null) return "notes must be at most 1000 characters";
-  if (price !== null && !int(price, 0)) return "price must be a whole number of rupees, 0 or more";
+  if (price !== null && !int(price, 0, MAX_RUPEES)) return "price must be a whole number of rupees from 0 to 10,000,000";
   const raw = typeof b.link === "string" ? b.link.trim() : "";
   const link = raw.startsWith("https://") && raw.length <= 1000 && URL.canParse(raw) ? raw : null;
   return { title, link, price, notes };

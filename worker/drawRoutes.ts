@@ -1,7 +1,7 @@
 import { Hono } from "hono";
 import { draw } from "./draw";
 import { giftState, isOverdue, LATE_AT, MISSING } from "./gifts";
-import { fail } from "./http";
+import { fail, rateLimited } from "./http";
 import { COUNTRY, type G } from "./groups";
 import { requirePermission } from "./rbac";
 import { abortIf } from "./repair";
@@ -12,6 +12,7 @@ export const drawRoutes = new Hono<G>();
 const OPEN = "NOT EXISTS (SELECT 1 FROM group_members WHERE group_id = ?1 AND opened_match_at IS NOT NULL) AND EXISTS (SELECT 1 FROM groups WHERE id = ?1 AND draw_state IN ('open','drawn'))";
 
 drawRoutes.post("/api/groups/:id/draw", requirePermission("draw:run"), async (c) => {
+  if (!(await c.env.DRAW_RL.limit({ key: c.var.user.id })).success) return rateLimited(c);
   const [gid, DB] = [c.req.param("id"), c.env.DB];
   const all = <T>(sql: string) => DB.prepare(sql).bind(gid).all<T>().then((r) => r.results);
   const playing = await all<{ u: string; c: string; missing: number }>(`SELECT m.user_id u, m.country c, ${MISSING} missing FROM group_members m WHERE m.group_id = ? AND m.sat_out = 0`);

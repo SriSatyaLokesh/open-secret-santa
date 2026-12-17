@@ -490,7 +490,7 @@ function WishForm({ item, save, onCancel }: { item?: Item; save: (f: WishFields)
     <form className="grid gap-3 grid-cols-[1fr_120px] w-full" onSubmit={submit} noValidate aria-label={item ? `Edit ${item.title}` : undefined}>
       <div className="grid gap-1 min-w-0 col-span-2"><Label htmlFor={id("nwt")}>Gift idea</Label><Input id={id("nwt")} name="title" maxLength={120} defaultValue={item?.title} autoFocus={!!item} placeholder="Anything you would like, plain words are fine" aria-invalid={error.startsWith("Give")} aria-describedby={err} /></div>
       <div className="grid gap-1 min-w-0"><Label htmlFor={id("nwl")}>Link, if you have one</Label><Input id={id("nwl")} name="link" type="url" maxLength={1000} defaultValue={item?.link ?? ""} placeholder="https://…" aria-invalid={error.startsWith("Links")} aria-describedby={err} /></div>
-      <div className="grid gap-1 min-w-0"><Label htmlFor={id("nwp")}>Price in ₹</Label><Input id={id("nwp")} name="price" type="number" inputMode="numeric" min={0} step={1} defaultValue={item?.price ?? ""} placeholder="Rough" /></div>
+      <div className="grid gap-1 min-w-0"><Label htmlFor={id("nwp")}>Price in ₹</Label><Input id={id("nwp")} name="price" type="number" inputMode="numeric" min={0} max={10_000_000} step={1} defaultValue={item?.price ?? ""} placeholder="Rough" /></div>
       {error && <p id={err} className="err-text col-span-2" role="alert">{error}</p>}
       {item ? (
         <div className="col-span-2 flex flex-wrap gap-2">

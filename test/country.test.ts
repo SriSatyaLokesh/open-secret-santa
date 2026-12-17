@@ -1,5 +1,6 @@
 import { env } from "cloudflare:workers";
 import { describe, expect, it } from "vitest";
+import { makeApp } from "../worker/index";
 import { addAddresses, api, createUser, join } from "./helpers";
 
 const deps = { now: () => new Date("2026-12-01T00:00:00Z") };
@@ -131,8 +132,11 @@ describe("country and address on the card", () => {
 describe("the draw and countries", () => {
   it("never pairs across countries", async () => {
     const t = await group(people(4, 5));
+    // 40 seeds in one minute exceed the 5/min DRAW_RL; bypass only the limiter here to exercise all seeds.
+    const noDrawRl = { ...env, DRAW_RL: { limit: async () => ({ success: true }) } as RateLimit };
     for (let seed = 0; seed < 40; seed++) {
-      expect((await drawIt(t, mulberry(seed))).body).toEqual({ participants: 9 });
+      const res = await makeApp({ ...deps, rng: mulberry(seed) }).request(`/api/groups/${t.id}/draw`, { method: "POST", headers: { cookie: t.u[0].cookie } }, noDrawRl);
+      expect(await res.json()).toEqual({ participants: 9 });
       const r = await rows(t);
       expect(r).toHaveLength(9);
       for (const x of r) expect([seed, t.of.get(x.s)]).toEqual([seed, t.of.get(x.g)]);

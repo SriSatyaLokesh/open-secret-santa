@@ -49,6 +49,11 @@ export const requireTerms = createMiddleware<AppEnv>(async (c, next) => {
 
 export const auth = new Hono<AppEnv>();
 
+auth.use("/auth/google/*", async (c, next) => {
+  const ip = c.req.header("cf-connecting-ip")?.trim() || "unknown";
+  return (await c.env.AUTH_RL.limit({ key: ip })).success ? next() : signinFailed(c, c.req.query("next"));
+});
+
 /**
  * Local-only sign-in that skips Google. Needs BOTH the DEV_LOGIN=1 var (passed only by `npm run dev`,
  * never in wrangler.jsonc) and a loopback host, so it can't switch on in production.
@@ -99,19 +104,20 @@ auth.get("/auth/google/callback", async (c) => {
   deleteCookie(c, "ss_oauth", { path: "/auth" });
   if (!state || !verifier || state !== c.req.query("state")) return signinFailed(c, next);
 
-  const res = await c.var.deps.googleFetch("https://oauth2.googleapis.com/token", {
-    method: "POST",
-    body: new URLSearchParams({
-      grant_type: "authorization_code",
-      code: c.req.query("code") ?? "",
-      redirect_uri: `${c.env.APP_URL}/auth/google/callback`,
-      code_verifier: verifier,
-      client_id: c.env.GOOGLE_CLIENT_ID,
-      client_secret: c.env.GOOGLE_CLIENT_SECRET,
-    }),
-  });
   let claims: any;
   try {
+    const res = await c.var.deps.googleFetch("https://oauth2.googleapis.com/token", {
+      method: "POST",
+      signal: AbortSignal.timeout(10000),
+      body: new URLSearchParams({
+        grant_type: "authorization_code",
+        code: c.req.query("code") ?? "",
+        redirect_uri: `${c.env.APP_URL}/auth/google/callback`,
+        code_verifier: verifier,
+        client_id: c.env.GOOGLE_CLIENT_ID,
+        client_secret: c.env.GOOGLE_CLIENT_SECRET,
+      }),
+    });
     if (!res.ok) throw 0;
     // Not signature-checked: it comes straight from Google's token endpoint over TLS.
     claims = JSON.parse(new TextDecoder().decode(fromB64url(((await res.json()) as any).id_token.split(".")[1])));

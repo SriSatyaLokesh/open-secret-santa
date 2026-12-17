@@ -89,7 +89,7 @@ export function NewGroup() {
       const m = err instanceof ApiError && err.code === "invalid_input" ? err.message : "";
       setError(
         refusedDate(m) ? refusedDate(m)
-        : m.startsWith("budget") ? "Budgets are whole rupees, and the highest needs to be at least the lowest."
+        : m.startsWith("budget") ? "Budgets are whole rupees up to 10,000,000, and the highest needs to be at least the lowest."
         : m.startsWith("name") ? "Give your group a name of up to 60 characters."
         : m ? `Check the form: ${m}.`
         : capMessage(err) ? capMessage(err)!
@@ -114,11 +114,11 @@ export function NewGroup() {
               <div className="grid grid-cols-2 gap-3">
                 <div className="grid gap-1 min-w-0">
                   <Label htmlFor="budgetMin">Budget from (₹)</Label>
-                  <Input id="budgetMin" name="budgetMin" type="number" inputMode="numeric" required min={1} step={1} defaultValue={500} />
+                  <Input id="budgetMin" name="budgetMin" type="number" inputMode="numeric" required min={1} max={10_000_000} step={1} defaultValue={500} />
                 </div>
                 <div className="grid gap-1 min-w-0">
                   <Label htmlFor="budgetMax">Budget up to (₹)</Label>
-                  <Input id="budgetMax" name="budgetMax" type="number" inputMode="numeric" required min={1} step={1} defaultValue={1000}
+                  <Input id="budgetMax" name="budgetMax" type="number" inputMode="numeric" required min={1} max={10_000_000} step={1} defaultValue={1000}
                     aria-invalid={!!budgetError} aria-describedby={budgetError ? "budget-err" : undefined} />
                 </div>
                 {budgetError && <p id="budget-err" className="err-text col-span-2" role="alert">{budgetError}</p>}
