@@ -63,7 +63,7 @@ It was built for Indian office teams ("Chris Mom" / Kris Kringle games over What
 
 1. Create a group, in person or remote, and set the budget, dates and reveal mode.
 2. Share the invite link. Admins approve who gets in.
-3. Members fill in their card: projects, team, wishlist, about me, address.
+3. Members fill in their card: country (India or the United States; people are only matched within their own), address (required in remote groups), projects, team, wishlist, about me.
 4. An admin runs the draw. Each Santa opens their giftee.
 5. Santas send hints; giftees guess.
 6. Both sides mark the gift as sent and received.

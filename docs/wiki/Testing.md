@@ -12,7 +12,7 @@ Tests use Vitest with `@cloudflare/vitest-plugin` (config in `vitest.config.mts`
 `test/helpers.ts` has two helpers:
 
 - `createUser(name)` inserts a user and session and returns the user with a `cookie`.
-- `api(user, method, path, body?, deps?)` calls the app in-process and returns `{ status, body }`. Pass `null` for a signed-out request. `deps` can override `now`, `rng` or `googleFetch` for deterministic time, randomness and Google.
+- `api(user, method, path, body?, deps?)` calls the app in-process and returns `{ status, body }`. Pass `null` for a signed-out request. `deps` can override `now`, `rng` or `googleFetch` for deterministic time, randomness and Google. Unless a test says otherwise, the admin of a new group and anyone asking to join are in India; use `addAddresses(groupId)` before drawing a remote group.
 
 ```ts
 const deps = { now: () => new Date("2026-12-01T00:00:00Z") };

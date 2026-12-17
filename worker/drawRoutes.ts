@@ -1,8 +1,8 @@
 import { Hono } from "hono";
 import { draw } from "./draw";
-import { giftState, isOverdue, LATE_AT } from "./gifts";
+import { giftState, isOverdue, LATE_AT, MISSING } from "./gifts";
 import { fail } from "./http";
-import type { G } from "./groups";
+import { COUNTRY, type G } from "./groups";
 import { requirePermission } from "./rbac";
 import { abortIf } from "./repair";
 
@@ -14,7 +14,14 @@ const OPEN = "NOT EXISTS (SELECT 1 FROM group_members WHERE group_id = ?1 AND op
 drawRoutes.post("/api/groups/:id/draw", requirePermission("draw:run"), async (c) => {
   const [gid, DB] = [c.req.param("id"), c.env.DB];
   const all = <T>(sql: string) => DB.prepare(sql).bind(gid).all<T>().then((r) => r.results);
-  const participants = (await all<{ u: string }>("SELECT user_id u FROM group_members WHERE group_id = ? AND sat_out = 0")).map((r) => r.u);
+  const playing = await all<{ u: string; c: string; missing: number }>(`SELECT m.user_id u, m.country c, ${MISSING} missing FROM group_members m WHERE m.group_id = ? AND m.sat_out = 0`);
+  if (playing.length < 4) return fail(c, 422, "too_few", "At least 4 people are needed to draw");
+  if (playing.some((r) => r.missing)) return fail(c, 422, "details_missing", "Some people still need to add their country or address.");
+  // People are only matched within their own country: one separate draw for each.
+  const countries: Record<string, string[]> = {};
+  for (const r of playing) (countries[r.c] ??= []).push(r.u);
+  const short = Object.keys(countries).filter((k) => countries[k].length < 4).sort();
+  if (short.length) return fail(c, 422, "too_few", `People are only matched within their own country, and each country needs at least 4 people. Not enough yet: ${short.map((k) => COUNTRY[k]).join(" and ")}.`);
   const projects: Record<string, string[]> = {};
   for (const r of await all<{ p: string; u: string }>("SELECT mp.project_id p, mp.user_id u FROM member_projects mp JOIN group_members m ON m.group_id = mp.group_id AND m.user_id = mp.user_id WHERE mp.group_id = ? AND m.sat_out = 0"))
     (projects[r.p] ??= []).push(r.u);
@@ -22,33 +29,37 @@ drawRoutes.post("/api/groups/:id/draw", requirePermission("draw:run"), async (c)
   const teams: Record<string, string> = {};
   for (const r of await all<{ u: string; t: string }>("SELECT user_id u, team t FROM group_members WHERE group_id = ? AND sat_out = 0 AND team IS NOT NULL")) teams[r.u] = r.t;
   // Someone's list can outgrow the group when others sit out after it was saved. Same answer as any other impossible draw.
-  const inDraw = new Set(participants);
-  const own = new Map<string, number>();
-  for (const [a, b] of neverPair) if (inDraw.has(a) && inDraw.has(b)) own.set(a, (own.get(a) ?? 0) + 1);
-  const tooLong = participants.length >= 4 && [...own.values()].some((n) => n > Math.max(1, participants.length - 4));
-  const res = tooLong ? ({ ok: false, reason: "impossible" } as const) : draw({ participants, projects, neverPair, teams }, c.var.deps.rng);
-  if (!res.ok) return res.reason === "too_few" ? fail(c, 422, "too_few", "At least 4 people are needed to draw") : fail(c, 422, "draw_impossible", "No valid draw exists with these never-pair choices");
+  const pairs: Array<{ santa: string; giftee: string }> = [];
+  for (const participants of Object.values(countries)) {
+    const inDraw = new Set(participants);
+    const own = new Map<string, number>();
+    for (const [a, b] of neverPair) if (inDraw.has(a) && inDraw.has(b)) own.set(a, (own.get(a) ?? 0) + 1);
+    const tooLong = [...own.values()].some((n) => n > Math.max(1, participants.length - 4));
+    const res = tooLong ? ({ ok: false } as const) : draw({ participants, projects, neverPair, teams }, c.var.deps.rng);
+    if (!res.ok) return fail(c, 422, "draw_impossible", "No valid draw exists with these never-pair choices");
+    pairs.push(...res.pairs);
+  }
   const locked = () => fail(c, 409, "group_locked", "The draw is locked; matches have been opened");
-  // Someone who left or sat out since the reads leaves giftee_id NULL, and the NOT NULL constraint rolls the whole draw back.
+  // Someone who left, sat out, changed country or cleared an address since the reads leaves giftee_id NULL, and the NOT NULL constraint rolls the whole draw back.
   // Restricted members stay in the draw: if restricting shrank it, restrict + draw would probe who excluded whom (Remove takes someone out).
-  const active = "(SELECT count(*) FROM group_members WHERE group_id = ?1 AND user_id IN (?3, ?4) AND sat_out = 0) = 2";
+  const active = `(SELECT count(*) = 2 AND count(DISTINCT m.country) = 1 FROM group_members m WHERE m.group_id = ?1 AND m.user_id IN (?3, ?4) AND m.sat_out = 0 AND NOT ${MISSING})`;
   let out: D1Result[];
   try {
     out = await DB.batch([
       // Someone admitted or un-sat-out since the reads would get no match and no way to get one: roll back instead.
-      abortIf(DB, "(SELECT count(*) FROM group_members WHERE group_id = ?1 AND sat_out = 0) <> ?2", gid, participants.length),
+      abortIf(DB, "(SELECT count(*) FROM group_members WHERE group_id = ?1 AND sat_out = 0) <> ?2", gid, playing.length),
       DB.prepare(`DELETE FROM claims WHERE item_id IN (SELECT id FROM wishlist_items WHERE group_id = ?1) AND ${OPEN}`).bind(gid),
       DB.prepare(`DELETE FROM budget_votes WHERE group_id = ?1 AND ${OPEN}`).bind(gid),
       DB.prepare(`DELETE FROM assignments WHERE group_id = ?1 AND ${OPEN}`).bind(gid),
-      ...res.pairs.map((p) => DB.prepare(`INSERT INTO assignments (id, group_id, santa_id, giftee_id) SELECT ?2, ?1, ?3, CASE WHEN ${active} THEN ?4 END WHERE ${OPEN}`).bind(gid, crypto.randomUUID(), p.santa, p.giftee)),
+      ...pairs.map((p) => DB.prepare(`INSERT INTO assignments (id, group_id, santa_id, giftee_id) SELECT ?2, ?1, ?3, CASE WHEN ${active} THEN ?4 END WHERE ${OPEN}`).bind(gid, crypto.randomUUID(), p.santa, p.giftee)),
       DB.prepare(`UPDATE group_members SET joined_late = 0 WHERE group_id = ?1 AND joined_late = 1 AND ${OPEN}`).bind(gid),
-      DB.prepare(`UPDATE groups SET draw_state = 'drawn', participants_at_draw = ?2, poll_options = NULL, left_since_draw = 0 WHERE id = ?1 AND ${OPEN}`).bind(gid, participants.length),
+      DB.prepare(`UPDATE groups SET draw_state = 'drawn', participants_at_draw = ?2, poll_options = NULL, left_since_draw = 0 WHERE id = ?1 AND ${OPEN}`).bind(gid, playing.length),
     ]);
   } catch (e) {
     if (!/NOT NULL constraint failed/.test(String(e))) throw e;
-    return fail(c, 409, "conflict", "Someone's membership changed while drawing. Draw again.");
+    return fail(c, 409, "conflict", "Something changed in the group while drawing. Draw again.");
   }
-  return out[out.length - 1].meta.changes ? c.json({ participants: participants.length }) : locked();
+  return out[out.length - 1].meta.changes ? c.json({ participants: playing.length }) : locked();
 });
 
 // POST: opening records opened_match_at and locks the draw, so it must not be a GET (prefetch, link previews, CSRF).
@@ -61,7 +72,7 @@ drawRoutes.post("/api/groups/:id/giftee", async (c) => {
   const [, , asg, items] = await DB.batch<any>([
     DB.prepare(`UPDATE group_members SET opened_match_at = COALESCE(opened_match_at, ?3) WHERE group_id = ?1 AND user_id = ?2 AND ${mine}`).bind(gid, uid, c.var.deps.now().toISOString()),
     DB.prepare(`UPDATE groups SET draw_state = 'locked' WHERE id = ?1 AND draw_state = 'drawn' AND EXISTS (SELECT 1 FROM assignments WHERE group_id = ?1 AND santa_id = ?2)`).bind(gid, uid),
-    DB.prepare("SELECT a.giftee_id id, u.name, a.handed_on_at, a.sent_at, a.hint_on_send, a.received_at, a.received_note, k.about, k.allergies, k.please_no, k.address, gm.team FROM assignments a JOIN users u ON u.id = a.giftee_id LEFT JOIN member_cards k ON k.group_id = a.group_id AND k.user_id = a.giftee_id LEFT JOIN group_members gm ON gm.group_id = a.group_id AND gm.user_id = a.giftee_id WHERE a.group_id = ?1 AND a.santa_id = ?2").bind(gid, uid),
+    DB.prepare("SELECT a.giftee_id id, u.name, a.handed_on_at, a.sent_at, a.hint_on_send, a.received_at, a.received_note, k.about, k.allergies, k.please_no, k.address, gm.team, gm.country FROM assignments a JOIN users u ON u.id = a.giftee_id LEFT JOIN member_cards k ON k.group_id = a.group_id AND k.user_id = a.giftee_id LEFT JOIN group_members gm ON gm.group_id = a.group_id AND gm.user_id = a.giftee_id WHERE a.group_id = ?1 AND a.santa_id = ?2").bind(gid, uid),
     DB.prepare("SELECT w.id, w.title, w.link, w.price, w.notes, c.item_id IS NOT NULL buyingByMe FROM wishlist_items w LEFT JOIN claims c ON c.item_id = w.id AND c.santa_id = ?2 WHERE w.group_id = ?1 AND w.user_id = (SELECT giftee_id FROM assignments WHERE group_id = ?1 AND santa_id = ?2) ORDER BY w.created_at, w.id").bind(gid, uid),
   ]);
   const a = asg.results[0];
@@ -76,7 +87,7 @@ drawRoutes.post("/api/groups/:id/giftee", async (c) => {
   return c.json({
     handedOn: !!a.handed_on_at,
     giftee: {
-      id: a.id, name: a.name, team: a.team,
+      id: a.id, name: a.name, team: a.team, country: a.country,
       card: { about: a.about ?? "", allergies: a.allergies ?? "", pleaseNo: a.please_no ?? "", address: a.address ?? null },
       wishlist: items.results.map((w: any) => ({ ...w, buyingByMe: !!w.buyingByMe })),
     },

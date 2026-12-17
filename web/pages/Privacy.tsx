@@ -8,7 +8,7 @@ const SEES: [string, string][] = [
   ["Your email", "The admins of a group you ask to join, with your name, so they know who is asking. Nobody else in the group."],
   ["Who drew whom", "Nobody until the reveal, not even the organizer. Only your Santa knows you are their giftee, and you find out early only by guessing them. After the reveal you see your own Santa, and in party groups everyone sees all the pairs. If a Santa chose to stay secret, they aren't shown and neither is the full list. Some groups have no reveal."],
   ["Your wishlist, about me and allergies", "You and your Santa, plus your project mates or the whole group if you choose to share your card. An admin can also open all cards to the whole group; your card says so when they do, and still says when after they close them."],
-  ["Your address", "You and your Santa, plus your project mates or the whole group if you choose to share your card. An admin can also open all cards to the whole group, addresses included. In remote groups, admins also see who hasn't added one."],
+  ["Your country and address", "You and your Santa, plus your project mates or the whole group if you choose to share your card. An admin can also open all cards to the whole group, addresses included. Until the reveal, admins also see who still has a required detail missing."],
   ["Who is buying something on your wishlist", "Only the Santa buying it. Never you."],
   ["Sitting out", "Only you. In party groups, the list of pairs after the reveal shows who took part."],
   ["People you'd rather not draw", "Only you."],
@@ -35,9 +35,9 @@ export function Privacy() {
           <h2>What we store</h2>
           <ul className="grid gap-2 m-0 pl-5 list-disc">
             <li>From Google sign-in: your name, your email and Google's ID for your account.</li>
-            <li>Your card: projects, team, wishlist, about me, allergies, "please no" and your delivery address.</li>
+            <li>Your card: projects, team, wishlist, about me, allergies, "please no", your country (India or the United States) and your delivery address.</li>
             <li>Your choices: who can see your card, sitting out, people you'd rather not draw, and your game and reveal settings.</li>
-            <li>Your groups: when you asked to join and when you joined, who you were matched with, and whether you opened your match.</li>
+            <li>Your groups: the country you gave when you asked to join, when you asked to join and when you joined, who you were matched with, and whether you opened your match.</li>
             <li>What you do there: hints, messages, guesses and reports, gifts you plan to buy, gift status, thank-you notes and budget votes.</li>
             <li>When you accepted the terms, and when your sign-ins end.</li>
           </ul>

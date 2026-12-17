@@ -8,6 +8,7 @@ type Request = { userId: string; name: string; email: string; requestedAt: strin
 
 const APPROVE_ERR: Record<string, string> = {
   group_full: "The group is full (100 people).",
+  country_missing: "They asked before choosing a country. Ask them to withdraw their request and ask again.",
   conflict: "Something changed in the group. Try again.",
 };
 const when = (iso: string) => new Date(iso).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" });

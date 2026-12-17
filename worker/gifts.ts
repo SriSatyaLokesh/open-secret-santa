@@ -7,6 +7,13 @@ import { requirePermission } from "./rbac";
 /** When a group's late window opens: its stored `late_at`, else 48h before the reveal (in-person groups, and rows seeded without one). */
 export const LATE_AT = "COALESCE(late_at, strftime('%Y-%m-%dT%H:%M:%fZ', reveal_at, '-48 hours'))";
 
+/**
+ * Holds for a `group_members m` row whose required details are missing: a country, and in a remote group an address.
+ * Never holds for someone sitting out, so nothing built on it shows who that is. The one definition: the draw, the board and card progress all use it.
+ */
+export const MISSING = "(m.sat_out = 0 AND (m.country IS NULL OR ((SELECT group_type FROM groups WHERE id = m.group_id) = 'remote' " +
+  "AND trim(coalesce((SELECT address FROM member_cards WHERE group_id = m.group_id AND user_id = m.user_id), '')) = '')))";
+
 export type GiftState = "not_sent" | "sent" | "received" | "confirmed";
 export const giftState = (r: { sent_at: string | null; received_at: string | null }): GiftState =>
   r.received_at ? (r.sent_at ? "confirmed" : "received") : r.sent_at ? "sent" : "not_sent";
@@ -79,17 +86,17 @@ gifts.post("/api/groups/:id/backup-request", async (c) => {
 // Who has opened is a count only, never names.
 gifts.get("/api/groups/:id/board", requirePermission("board:read"), async (c) => {
   const [gid, DB] = [c.req.param("id"), c.env.DB];
-  const g = (await DB.prepare(`SELECT ${LATE_AT} late_at, group_type = 'remote' AND draw_state <> 'revealed' remote FROM groups WHERE id = ?`).bind(gid).first<{ late_at: string; remote: number }>())!;
+  const g = (await DB.prepare(`SELECT ${LATE_AT} late_at, draw_state = 'revealed' revealed FROM groups WHERE id = ?`).bind(gid).first<{ late_at: string; revealed: number }>())!;
   const [m, a, needsBackup, missing] = await DB.batch<any>([
     DB.prepare("SELECT count(*) joined, coalesce(sum(sat_out), 0) sittingOut, coalesce(sum(sat_out = 0 AND opened_match_at IS NOT NULL), 0) opened FROM group_members WHERE group_id = ?").bind(gid),
     DB.prepare("SELECT coalesce(sum(sent_at IS NOT NULL), 0) sent, coalesce(sum(received_at IS NOT NULL), 0) received, coalesce(sum(sent_at IS NOT NULL AND received_at IS NOT NULL), 0) confirmed, coalesce(sum(received_at IS NULL), 0) unreceived FROM assignments WHERE group_id = ?").bind(gid),
     DB.prepare("SELECT u.id, u.name FROM assignments a JOIN users u ON u.id = a.giftee_id WHERE a.group_id = ? AND a.backup_needed = 1 AND a.received_at IS NULL AND a.giftee_id <> ? ORDER BY u.name").bind(gid, c.var.user.id),
-    // Names only, sitters included so the list doesn't show who sits out; never the address itself.
-    DB.prepare("SELECT u.id, u.name FROM group_members m JOIN users u ON u.id = m.user_id LEFT JOIN member_cards k ON k.group_id = m.group_id AND k.user_id = m.user_id WHERE m.group_id = ? AND trim(coalesce(k.address, '')) = '' ORDER BY u.name").bind(gid),
+    // Names only, never what is missing or the details themselves.
+    DB.prepare(`SELECT u.id, u.name FROM group_members m JOIN users u ON u.id = m.user_id WHERE m.group_id = ? AND ${MISSING} ORDER BY u.name`).bind(gid),
   ]);
   const { unreceived, ...counts } = a.results[0];
   const windowOpen = isOverdue(g.late_at, null, c.var.deps.now());
-  return c.json({ ...m.results[0], ...counts, overdue: windowOpen ? unreceived : 0, needsBackup: windowOpen ? needsBackup.results : [], ...(g.remote ? { missingAddress: missing.results } : {}) });
+  return c.json({ ...m.results[0], ...counts, overdue: windowOpen ? unreceived : 0, needsBackup: windowOpen ? needsBackup.results : [], ...(g.revealed ? {} : { missingDetails: missing.results }) });
 });
 
 gifts.post("/api/groups/:id/reveal", requirePermission("reveal:run"), async (c) => {

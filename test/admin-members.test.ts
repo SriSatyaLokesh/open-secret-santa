@@ -43,7 +43,7 @@ describe("admin members", () => {
     await api(t.m[0], "PUT", `/api/groups/${t.id}/me`, { projects: [p.body.id], card: { about: "hi", address: "somewhere" } });
     await api(t.m[0], "POST", `/api/groups/${t.id}/wishlist`, { title: "socks" });
     const by = Object.fromEntries((await list(t)).body.map((x: any) => [x.name, x.cardParts]));
-    expect(by).toEqual({ Admin: 0, M1: 4 });
+    expect(by).toEqual({ Admin: 1, M1: 4 }); // the country is all an in-person group needs
   });
 
   it("admin removes a member before the draw", async () => {

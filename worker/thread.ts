@@ -34,17 +34,18 @@ async function pair(c: Context<G>, as: string) {
 const check = (c: Context, a: any) =>
   a.s === "open" ? fail(c, 409, "not_ready", "The draw has not happened yet") : !a.id ? notFound(c) : null;
 
-/** Guess cap: guessCap of the size of the giftee's closest circle among participants (project and team, then project, then team), else participants_at_draw - 1. */
+/** Guess cap: guessCap of the size of the giftee's closest circle among participants (project and team, then project, then team), else participants_at_draw - 1. Only people who can be their Santa count: with two countries in the group, those in the giftee's. */
 async function cap(c: Context<G>, giftee: string, p: number) {
   const projects: Record<string, string[]> = {};
   const teams: Record<string, string> = {};
   const gid = c.req.param("id");
   const { results } = await c.env.DB.prepare("SELECT mp.project_id p, mp.user_id u FROM member_projects mp JOIN group_members m ON m.group_id = mp.group_id AND m.user_id = mp.user_id WHERE mp.group_id = ? AND m.sat_out = 0").bind(gid).all<{ p: string; u: string }>();
   for (const r of results) (projects[r.p] ??= []).push(r.u);
-  const members = (await c.env.DB.prepare("SELECT user_id u, team t FROM group_members WHERE group_id = ? AND sat_out = 0").bind(gid).all<{ u: string; t: string | null }>()).results;
-  for (const r of members) if (r.t) teams[r.u] = r.t;
-  const circle = circles(giftee, { participants: members.map((r) => r.u), projects, neverPair: [], teams }).find((x) => x.size);
-  return guessCap(circle?.size || p - 1);
+  const members = (await c.env.DB.prepare("SELECT user_id u, team t, coalesce(country <> (SELECT country FROM group_members WHERE group_id = ?1 AND user_id = ?2), 0) abroad FROM group_members WHERE group_id = ?1 AND sat_out = 0").bind(gid, giftee).all<{ u: string; t: string | null; abroad: number }>()).results;
+  const near = members.filter((r) => !r.abroad);
+  for (const r of near) if (r.t) teams[r.u] = r.t;
+  const circle = circles(giftee, { participants: near.map((r) => r.u), projects, neverPair: [], teams }).find((x) => x.size);
+  return guessCap(circle?.size || (near.length < members.length ? near.length : p) - 1);
 }
 
 thread.get("/api/groups/:id/thread", async (c) => {

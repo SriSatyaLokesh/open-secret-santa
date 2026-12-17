@@ -76,7 +76,7 @@ export function Settings({ group, reload }: TabProps) {
           : !remote && <p id="s-tz-help" className="small -mt-2">{none ? "The game ends at 9:00 am on the exchange date in this time zone." : "Names are revealed at 9:00 am on the exchange date in this time zone."}</p>}
         <label className="sw"><span className="sw__t">Hint &amp; Guess<small>Anonymous hints and guessing between each Santa and giftee.</small></span>
           <input type="checkbox" role="switch" name="gameOn" defaultChecked={group.gameOn} /></label>
-        <label className="sw"><span className="sw__t">Open all cards to the group<small>Everyone sees everyone's wishlist, about me, allergies and address, whatever each person chose. Addresses already saved show right away, so tell your group first. Turn it off to go back to their own choices.</small></span>
+        <label className="sw"><span className="sw__t">Open all cards to the group<small>Everyone sees everyone's wishlist, about me, allergies, country and address, whatever each person chose. Addresses already saved show right away, so tell your group first. Turn it off to go back to their own choices.</small></span>
           <input type="checkbox" role="switch" name="openCards" defaultChecked={group.openCards} /></label>
         <RevealMode key={`${group.revealMode}-${drawn}`} value={group.revealMode} drawn={drawn} />
         <ThemePicker key={group.theme} value={group.theme} />

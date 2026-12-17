@@ -84,9 +84,9 @@ describe("teams", () => {
   it("a team is one more card part for the admin's progress list", async () => {
     const g = await group(2);
     const parts = async () => (await api(g.admin, "GET", `/api/groups/${g.id}/admin/members`, undefined, deps)).body.find((x: any) => x.id === g.members[1].id).cardParts;
-    expect(await parts()).toBe(0);
+    expect(await parts()).toBe(1); // their country
     await put(g.members[1], g.id, { team: "Data" });
-    expect(await parts()).toBe(1);
+    expect(await parts()).toBe(2);
   });
 
   it("another group's custom team is not listed", async () => {

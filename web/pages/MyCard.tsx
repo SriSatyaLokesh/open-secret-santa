@@ -2,7 +2,7 @@ import { Pencil } from "lucide-react";
 import { useEffect, useState, type Dispatch, type FormEvent, type ReactNode, type SetStateAction } from "react";
 import { flushSync } from "react-dom";
 import { useNavigate } from "react-router-dom";
-import { api, ApiError, capMessage, fmtDate, loadTrouble, inr, range, said, type Me, type Poll } from "../api";
+import { api, ApiError, capMessage, COUNTRY, type Country, fmtDate, loadTrouble, inr, range, said, type Me, type Poll } from "../api";
 import { GiftTag } from "../components/GiftTag";
 import { todayIn } from "../lib/dates";
 import { linkHost, SELECT } from "../lib/utils";
@@ -22,7 +22,7 @@ import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 
 type Item = { id: string; title: string; link: string | null; price: number | null; notes: string };
 type Card = { about: string; allergies: string; pleaseNo: string; address: string };
-type MyData = { projects: string[]; team: string | null; teams: string[]; card: Card; wishlist: Item[]; neverPair: string[]; sitOut: boolean; gameOptOut: boolean; leaderboardOptIn: boolean; keepSecret: boolean; cardShare: Share };
+type MyData = { country: Country | null; projects: string[]; team: string | null; teams: string[]; card: Card; wishlist: Item[]; neverPair: string[]; sitOut: boolean; gameOptOut: boolean; leaderboardOptIn: boolean; keepSecret: boolean; cardShare: Share };
 type Share = "santa" | "projects" | "group";
 type Named = { id: string; name: string };
 type MyGift = { state: "not_sent" | "sent" | "received" | "confirmed"; hintOnSend: string | null; receivedAt: string | null; overdue: boolean; canRequestBackup: boolean };
@@ -92,11 +92,21 @@ function CardForm({ me, mine, projects: allProjects, members, gift, group, locke
   const sharedWith: Share = group.openCards ? "group" : share; // an admin's switch wins; the member's own choice is kept
   const [satOut, setSatOut] = useState(mine.sitOut); // as saved, for the note under the heading
   const remote = group.groupType === "remote";
-  const [hasAddress, setHasAddress] = useState(!!mine.card.address.trim()); // as saved, for the notice
+  const [saved, setSaved] = useState({ country: mine.country, address: !!mine.card.address.trim() }); // as saved, for the notice and the lock
+  const [picked, setPicked] = useState<Country | "">(mine.country ?? "");
+  const [tried, setTried] = useState(false); // a save was stopped by a missing required detail
+  const fixed = locked ? saved.country : null; // from the draw on, a saved country can't change
+  const country = fixed ?? picked;
+  const out = locked ? satOut : flags.sitOut;
+  const required = !out && group.drawState !== "revealed";
+  const noCountry = required && !country;
+  const noAddress = required && remote && !card.address.trim();
   const [wish, setWish] = useState(mine.wishlist);
   const [open, setOpen] = useState("projects");
   const [status, setStatus] = useState<"" | "dirty" | "saving" | "saved" | "error">("");
   const [saveError, setSaveError] = useState("");
+
+  const missing = [!saved.country && "country", remote && !saved.address && "address"].filter(Boolean).join(" and ");
 
   const dirty = <T,>(set: (v: T) => void) => (v: T) => { set(v); setStatus("dirty"); };
   const field = (k: keyof Card) => ({
@@ -105,21 +115,27 @@ function CardForm({ me, mine, projects: allProjects, members, gift, group, locke
   });
 
   const save = async () => {
+    if (noCountry || noAddress) {
+      setTried(true);
+      goTo("address", noCountry ? "#country" : "#address");
+      return;
+    }
     setStatus("saving");
     try {
       await api("PUT", `/api/groups/${gid}/me`, {
-        card, cardShare: share, gameOptOut: flags.gameOptOut, leaderboardOptIn: flags.leaderboardOptIn,
+        card, ...(country && { country }), cardShare: share, gameOptOut: flags.gameOptOut, leaderboardOptIn: flags.leaderboardOptIn,
         // Only when changed: after the reveal it is refused.
         ...(flags.keepSecret !== mine.keepSecret && group.drawState !== "revealed" && { keepSecret: flags.keepSecret }),
         // Locked after the draw; sending them would be refused.
         ...(!locked && { projects, team, neverPair: never, sitOut: flags.sitOut }),
       });
       if (!locked) setSatOut(flags.sitOut);
-      setHasAddress(!!card.address.trim());
+      setSaved({ country: country || null, address: !!card.address.trim() });
+      setTried(false);
       setStatus("saved");
     } catch (e) {
       if (e instanceof ApiError && e.code === "group_locked") {
-        setSaveError("The draw has run, so projects, team, never-pair and sitting out are now locked. Your other changes are still here, so save again to keep them.");
+        setSaveError("The draw has run, so projects, team, never-pair, sitting out and your country are now locked. Your other changes are still here, so save again to keep them.");
         reloadGroup();
       } else setSaveError(e instanceof ApiError && e.code === "invalid_input" ? `Check your card: ${e.message}.` : e instanceof ApiError && e.code !== "network" ? "Something went wrong on our side. Nothing you typed is lost. Try again." : "We couldn't reach the server. Nothing you typed is lost.");
       setStatus("error");
@@ -132,16 +148,33 @@ function CardForm({ me, mine, projects: allProjects, members, gift, group, locke
     ["wish", "Wishlist", "santa", <Wishlist key="w" gid={gid} wish={wish} setWish={setWish} budget={`${inr(group.budgetMin)} to ${inr(group.budgetMax)}`} />, wish.length > 0],
     ["about", "About me, allergies, please no", "santa", (
       <div key="a" className="grid gap-4">
-        <div className="grid gap-1 min-w-0"><Label htmlFor="about">About me</Label><Textarea {...field("about")} placeholder="Sizes, favourite things, what makes you smile" /></div>
-        <div className="grid gap-1 min-w-0"><Label htmlFor="allergies">Allergies</Label><Input {...field("allergies")} placeholder="Anything your Santa must avoid" aria-describedby="al-help" />
-          <p id="al-help" className="text-sm text-muted">Optional. Only what a gift-giver needs to know.</p></div>
-        <div className="grid gap-1 min-w-0"><Label htmlFor="pleaseNo">Please no</Label><Input {...field("pleaseNo")} placeholder="Things you would rather not get" aria-describedby="pn-help" />
+        <div className="grid gap-1 min-w-0"><Label htmlFor="about">About me (optional)</Label><Textarea {...field("about")} placeholder="Sizes, favourite things, what makes you smile" /></div>
+        <div className="grid gap-1 min-w-0"><Label htmlFor="allergies">Allergies (optional)</Label><Input {...field("allergies")} placeholder="Anything your Santa must avoid" aria-describedby="al-help" />
+          <p id="al-help" className="text-sm text-muted">Only what a gift-giver needs to know.</p></div>
+        <div className="grid gap-1 min-w-0"><Label htmlFor="pleaseNo">Please no (optional)</Label><Input {...field("pleaseNo")} placeholder="Things you would rather not get" aria-describedby="pn-help" />
           <p id="pn-help" className="text-sm text-muted">Shown to your Santa in red before they buy.</p></div>
       </div>
     ), !!(card.about || card.allergies || card.pleaseNo)],
-    ["address", "Address", "santa", (
-      <div key="ad" className="grid gap-1 min-w-0"><Label htmlFor="address">Where should a gift be sent?</Label>
-        <Textarea {...field("address")} placeholder={remote ? "Where your Santa should ship your gift" : "Optional, add it only if gifts will be posted"} autoComplete="street-address" aria-describedby="ad-help" />
+    ["address", "Country and address", "santa", (
+      <div key="ad" className="grid gap-4">
+        {out && group.drawState !== "revealed" && <p className="small">You can leave these empty while you sit out.{remote && " If others can see your card, an empty address can show that you're sitting out."}</p>}
+        <div className="grid gap-1 min-w-0">
+          {fixed ? <><p className="text-sm text-ink-2">Country</p><p className="font-semibold mb-1">{COUNTRY[fixed]}</p><Lock /></> : (
+            <>
+              <Label htmlFor="country">Country ({required ? "required" : "optional"})</Label>
+              <select id="country" className={`${SELECT} aria-[invalid=true]:border-error`} value={picked} required={required} autoComplete="country" aria-invalid={tried && noCountry} aria-describedby={tried && noCountry ? "co-err co-help" : "co-help"}
+                onChange={(e) => dirty(setPicked)(e.target.value as Country)}>
+                <option value="" disabled>Choose a country</option>
+                {Object.entries(COUNTRY).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+              </select>
+              {tried && noCountry && <p id="co-err" className="err-text">Choose your country.</p>}
+              <p id="co-help" className="text-sm text-muted">{locked ? "Names are drawn, so you can't change this once it's saved." : "People are only matched within the same country. It's fixed once names are drawn."}</p>
+            </>
+          )}
+        </div>
+      <div className="grid gap-1 min-w-0"><Label htmlFor="address">Address ({required && remote ? "required" : "optional"})</Label>
+        <Textarea {...field("address")} className="aria-[invalid=true]:border-error" placeholder={remote ? "Where your Santa should ship your gift" : "Add it only if gifts will be posted"} autoComplete="street-address" required={required && remote} aria-invalid={tried && noAddress} aria-describedby={tried && noAddress ? "ad-err ad-help" : "ad-help"} />
+        {tried && noAddress && <p id="ad-err" className="err-text">Add your address.</p>}
         <p id="ad-help" className="text-sm text-muted">It is deleted 30 days after the reveal.{!group.openCards && " An admin can open all cards to the group, addresses included."}</p>
         {group.openCards ? <p className="lock mt-3" role="note">An admin opened all cards to the group, so everyone in it can see your card and wishlist.</p> : <fieldset className="grid min-w-0 mt-3" aria-describedby="cs-help">
           <legend className="font-semibold mb-1">Who can see your card and wishlist</legend>
@@ -151,8 +184,8 @@ function CardForm({ me, mine, projects: allProjects, members, gift, group, locke
             </label>
           ))}
           <p id="cs-help" className="text-sm text-muted">Your Santa always can. Project mates are members who picked one of your projects. An admin can open all cards to the group, whatever you pick here.</p>
-        </fieldset>}</div>
-    ), !!card.address],
+        </fieldset>}</div></div>
+    ), out || (!!country && (!remote || !!card.address.trim()))],
   ];
   const neverPart: [string, string, Who, ReactNode, null] = ["never", "Never pair with", "me",
     <NeverPair key="n" others={members.filter((m) => m.id !== me.id)} picked={never} setPicked={dirty(setNever)} locked={locked} />, null];
@@ -195,7 +228,7 @@ function CardForm({ me, mine, projects: allProjects, members, gift, group, locke
         <ul>
           {all.map(([k, t, who, , ok]) => (
             <li key={k}><button type="button" onClick={() => goTo(k)} aria-current={open === k ? "true" : undefined}>
-              <Tick on={ok} /><span>{railName(k, t)}{side(k, who) && <small>{side(k, who)}</small>}{ok !== null && <span className="sr-only">{ok ? ", filled in" : ", not filled in"}</span>}</span>
+              <Tick on={ok} /><span>{railName(k, t)}{k === "address" && required && <small>Required</small>}{side(k, who) && <small>{side(k, who)}</small>}{ok !== null && <span className="sr-only">{ok ? ", filled in" : ", not filled in"}</span>}</span>
             </button></li>
           ))}
         </ul>
@@ -203,7 +236,7 @@ function CardForm({ me, mine, projects: allProjects, members, gift, group, locke
       <div className="head grid gap-2">
         <h1>My card</h1>
         {satOut && <p className="lock" role="note">{locked ? "You sat this one out, so you're not in the draw." : "You're sitting this one out. You won't be in the draw."}</p>}
-        <p className="muted">{done} of {parts.length} parts filled in. All are optional.</p>
+        <p className="muted">{done} of {parts.length} parts filled in. {!required ? "All are optional." : remote ? "Country and address are required. Everything else is optional." : "Your country is required. Everything else is optional."}</p>
         <div className="meter" role="progressbar" aria-valuemin={0} aria-valuemax={parts.length} aria-valuenow={done} aria-label="Card progress">
           <i style={{ transform: `scaleX(${done / parts.length})` }} />
         </div>
@@ -213,7 +246,7 @@ function CardForm({ me, mine, projects: allProjects, members, gift, group, locke
         {group.openCards && (
           <Alert role="region" aria-labelledby="open-h">
             <h2 id="open-h" className="text-md">Everyone in the group can see your card</h2>
-            <p className="muted">An admin opened all cards. That includes your wishlist, about me, allergies and address, whatever you chose before. Clear anything you'd rather not show, then save. Your Santa won't see it either.</p>
+            <p className="muted">An admin opened all cards. That includes your wishlist, about me, allergies, country and address, whatever you chose before. You can clear anything optional, then save. Your Santa won't see it either.{required && remote && (locked ? " Your address has to stay until the reveal, so your gift can reach you." : " To clear your address, sit this one out first.")}</p>
           </Alert>
         )}
         {!group.openCards && group.cardsOpenedAt && (
@@ -224,11 +257,11 @@ function CardForm({ me, mine, projects: allProjects, members, gift, group, locke
           <div className="alert" role="alert"><p><strong>Your card did not save.</strong> {saveError}</p>
             <Button type="button" variant="secondary" size="sm" onClick={save}>Try saving again</Button></div>
         )}
-        {remote && !hasAddress && group.drawState !== "revealed" && (
+        {required && missing && (
           <Alert role="region" aria-labelledby="addr-h">
-            <h2 id="addr-h" className="text-md">Add your address so your gift can reach you</h2>
-            <p className="muted">{group.openCards ? "Everyone in the group will see it, because an admin opened all cards." : "Only your Santa sees it, unless you share your card or an admin opens all cards to the group."}</p>
-            <Button type="button" variant="secondary" size="sm" onClick={() => goTo("address", "#address")}>Add my address</Button>
+            <h2 id="addr-h" className="text-md">Add your {missing}</h2>
+            <p className="muted">{remote ? "Your gift can't reach you without it." : locked ? "" : "Names can only be drawn once everyone has chosen one."} {group.openCards ? "Everyone in the group will see it, because an admin opened all cards." : "Only your Santa sees it, unless you share your card or an admin opens all cards to the group."}</p>
+            <Button type="button" variant="secondary" size="sm" onClick={() => goTo("address", noCountry ? "#country" : "#address")}>Add my {missing}</Button>
           </Alert>
         )}
         {gift && <Received gid={gid} gift={gift} remote={remote} wrapped={remote && group.drawState !== "revealed" && todayIn(group.timezone) < group.exchangeDate ? `Keep it wrapped until ${fmtDate(group.exchangeDate)}.` : ""} reload={reloadGift} />}
@@ -236,13 +269,13 @@ function CardForm({ me, mine, projects: allProjects, members, gift, group, locke
           {all.map(([k, t, who, body, ok]) => (
             <details key={k} id={`sec-${k}`} className="acc" open={open === k}
               onToggle={(e) => { const o = e.currentTarget.open; setOpen((cur) => (o ? k : cur === k ? "" : cur)); }}>
-              <summary><Tick on={ok} /><h2>{t}</h2>{ok !== null && <span className="sr-only">{ok ? "Filled in" : "Not filled in"}</span>}{side(k, who) && <small>{side(k, who)}</small>}</summary>
+              <summary><Tick on={ok} /><h2>{t}{k === "address" && required && <span className="small block">Required</span>}</h2>{ok !== null && <span className="sr-only">{ok ? "Filled in" : "Not filled in"}</span>}{side(k, who) && <small>{side(k, who)}</small>}</summary>
               <div className="acc__body">{who && <p className={`priv ${who === "me" ? "priv--me" : ""}`}>{sees(who)}</p>}{body}</div>
             </details>
           ))}
         </div>
         <div className="savebar">
-          <span aria-live="polite">{status === "saved" ? "Saved just now" : status === "saving" ? "Saving…" : "Changes save when you press the button"}</span>
+          <span aria-live="polite">{tried && (noCountry || noAddress) ? "Not saved. A required detail is missing." : status === "saved" ? "Saved just now" : status === "saving" ? "Saving…" : "Changes save when you press the button"}</span>
           <Button type="button" size="sm" className="flex-none whitespace-nowrap" onClick={save} disabled={status === "saving"}>Save my card</Button>
         </div>
         <Leave group={group} members={members} satOut={satOut} />

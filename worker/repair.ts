@@ -29,7 +29,8 @@ export async function repairStatements(DB: D1Database, gid: string, uid: string,
   if (!sx && !xg) return [];
   const S = sx?.santa_id, G = xg?.giftee_id;
   if (sx && xg && S && G && S !== G && !settled(sx) && !settled(xg)) {
-    const blocked = await s("SELECT 1 x FROM assignments WHERE group_id = ?1 AND santa_id = ?3 AND giftee_id = ?2 UNION ALL SELECT 1 FROM never_pair WHERE group_id = ?1 AND ((user_id = ?2 AND other_id = ?3) OR (user_id = ?3 AND other_id = ?2))", gid, S, G).first();
+    // Two different countries (a country not set yet, in a group drawn before there were any, is no obstacle) are as good as a never-pair.
+    const blocked = await s("SELECT 1 x FROM assignments WHERE group_id = ?1 AND santa_id = ?3 AND giftee_id = ?2 UNION ALL SELECT 1 FROM never_pair WHERE group_id = ?1 AND ((user_id = ?2 AND other_id = ?3) OR (user_id = ?3 AND other_id = ?2)) UNION ALL SELECT 1 WHERE (SELECT count(DISTINCT country) FROM group_members WHERE group_id = ?1 AND user_id IN (?2, ?3)) = 2", gid, S, G).first();
     if (!blocked)
       return [
         s("DELETE FROM assignments WHERE id = ? AND santa_id = ? AND sent_at IS NULL AND received_at IS NULL", sx.id, S),
@@ -38,7 +39,7 @@ export async function repairStatements(DB: D1Database, gid: string, uid: string,
         // UNIQUE (group_id, santa_id) and UNIQUE (group_id, giftee_id) stop a racing splice and this insert both claiming S or G.
         // handed_on_at only if S has already seen X (R2): a Santa who never opened just sees G as their match.
         s("INSERT INTO assignments (id, group_id, santa_id, giftee_id, handed_on_at) SELECT ?1, ?2, ?3, CASE WHEN NOT EXISTS (SELECT 1 FROM assignments WHERE id IN (?5, ?6) OR (group_id = ?2 AND santa_id = ?4 AND giftee_id = ?3)) " +
-          "AND (SELECT count(*) FROM group_members WHERE group_id = ?2 AND user_id IN (?3, ?4)) = 2 " +
+          "AND (SELECT count(*) FROM group_members WHERE group_id = ?2 AND user_id IN (?3, ?4)) = 2 AND (SELECT count(DISTINCT country) FROM group_members WHERE group_id = ?2 AND user_id IN (?3, ?4)) < 2 " +
           "AND NOT EXISTS (SELECT 1 FROM assignments WHERE group_id = ?2 AND id NOT IN (?5, ?6) AND (santa_id = ?8 OR giftee_id = ?8)) THEN ?4 END, " +
           "CASE WHEN EXISTS (SELECT 1 FROM group_members WHERE group_id = ?2 AND user_id = ?3 AND opened_match_at IS NOT NULL) THEN ?7 END",
           crypto.randomUUID(), gid, S, G, sx.id, xg.id, now.toISOString(), uid),

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
-import { api, ApiError, hasLink, loadTrouble, fmtDate, inr } from "../api";
+import { api, ApiError, COUNTRY, type Country, hasLink, loadTrouble, fmtDate, inr } from "../api";
 import { daysUntil } from "../components/Countdown";
 import { GiftTag } from "../components/GiftTag";
 import { sendBy, todayIn } from "../lib/dates";
@@ -18,7 +18,7 @@ type Item = { id: string; title: string; link: string | null; price: number | nu
 type GiftState = "not_sent" | "sent" | "received" | "confirmed";
 type Data = { giftee: null; reason: "giftee_left" } | {
   handedOn: boolean;
-  giftee: { id: string; name: string; team: string | null; card: { about: string; allergies: string; pleaseNo: string; address: string | null }; wishlist: Item[] };
+  giftee: { id: string; name: string; team: string | null; country: Country | null; card: { about: string; allergies: string; pleaseNo: string; address: string | null }; wishlist: Item[] };
   gift: { state: GiftState; sentAt: string | null; hintOnSend: string | null; receivedAt: string | null; receivedNote: string | null; overdue: boolean };
 };
 
@@ -155,7 +155,7 @@ export function Giftee({ group }: TabProps) {
             <section className="grid gap-2"><h2>Where to send it</h2>
               <p className="[overflow-wrap:anywhere] whitespace-pre-line">{g.card.address || (remote && group.drawState !== "revealed"
                 ? <span className="block measure">No address yet. The organizer can see who's missing one and can remind them, so you don't need to ask.</span>
-                : <span className="muted">No address given.{!remote && " Hand it over on the day."}</span>)}</p>
+                : <span className="muted">No address given.{!remote && " Hand it over on the day."}</span>)}{g.country && <span className="block">{COUNTRY[g.country]}</span>}</p>
               {g.card.address && !group.openCards && <p className="small">Keep this address to yourself.</p>}
             </section>
           </>

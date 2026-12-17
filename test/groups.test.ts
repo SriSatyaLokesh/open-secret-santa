@@ -118,7 +118,7 @@ describe("groups", () => {
     expect((await api(admin, "GET", `/api/groups/${id}/me`)).body).toEqual({
       projects: [p], card: { about: "hi", allergies: "nuts", pleaseNo: "socks", address: "Home" }, wishlist: [],
       neverPair: [u.id], sitOut: true, gameOptOut: true, leaderboardOptIn: true, keepSecret: false, cardShare: "santa",
-      team: null, teams: ["Backend", "Data", "DevOps", "Frontend", "Product"],
+      country: "IN", team: null, teams: ["Backend", "Data", "DevOps", "Frontend", "Product"],
     });
     await api(admin, "PUT", `/api/groups/${id}/me`, { projects: [], neverPair: [], card: { about: "x" } });
     const me = (await api(admin, "GET", `/api/groups/${id}/me`)).body;

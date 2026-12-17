@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
-import { api, ApiError, fmtDate, inr, loadTrouble } from "../api";
+import { api, ApiError, COUNTRY, fmtDate, inr, loadTrouble } from "../api";
 import { Countdown } from "../components/Countdown";
 import { GiftTag } from "../components/GiftTag";
 import { TYPE_LINE } from "../components/GroupType";
@@ -10,7 +10,9 @@ import { useGroupTheme, type ThemeValue } from "../components/ThemePicker";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Label } from "@/components/ui/label";
 import { BackButton } from "../components/BackButton";
+import { SELECT } from "../lib/utils";
 import { Skeleton } from "@/components/ui/skeleton";
 import type { Group } from "./Group";
 
@@ -52,6 +54,8 @@ function InviteStep({ code }: { code: string }) {
   const [error, setError] = useState<string | null>(null);
   const [refused, setRefused] = useState<ApiError | null>(null); // a late join the server turned down, in its own words
   const [busy, setBusy] = useState(false);
+  const [country, setCountry] = useState("");
+  const [noCountry, setNoCountry] = useState(false);
   const navigate = useNavigate();
   const load = () => {
     setError(null);
@@ -65,10 +69,16 @@ function InviteStep({ code }: { code: string }) {
 
   const path = `/api/join/${encodeURIComponent(code)}`;
   const join = async () => {
+    if (!country) {
+      setError(null);
+      setNoCountry(true);
+      document.getElementById("country")?.focus();
+      return;
+    }
     setBusy(true);
     setRefused(null);
     try {
-      const r = await api<{ id?: string; pending?: boolean }>("POST", path);
+      const r = await api<{ id?: string; pending?: boolean }>("POST", path, { country });
       if (r.id) return navigate(`/g/${encodeURIComponent(r.id)}`, { replace: true });
       setG({ ...g!, pending: true });
     } catch (e) {
@@ -126,7 +136,7 @@ function InviteStep({ code }: { code: string }) {
           <div className={remote ? "max-[520px]:col-span-2" : undefined}><dt>{remote ? "Gifts opened" : "Exchange date"}</dt><dd>{fmtDate(g.exchangeDate)}</dd><dd className="small font-medium">(<Countdown date={g.exchangeDate} />)</dd></div>
           {remote && <div className="max-[520px]:col-span-2"><dt>{g.revealMode === "none" ? "Game ends" : "Santas revealed"}</dt><dd>From {fmtDate(g.revealDate!)}</dd><dd className="small font-medium">When the organizer approves</dd></div>}
           <div className="col-span-2"><dt>Reveal</dt><dd className="small font-medium">{REVEAL_LINE[g.revealMode]}</dd></div>
-          {g.openCards && <div className="col-span-2"><dt>Cards</dt><dd className="small font-medium">Open to everyone in the group, including your wishlist and address</dd></div>}
+          {g.openCards && <div className="col-span-2"><dt>Cards</dt><dd className="small font-medium">Open to everyone in the group, including your wishlist, country and address</dd></div>}
           <div className="col-span-2"><dt>Already in</dt><dd>{g.memberCount === 1 ? "1 person" : `${g.memberCount} people`}</dd></div>
         </dl>
         {refused?.code === "group_locked" ? (
@@ -148,6 +158,16 @@ function InviteStep({ code }: { code: string }) {
         ) : g.drawState !== "revealed" ? (
           <>
             <p className="small">{g.drawState !== "open" ? "Names have been drawn. Once an admin approves you, you'll get someone to give to." : "An admin of the group approves new people before they join."} The group's admins will see your name and email.</p>
+            <div className="grid gap-1 min-w-0">
+              <Label htmlFor="country">Where should your gift be sent? (required)</Label>
+              <select id="country" className={`${SELECT} aria-[invalid=true]:border-error`} value={country} required aria-invalid={noCountry} aria-describedby={noCountry ? "country-err country-help" : "country-help"}
+                onChange={(e) => { setCountry(e.target.value); setNoCountry(false); }}>
+                <option value="" disabled>Choose a country</option>
+                {Object.entries(COUNTRY).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+              </select>
+              {noCountry && <p id="country-err" className="err-text">Choose a country first.</p>}
+              <p id="country-help" className="text-sm text-muted">People are only matched within the same country.</p>
+            </div>
             {refused && <Alert role="alert"><AlertDescription>{refused.message}</AlertDescription></Alert>}
             <Button type="button" className="py-2 [overflow-wrap:anywhere]" onClick={join} disabled={busy}>{busy ? "Sending…" : `Ask to join ${g.name}`}</Button>
           </>
