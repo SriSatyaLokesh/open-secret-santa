@@ -60,4 +60,4 @@ export const said = (e: unknown) => (e instanceof ApiError && POLL_ERR[e.code]) 
 export const COUNTRY = { IN: "India", US: "United States" } as const;
 export type Country = keyof typeof COUNTRY;
 
-export type SharedCard = { id: string; name: string; projects: string[]; team: string | null; country: Country | null; card: { about: string; allergies: string; pleaseNo: string; address: string; phone: string }; wishlist: { id: string; title: string; link: string | null; price: number | null; notes: string }[] };
+export type SharedCard = { id: string; name: string; projects: string[]; team: string | null; country: Country | null; card: { about: string; allergies: string; pleaseNo: string; address: string; phone: string }; wishlist: { id: string; title: string; link: string | null; price: number | null; notes: string; claimed: boolean; buyingByMe: boolean }[] };

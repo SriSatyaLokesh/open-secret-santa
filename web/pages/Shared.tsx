@@ -1,10 +1,11 @@
 import { useEffect, useState, type CSSProperties } from "react";
 import { X } from "lucide-react";
-import { api, COUNTRY, inr, loadTrouble, type SharedCard } from "../api";
+import { api, ApiError, COUNTRY, inr, loadTrouble, type SharedCard } from "../api";
 import type { TabProps } from "./Group";
 import { GiftTag, tagClass } from "../components/GiftTag";
 import { linkHost } from "../lib/utils";
 import { Alert } from "@/components/ui/alert";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogClose, DialogContent, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -15,6 +16,20 @@ export function Shared({ group }: TabProps) {
   const [failed, setFailed] = useState<unknown>(false);
   const load = () => { setFailed(false); api<SharedCard[]>("GET", `/api/groups/${group.id}/shared-cards`).then(setList, setFailed); };
   useEffect(load, [group.id]);
+
+  const setItem = (personId: string, itemId: string, patch: { claimed: boolean; buyingByMe: boolean }) =>
+    setList((cur) => cur && cur.map((p) => (p.id === personId ? { ...p, wishlist: p.wishlist.map((x) => (x.id === itemId ? { ...x, ...patch } : x)) } : p)));
+
+  const onClaim = async (personId: string, w: SharedCard["wishlist"][number]) => {
+    try {
+      if (w.buyingByMe) await api("DELETE", `/api/groups/${group.id}/claims/${w.id}`);
+      else await api("POST", `/api/groups/${group.id}/claims`, { itemId: w.id });
+      setItem(personId, w.id, { claimed: !w.buyingByMe, buyingByMe: !w.buyingByMe });
+    } catch (e) {
+      if (e instanceof ApiError && e.code === "already_claimed") setItem(personId, w.id, { claimed: true, buyingByMe: false });
+      throw e;
+    }
+  };
 
   if (failed)
     return (
@@ -44,7 +59,7 @@ export function Shared({ group }: TabProps) {
       ) : (
         <>
           <p className="small">Tap a tag to open the card.</p>
-          <ul className="tags">{list.map((p) => <li key={p.id}><Person p={p} /></li>)}</ul>
+          <ul className="tags">{list.map((p) => <li key={p.id}><Person p={p} onClaim={onClaim} /></li>)}</ul>
         </>
       )}
     </div>
@@ -52,19 +67,34 @@ export function Shared({ group }: TabProps) {
 }
 
 /** A person as a hanging tag. Tapping it opens their whole card as a bigger tag. */
-function Person({ p }: { p: SharedCard }) {
+function Person({ p, onClaim }: { p: SharedCard; onClaim: (personId: string, w: SharedCard["wishlist"][number]) => Promise<void> }) {
   const [copiedAddr, setCopiedAddr] = useState("");
   const [copiedPhone, setCopiedPhone] = useState("");
+  const [claimErr, setClaimErr] = useState("");
+  const [claimingId, setClaimingId] = useState<string | null>(null);
   const { about, allergies, pleaseNo } = p.card;
   const address = [p.card.address, p.country && COUNTRY[p.country]].filter(Boolean).join("\n");
   const phone = p.card.phone.trim();
   const where = p.card.address ? "Address" : "Country";
   const copyAddr = () => navigator.clipboard.writeText(address).then(() => setCopiedAddr("Copied"), () => setCopiedAddr("Couldn't copy. Select the text instead."));
   const copyPhone = () => navigator.clipboard.writeText(phone).then(() => setCopiedPhone("Copied"), () => setCopiedPhone("Couldn't copy. Select the number instead."));
+  const claim = async (w: SharedCard["wishlist"][number]) => {
+    setClaimErr("");
+    setClaimingId(w.id);
+    try {
+      await onClaim(p.id, w);
+    } catch (e) {
+      setClaimErr(e instanceof ApiError && e.code === "already_claimed"
+        ? "Someone else just marked this item as claimed."
+        : "That didn't save. Try again.");
+    } finally {
+      setClaimingId(null);
+    }
+  };
   const field = (t: string, v: string, cls = "") => v && <div><dt className="small">{t}</dt><dd className={`whitespace-pre-wrap [overflow-wrap:anywhere] ${cls}`}>{v}</dd></div>;
   const line = [p.team, p.projects.join(", ")].filter(Boolean).join(" · "), wishes = p.wishlist.length;
   return (
-    <Dialog onOpenChange={() => { setCopiedAddr(""); setCopiedPhone(""); }}>
+    <Dialog onOpenChange={() => { setCopiedAddr(""); setCopiedPhone(""); setClaimErr(""); }}>
       <DialogTrigger className={`${tagClass("still")} ptag text-center`}>
         <strong style={{ "--chars": Math.max(...p.name.split(/[\s-]+/).map((w) => w.length)) } as CSSProperties}>{p.name}</strong>
         {line && <small>{line}</small>}
@@ -95,15 +125,25 @@ function Person({ p }: { p: SharedCard }) {
             {field("Please no", pleaseNo, "text-error")}
             {p.wishlist.length > 0 && (
               <div><dt className="small">Wishlist</dt>
-                <dd><ul className="wish">{p.wishlist.map((w) => (
-                  <li key={w.id}>
-                    <div className="flex-1 min-w-0 [overflow-wrap:anywhere]">
-                      <div className="font-semibold">{w.link ? <a href={w.link} target="_blank" rel="noopener noreferrer">{w.title}</a> : w.title}</div>
-                      {w.link && linkHost(w.link) && <div className="small">Goes to {linkHost(w.link)}</div>}
-                      {w.notes && <div className="small">{w.notes}</div>}
-                    </div>
-                    <span className="tabular-nums whitespace-nowrap">{w.price != null ? inr(w.price) : ""}</span>
-                  </li>))}</ul></dd></div>
+                <dd className="grid gap-2">
+                  <p className="small">{p.name} can't see what is marked here.</p>
+                  <p className="err-text empty:hidden" role="alert">{claimErr}</p>
+                  <ul className="wish">{p.wishlist.map((w) => (
+                    <li key={w.id} className="flex-wrap">
+                      <div className="flex-1 min-w-[min(100%,11rem)] [overflow-wrap:anywhere]">
+                        <div className="font-semibold">{w.link ? <a href={w.link} target="_blank" rel="noopener noreferrer">{w.title}</a> : w.title}</div>
+                        {w.link && linkHost(w.link) && <div className="small">Goes to {linkHost(w.link)}</div>}
+                        {w.notes && <div className="small">{w.notes}</div>}
+                      </div>
+                      {w.price != null && <span className="tabular-nums whitespace-nowrap">{inr(w.price)}</span>}
+                      {w.buyingByMe ? (
+                        <Button type="button" variant="secondary" size="sm" className="shadow-[inset_0_0_0_3px_var(--color-mint-deep),0_var(--edge)_0_0_var(--color-edge)]" aria-label={`I'm gifting ${w.title}`} aria-pressed={true} disabled={claimingId === w.id} onClick={() => claim(w)}>You're gifting this</Button>
+                      ) : w.claimed ? (
+                        <Badge variant="mint">Being gifted</Badge>
+                      ) : (
+                        <Button type="button" variant="secondary" size="sm" aria-label={`I'm gifting ${w.title}`} aria-pressed={false} disabled={claimingId === w.id} onClick={() => claim(w)}>I'm gifting this</Button>
+                      )}
+                    </li>))}</ul></dd></div>
             )}
           </dl>
         </GiftTag>
