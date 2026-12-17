@@ -203,7 +203,7 @@ describe.each([
     expect((await api(d.out, "GET", `/api/groups/${d.g2}/me`, undefined, deps)).body.sitOut).toBe(true);
   });
 
-  it("shared cards: only what a member chose, to those it admits; never claims, never the caller; outsider 404", async () => {
+  it("shared cards: only what a member chose, to those it admits; anonymous claims only, never the caller; outsider 404", async () => {
     const d = await seed(remote);
     // U2 (Alpha) shares with project mates, U1 (Beta) with the group; everyone else keeps the default.
     await s("UPDATE group_members SET card_share = 'projects' WHERE group_id = ? AND user_id = ?", d.gid, d.u[2].id).run();
@@ -215,7 +215,7 @@ describe.each([
       expect(r.body.map((x: any) => x.id).sort(), `as caller ${r.c}`).toEqual(want);
       const text = JSON.stringify(r.body);
       for (const x of d.u) if (!want.includes(x.id)) expect(text, `as caller ${r.c}`).not.toContain(x.id);
-      for (const x of r.body) expect(Object.keys(x.wishlist[0]).sort()).toEqual(["id", "link", "notes", "price", "title"]);
+      for (const x of r.body) expect(Object.keys(x.wishlist[0]).sort()).toEqual(["buyingByMe", "claimed", "id", "link", "notes", "price", "title"]);
     }
   });
 
