@@ -61,7 +61,7 @@ function AccountMenu({ me }: { me: Me }) {
     <div ref={wrap} className="relative shrink-0"
       onKeyDown={(e) => { if (e.key === "Escape" && open) { setOpen(false); button.current?.focus(); } }}
       onBlur={(e) => { if (e.relatedTarget && !wrap.current?.contains(e.relatedTarget)) setOpen(false); }}>
-      <button ref={button} type="button" aria-expanded={open} aria-controls={id} onClick={() => setOpen(!open)}
+      <button ref={button} type="button" aria-expanded={open} aria-controls={id} onClick={() => { setError(""); setOpen(!open); }}
         className="inline-flex items-center justify-center gap-2 min-h-11 min-w-11 px-2 rounded-stock border-0 bg-transparent text-ink-2 font-semibold cursor-pointer hover:bg-paper-3 active:bg-rule">
         <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
           <circle cx="12" cy="8" r="4" /><path d="M4 21a8 8 0 0 1 16 0" />
@@ -111,7 +111,7 @@ function DeleteAccount({ open, onOpenChange, onClosed }: { open: boolean; onOpen
           <ul className="grid gap-2 m-0 pl-5 list-disc">
             <li>You leave every group you're in.</li>
             <li>If you're the only admin of a group, the person who joined it earliest takes over. A group with only you in it is deleted.</li>
-            <li>If you're a Santa and the reveal hasn't happened, your giftee is flagged to the group's admins for a backup gift once gifts are overdue.</li>
+            <li>If you're a Santa and the reveal hasn't happened, your giftee is flagged to the group's admins for a backup gift once gifts are overdue. Close to the exchange, they ask for one on their own card instead.</li>
             <li>This can't be undone.</li>
           </ul>
         </AlertDialogDescription>
