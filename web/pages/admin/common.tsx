@@ -5,7 +5,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 
 export type Named = { id: string; name: string };
 // Counts and name lists. Nothing here pairs a Santa with a giftee, and nothing below derives it.
-export type Board = { joined: number; sittingOut: number; opened: number; sent: number; received: number; confirmed: number; overdue: number; notOpened: Named[]; needsBackup: Named[]; missingAddress?: Named[] };
+export type Board = { joined: number; sittingOut: number; opened: number; notFilled: number; pendingRequests: number; sent: number; received: number; confirmed: number; overdue: number; notOpened: Named[]; needsBackup: Named[]; missingAddress?: Named[] };
 
 export const LoadFailed = ({ error, retry }: { error: unknown; retry: () => void }) => (
   <Alert variant="error" role="alert" className="d:max-w-[62ch]">

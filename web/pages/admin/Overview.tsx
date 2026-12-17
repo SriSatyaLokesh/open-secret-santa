@@ -1,8 +1,14 @@
-import { useEffect, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { api, ApiError, fmtDate } from "../../api";
 import { GiftTag } from "../../components/GiftTag";
+import { Alert } from "@/components/ui/alert";
+import {
+  AlertDialog, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import { addDays, todayIn } from "../../lib/dates";
 import type { TabProps } from "../Group";
 import { Confirm, LoadFailed, Loading, type Board, type Named } from "./common";
@@ -32,6 +38,7 @@ export function Overview({ group, reload }: TabProps) {
   const [copied, setCopied] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState({ at: "", msg: "" });
+  const drewRef = useRef(false);
   const load = () => {
     setFailed(false);
     api<Board>("GET", `/api/groups/${gid}/board`).then(setBoard, (e) => setFailed(e));
@@ -44,7 +51,7 @@ export function Overview({ group, reload }: TabProps) {
     try { await api("POST", `/api/groups/${gid}/${path}`); setConfirm(""); done(); }
     catch (e) {
       setError({ at: path, msg: (e instanceof ApiError && DRAW_ERR[e.code]) || "That didn't go through. Try again." });
-      if (e instanceof ApiError && e.code === "group_locked") { setConfirm(""); reload(); load(); }
+      if (e instanceof ApiError && e.code === "group_locked") { drewRef.current = true; setConfirm(""); reload(); load(); }
     }
     setBusy(false);
   };
@@ -77,8 +84,23 @@ export function Overview({ group, reload }: TabProps) {
     : "Ready to draw";
   const confirmBox = (text: string, yes: string, onYes: () => void, primary: boolean, back: string) =>
     <Confirm text={text} yes={yes} onYes={onYes} onNo={() => setConfirm("")} primary={primary} busy={busy} back={back} />;
+  const openDraw = () => {
+    drewRef.current = false;
+    if (error.at === "draw") setError({ at: "", msg: "" });
+    setConfirm("draw");
+  };
+  const closeDraw = (o: boolean) => {
+    if (!o) {
+      setConfirm("");
+      if (error.at === "draw") setError({ at: "", msg: "" });
+    }
+  };
   // The button that started the draw is gone afterwards; focus the certificate once it has rendered.
-  const runDraw = () => act("draw", async () => { await reload(); requestAnimationFrame(() => document.getElementById("cert")?.focus()); });
+  const runDraw = () => act("draw", async () => {
+    drewRef.current = true;
+    await reload();
+    requestAnimationFrame(() => document.getElementById("cert")?.focus());
+  });
   const errNote = (at: string) => error.at === at && <p className="err-text" role="alert">{error.msg}</p>;
   const link = `${location.origin}/join/${group.code}`;
   const copy = () =>
@@ -88,13 +110,9 @@ export function Overview({ group, reload }: TabProps) {
     );
   const redraw = group.drawState === "drawn" && !locked && (
     <section className="grid gap-2 span-all">
-      {confirm === "draw" ? confirmBox("Run the draw again? Everyone gets a new match. Nobody has opened theirs yet, so nothing is lost.", "Yes, draw again", runDraw, false, "redraw-btn") : (
-        <>
-          <p className="small">Nobody has opened their match yet, so you can still run the draw again. Opening your own match locks the draw.</p>
-          <Button id="redraw-btn" variant="secondary" size="sm" className="justify-self-start" type="button" onClick={() => setConfirm("draw")}>Run draw again</Button>
-        </>
-      )}
-      {errNote("draw")}
+      <p className="small">Nobody has opened their match yet, so you can still run the draw again. Opening your own match locks the draw.</p>
+      <Button id="redraw-btn" variant="secondary" size="sm" className="justify-self-start" type="button" onClick={openDraw}>Run draw again</Button>
+      {confirm !== "draw" && errNote("draw")}
     </section>
   );
 
@@ -142,10 +160,9 @@ export function Overview({ group, reload }: TabProps) {
             <div className="stat"><dt>Playing</dt><dd>{playing}</dd></div>
           </dl>
           {playing < 4 ? <p>You need at least 4 people playing. Share the code <strong className="font-outlier">{group.code}</strong> and check back.</p>
-            : confirm === "draw" ? confirmBox(`Draw names for ${playing} people? You won't see who got whom. You can run it again until someone opens their match.`, "Yes, run the draw", runDraw, true, "draw-btn")
             : <p>You play too, so the draw stays hidden from you as well.</p>}
-          {confirm !== "draw" && <Button id="draw-btn" className="justify-self-start" type="button" disabled={playing < 4} onClick={() => setConfirm("draw")}>Run draw</Button>}
-          {errNote("draw")}
+          <Button id="draw-btn" className="justify-self-start" type="button" disabled={playing < 4} onClick={openDraw}>Run draw</Button>
+          {confirm !== "draw" && errNote("draw")}
         </GiftTag>
       ) : (
         <GiftTag id="cert" tabIndex={-1} variant="coral" className="span-all max-w-[34rem]" role="status">
@@ -155,6 +172,7 @@ export function Overview({ group, reload }: TabProps) {
       )}
       {redraw}
       {locked && <p className="small span-all">The draw is locked: {board.opened} {board.opened === 1 ? "person has" : "people have"} opened their match.</p>}
+      {locked && confirm !== "draw" && error.at === "draw" && <p className="err-text span-all" role="alert">{error.msg}</p>}
 
       {!(remote && drawn) && inviteBox}
 
@@ -211,6 +229,128 @@ export function Overview({ group, reload }: TabProps) {
           ) : <p className="muted">Everyone has opened their match.</p>}
         </section>
       )}
+
+      <DrawConfirmDialog
+        open={confirm === "draw" && (!drawn || (group.drawState === "drawn" && !locked))}
+        onOpenChange={closeDraw}
+        onClosed={() => {
+          if (!drewRef.current) document.getElementById(drawn ? "redraw-btn" : "draw-btn")?.focus();
+          drewRef.current = false;
+        }}
+        board={board}
+        playing={playing}
+        drawn={drawn}
+        remote={remote}
+        busy={busy}
+        error={error.at === "draw" ? error.msg : ""}
+        onConfirm={runDraw}
+      />
     </div>
+  );
+}
+
+function DrawConfirmDialog({
+  open, onOpenChange, onClosed, board, playing, drawn, remote, busy, error, onConfirm,
+}: {
+  open: boolean;
+  onOpenChange: (o: boolean) => void;
+  onClosed: () => void;
+  board: Board;
+  playing: number;
+  drawn: boolean;
+  remote: boolean;
+  busy: boolean;
+  error: string;
+  onConfirm: () => void;
+}) {
+  const [typed, setTyped] = useState("");
+  const inputId = useId();
+  const helpId = useId();
+
+  useEffect(() => {
+    setTyped("");
+  }, [open]);
+
+  const missingCount = remote ? (board.missingAddress?.length ?? 0) : 0;
+  const warnings: string[] = [];
+  if (board.notFilled > 0) {
+    warnings.push(`${board.notFilled} ${board.notFilled === 1 ? "person hasn't" : "people haven't"} filled in their card or wishlist yet.`);
+  }
+  if (board.pendingRequests > 0) {
+    warnings.push(`${board.pendingRequests} join ${board.pendingRequests === 1 ? "request is" : "requests are"} still waiting for approval.`);
+  }
+  if (missingCount > 0) {
+    warnings.push(`${missingCount} ${missingCount === 1 ? "person hasn't" : "people haven't"} added a delivery address yet.`);
+  }
+
+  const rows: [string, number, boolean?][] = [
+    ["Joined", board.joined],
+    ["Playing", playing],
+    ["Sitting out", board.sittingOut],
+    ["Cards not filled yet", board.notFilled, board.notFilled > 0],
+    ["Pending join requests", board.pendingRequests, board.pendingRequests > 0],
+    ...(missingCount > 0 ? ([["Missing addresses", missingCount, true]] as [string, number, boolean?][]) : []),
+  ];
+
+  const ready = typed.trim() === "DRAW" && !busy;
+
+  return (
+    <AlertDialog open={open} onOpenChange={(o) => !busy && onOpenChange(o)}>
+      <AlertDialogContent
+        className="gap-3"
+        onEscapeKeyDown={(e) => busy && e.preventDefault()}
+        onCloseAutoFocus={(e) => { e.preventDefault(); onClosed(); }}
+      >
+        <AlertDialogTitle>{drawn ? "Run the draw again?" : `Draw names for ${playing} people?`}</AlertDialogTitle>
+        <AlertDialogDescription className="text-sm text-ink-2">
+          {drawn
+            ? "Everyone gets a new match. Nobody has opened theirs yet, so nothing is lost."
+            : "You won't see who got whom. You can run it again until someone opens their match."}
+        </AlertDialogDescription>
+
+        <dl className="grid m-0 rounded-stock bg-paper-2 px-4 py-1 divide-y divide-rule text-sm">
+          {rows.map(([label, value, warn]) => (
+            <div key={label} className="flex items-baseline justify-between gap-4 py-1.5">
+              <dt className="text-ink-2">{label}</dt>
+              <dd className={`m-0 font-semibold tabular-nums ${warn ? "text-error" : "text-ink"}`}>{value}</dd>
+            </div>
+          ))}
+        </dl>
+
+        {warnings.length > 0 && (
+          <Alert variant="notice" className="grid gap-1 shadow-[inset_4px_0_0_var(--color-accent-3)]">
+            {warnings.map((w) => <p key={w}>{w}</p>)}
+          </Alert>
+        )}
+
+        <div className="grid gap-1.5">
+          <Label htmlFor={inputId}>
+            Type <span className="font-outlier tracking-wider">DRAW</span> to confirm
+          </Label>
+          <Input
+            id={inputId}
+            value={typed}
+            onChange={(e) => setTyped(e.target.value)}
+            autoComplete="off"
+            autoCapitalize="characters"
+            spellCheck={false}
+            placeholder="DRAW"
+            aria-describedby={helpId}
+            disabled={busy}
+          />
+          <p id={helpId} className="small">Must match DRAW in all caps.</p>
+        </div>
+
+        {error && <p className="err-text" role="alert">{error}</p>}
+
+        <AlertDialogFooter>
+          <AlertDialogCancel disabled={busy}>Not yet</AlertDialogCancel>
+          {/* plain Button, not AlertDialog.Action (which closes): the dialog must stay open to show an error */}
+          <Button type="button" onClick={onConfirm} disabled={!ready}>
+            {busy ? "Drawing…" : drawn ? "Yes, draw again" : "Yes, run the draw"}
+          </Button>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
   );
 }
