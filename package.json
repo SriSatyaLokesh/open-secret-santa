@@ -31,10 +31,10 @@
     "db:migrate:remote": "wrangler d1 migrations apply secret-santa --remote"
   },
   "dependencies": {
-    "hono": "^4.13.23"
+    "hono": "^5.0.2"
   },
   "devDependencies": {
-    "@cloudflare/vitest-plugin": "^1.10.4",
+    "@cloudflare/vitest-plugin": "^1.11.3",
     "@cloudflare/workers-types": "^5.20261203.1",
     "@tailwindcss/vite": "^4.3.5",
     "@types/react": "^19.3.3",
@@ -42,16 +42,16 @@
     "@vitejs/plugin-react": "^6.3.1",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
-    "lucide-react": "^1.88.0",
-    "radix-ui": "^1.8.3",
+    "lucide-react": "^1.91.0",
+    "radix-ui": "^1.8.4",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "react-router-dom": "^7.18.7",
     "tailwind-merge": "^3.7.3",
     "tailwindcss": "^4.3.5",
     "typescript": "^7.0.2",
-    "vite": "^8.4.1",
-    "vitest": "^4.1.12",
-    "wrangler": "^4.171.1"
+    "vite": "^8.4.2",
+    "vitest": "^5.1.2",
+    "wrangler": "^4.173.1"
   }
 }
