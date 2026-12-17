@@ -18,7 +18,7 @@ type Item = { id: string; title: string; link: string | null; price: number | nu
 type GiftState = "not_sent" | "sent" | "received" | "confirmed";
 type Data = { giftee: null; reason: "giftee_left" } | {
   handedOn: boolean;
-  giftee: { id: string; name: string; team: string | null; country: Country | null; card: { about: string; allergies: string; pleaseNo: string; address: string | null }; wishlist: Item[] };
+  giftee: { id: string; name: string; team: string | null; country: Country | null; card: { about: string; allergies: string; pleaseNo: string; address: string | null; phone: string | null }; wishlist: Item[] };
   gift: { state: GiftState; sentAt: string | null; hintOnSend: string | null; receivedAt: string | null; receivedNote: string | null; overdue: boolean };
 };
 
@@ -32,7 +32,8 @@ export function Giftee({ group }: TabProps) {
   const [tab, setTab] = useState<Tab>("read");
   const [sheetOpen, setSheetOpen] = useState(false);
   const [claimErr, setClaimErr] = useState("");
-  const load = () => { setError(null); api<Data>("POST", `/api/groups/${group.id}/giftee`).then(setData, setError); };
+  const [copiedPhone, setCopiedPhone] = useState("");
+  const load = () => { setError(null); setCopiedPhone(""); api<Data>("POST", `/api/groups/${group.id}/giftee`).then(setData, setError); };
   useEffect(load, [group.id]);
 
   if (error?.status === 404)
@@ -109,6 +110,12 @@ export function Giftee({ group }: TabProps) {
     } catch { setClaimErr("That didn't save. Try again."); } // the toggle stays as it was; the server is the truth
   };
   const step = STEPS.findIndex(([s]) => s === gift.state);
+  const phone = g.card.phone?.trim() || "";
+  const copyPhone = () =>
+    navigator.clipboard.writeText(phone).then(
+      () => setCopiedPhone("Copied"),
+      () => setCopiedPhone("Couldn't copy. Select the number instead."),
+    );
 
   return (
     <>
@@ -154,9 +161,23 @@ export function Giftee({ group }: TabProps) {
             </section>
             <section className="grid gap-2"><h2>Where to send it</h2>
               <p className="[overflow-wrap:anywhere] whitespace-pre-line">{g.card.address || (remote && group.drawState !== "revealed"
-                ? <span className="block measure">No address yet. The organizer can see who's missing one and can remind them, so you don't need to ask.</span>
+                ? <span className="block measure">{phone ? "No address yet." : "No address or phone number yet."} The organizer can see who's missing one and can remind them, so you don't need to ask.</span>
                 : <span className="muted">No address given.{!remote && " Hand it over on the day."}</span>)}{g.country && <span className="block">{COUNTRY[g.country]}</span>}</p>
-              {g.card.address && !group.openCards && <p className="small">Keep this address to yourself.</p>}
+              {phone ? (
+                <div className="grid gap-1.5 justify-items-start">
+                  <p className="text-sm text-muted">Phone</p>
+                  <div className="flex flex-wrap items-center gap-3">
+                    <span className="font-medium tabular-nums [overflow-wrap:anywhere]">{phone}</span>
+                    <Button type="button" variant="secondary" size="sm" onClick={copyPhone} aria-label={`Copy ${g.name}'s phone number`}>Copy phone</Button>
+                    <span className="small" role="status">{copiedPhone}</span>
+                  </div>
+                </div>
+              ) : g.card.address && remote && group.drawState !== "revealed" ? (
+                <p className="measure">No phone number yet. The organizer can see who's missing one and can remind them, so you don't need to ask.</p>
+              ) : null}
+              {(g.card.address || phone) && !group.openCards && (
+                <p className="small">Keep {g.card.address && phone ? "these details" : g.card.address ? "this address" : "this phone number"} to yourself.</p>
+              )}
             </section>
           </>
         )}

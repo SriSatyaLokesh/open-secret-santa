@@ -35,7 +35,7 @@ export function Shared({ group }: TabProps) {
   return (
     <div className="grid gap-4 min-w-0">
       <h1>{group.openCards ? "Everyone's cards" : "Shared with you"}</h1>
-      {group.openCards && <p className="muted max-w-[62ch]">An admin opened all cards to the group. Keep addresses to yourself. People with nothing on their card aren't listed.</p>}
+      {group.openCards && <p className="muted max-w-[62ch]">An admin opened all cards to the group. Keep addresses and phone numbers to yourself. People with nothing on their card aren't listed.</p>}
       {list.length === 0 ? group.openCards ? <p>Nobody else has filled in their card yet.</p> : (
         <div className="grid gap-1">
           <p>Nobody has shared their card with you yet.</p>
@@ -53,15 +53,18 @@ export function Shared({ group }: TabProps) {
 
 /** A person as a hanging tag. Tapping it opens their whole card as a bigger tag. */
 function Person({ p }: { p: SharedCard }) {
-  const [copied, setCopied] = useState("");
+  const [copiedAddr, setCopiedAddr] = useState("");
+  const [copiedPhone, setCopiedPhone] = useState("");
   const { about, allergies, pleaseNo } = p.card;
   const address = [p.card.address, p.country && COUNTRY[p.country]].filter(Boolean).join("\n");
+  const phone = p.card.phone.trim();
   const where = p.card.address ? "Address" : "Country";
-  const copy = () => navigator.clipboard.writeText(address).then(() => setCopied("Copied"), () => setCopied("Couldn't copy. Select the text instead."));
+  const copyAddr = () => navigator.clipboard.writeText(address).then(() => setCopiedAddr("Copied"), () => setCopiedAddr("Couldn't copy. Select the text instead."));
+  const copyPhone = () => navigator.clipboard.writeText(phone).then(() => setCopiedPhone("Copied"), () => setCopiedPhone("Couldn't copy. Select the number instead."));
   const field = (t: string, v: string, cls = "") => v && <div><dt className="small">{t}</dt><dd className={`whitespace-pre-wrap [overflow-wrap:anywhere] ${cls}`}>{v}</dd></div>;
   const line = [p.team, p.projects.join(", ")].filter(Boolean).join(" · "), wishes = p.wishlist.length;
   return (
-    <Dialog onOpenChange={() => setCopied("")}>
+    <Dialog onOpenChange={() => { setCopiedAddr(""); setCopiedPhone(""); }}>
       <DialogTrigger className={`${tagClass("still")} ptag text-center`}>
         <strong style={{ "--chars": Math.max(...p.name.split(/[\s-]+/).map((w) => w.length)) } as CSSProperties}>{p.name}</strong>
         {line && <small>{line}</small>}
@@ -78,8 +81,14 @@ function Person({ p }: { p: SharedCard }) {
             {address && (
               <div><dt className="small">{where}</dt>
                 <dd className="grid gap-2 justify-items-start"><span className="whitespace-pre-wrap [overflow-wrap:anywhere]">{address}</span>
-                  <span className="flex items-center gap-3"><Button type="button" variant="secondary" size="sm" onClick={copy} aria-label={`Copy ${p.name}'s ${where.toLowerCase()}`}>Copy</Button>
-                    <span className="small" role="status">{copied}</span></span></dd></div>
+                  <span className="flex items-center gap-3"><Button type="button" variant="secondary" size="sm" onClick={copyAddr} aria-label={`Copy ${p.name}'s ${where.toLowerCase()}`}>Copy</Button>
+                    <span className="small" role="status">{copiedAddr}</span></span></dd></div>
+            )}
+            {phone && (
+              <div><dt className="small">Phone</dt>
+                <dd className="grid gap-2 justify-items-start"><span className="tabular-nums [overflow-wrap:anywhere]">{phone}</span>
+                  <span className="flex items-center gap-3"><Button type="button" variant="secondary" size="sm" onClick={copyPhone} aria-label={`Copy ${p.name}'s phone number`}>Copy</Button>
+                    <span className="small" role="status">{copiedPhone}</span></span></dd></div>
             )}
             {field("About", about)}
             {field("Allergies", allergies)}

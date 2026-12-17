@@ -14,7 +14,7 @@ import type { TabProps } from "../Group";
 import { Confirm, LoadFailed, Loading, reminder, whatsApp, type Board, type Named } from "./common";
 
 const DRAW_ERR: Record<string, string> = {
-  details_missing: "Some people still need to add their country or address. They're listed under Details missing. No names were drawn.",
+  details_missing: "Some people still need to add their country, address or phone number. They're listed under Details missing. No names were drawn.",
   draw_impossible: "No fair draw exists with the current never-pair choices. Ask people to loosen one, or let one person sit out. No names were drawn.",
   group_locked: "Someone has already opened their match, so the draw can't run again.",
 };
@@ -161,7 +161,7 @@ export function Overview({ group, reload }: TabProps) {
             <div className="stat"><dt>Playing</dt><dd>{playing}</dd></div>
           </dl>
           {playing < 4 ? <p>You need at least 4 people playing. Share the code <strong className="font-outlier">{group.code}</strong> and check back.</p>
-            : missing.length ? <p id="draw-why">{missing.length === 1 ? "1 person still needs" : `${missing.length} people still need`} to add their country{remote && " or address"} before you can draw. See Details missing.</p>
+            : missing.length ? <p id="draw-why">{missing.length === 1 ? "1 person still needs" : `${missing.length} people still need`} to add their country{remote && ", address or phone number"} before you can draw. See Details missing.</p>
             : <p>You play too, so the draw stays hidden from you as well.</p>}
           <Button id="draw-btn" className="justify-self-start" type="button" disabled={playing < 4 || missing.length > 0} aria-describedby={playing >= 4 && missing.length ? "draw-why" : undefined} onClick={openDraw}>Run draw</Button>
           {confirm !== "draw" && errNote("draw")}
@@ -211,7 +211,7 @@ export function Overview({ group, reload }: TabProps) {
       {missing.length > 0 && (
         <section className="grid gap-2 content-start" aria-labelledby="na-h">
           <h2 id="na-h">Details missing</h2>
-          <p className="small">{`These people still need to add their country${remote ? " or address" : ""}. ${group.openCards ? "Cards are open, so everyone in the group can see it once it's added." : "Only their Santa sees it once it's added, unless they share their card."}`}</p>
+          <p className="small">{`These people still need to add their country${remote ? ", address or phone number" : ""}. ${group.openCards ? "Cards are open, so everyone in the group can see it once it's added." : "Only their Santa sees it once it's added, unless they share their card."}`}</p>
           <Nudges people={missing} text={`Please fill in the required details on your card in our Secret Santa group ${group.name}: ${location.origin}/g/${gid}`} />
         </section>
       )}
@@ -284,7 +284,7 @@ function DrawConfirmDialog({
     warnings.push(`${board.pendingRequests} join ${board.pendingRequests === 1 ? "request is" : "requests are"} still waiting for approval.`);
   }
   if (missingCount > 0) {
-    warnings.push(`${missingCount} ${missingCount === 1 ? "person still needs" : "people still need"} to add their country${remote ? " or address" : ""}.`);
+    warnings.push(`${missingCount} ${missingCount === 1 ? "person still needs" : "people still need"} to add their country${remote ? ", address or phone number" : ""}.`);
   }
 
   const rows: [string, number, boolean?][] = [

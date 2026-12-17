@@ -6,7 +6,7 @@ Code: `worker/draw.ts` (algorithm), `worker/drawRoutes.ts` (endpoints), `worker/
 
 Hard rules: nobody draws themselves; no never-pair pair in either direction; no mutual pairs (A to B and B to A); only members who have not sat out; both people in the same country. Fewer than 4 participants gives `422 too_few`; if the never-pair choices leave no valid draw it gives `422 draw_impossible`.
 
-Required details: everyone in the draw needs a country (`IN` or `US`), and in a remote group an address. The one definition is `MISSING` in `worker/gifts.ts`; someone sitting out never counts as missing anything. If anyone in the draw lacks one, the draw gives `422 details_missing` and names nobody.
+Required details: everyone in the draw needs a country (`IN` or `US`), and in a remote group an address and phone number. The one definition is `MISSING` in `worker/gifts.ts`; someone sitting out never counts as missing anything. If anyone in the draw lacks one, the draw gives `422 details_missing` and names nobody.
 
 The participants are split by country and `draw()` runs once for each. Every country present needs at least 4 people, otherwise `422 too_few` names the countries that are short. The batch that writes the pairs checks each one again (both in the draw, same country, details present), and any change since the reads rolls the whole draw back with `409 conflict`.
 
