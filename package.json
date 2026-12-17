@@ -31,7 +31,7 @@
     "db:migrate:remote": "wrangler d1 migrations apply secret-santa --remote"
   },
   "dependencies": {
-    "hono": "^4.13.23"
+    "hono": "^5.0.2"
   },
   "devDependencies": {
     "@cloudflare/vitest-plugin": "^1.10.4",
