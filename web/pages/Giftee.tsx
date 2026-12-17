@@ -3,6 +3,7 @@ import { api, ApiError, hasLink, loadTrouble, fmtDate, inr } from "../api";
 import { daysUntil } from "../components/Countdown";
 import { GiftTag } from "../components/GiftTag";
 import { sendBy, todayIn } from "../lib/dates";
+import { linkHost } from "../lib/utils";
 import type { TabProps } from "./Group";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -163,6 +164,7 @@ export function Giftee({ group }: TabProps) {
           <section className="grid gap-2">
             <h2>{g.name}'s wishlist</h2>
             <p className="small">{g.name} can't see what you mark.</p>
+            {g.wishlist.some((w) => w.link) && <p className="small">Links open the site directly, and the site or whoever made the link may see that someone visited. To stay secret, search for the item instead.</p>}
             <p className="err-text empty:hidden" role="alert">{claimErr}</p>
             {g.wishlist.length ? (
               <ul className="rows">
@@ -170,6 +172,7 @@ export function Giftee({ group }: TabProps) {
                   <li key={w.id} className="row">
                     <div className="min-w-0">
                       <div className="font-semibold [overflow-wrap:anywhere]">{w.link ? <a href={w.link} target="_blank" rel="noopener noreferrer">{w.title}</a> : w.title}</div>
+                      {w.link && linkHost(w.link) && <div className="small [overflow-wrap:anywhere]">Goes to {linkHost(w.link)}</div>}
                       {w.price != null && <div className="small">{inr(w.price)}</div>}
                       {w.notes && <div className="small [overflow-wrap:anywhere]">{w.notes}</div>}
                     </div>

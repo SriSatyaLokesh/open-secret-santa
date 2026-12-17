@@ -221,10 +221,11 @@ async function admitLate(c: Context<G>, gid: string, uid: string, lateAt: string
 
 groups.get("/api/groups/:id", async (c) => {
   const g = await c.env.DB.prepare(
-    `SELECT id, name, code, budget_min budgetMin, budget_max budgetMax, house_rules houseRules, exchange_date exchangeDate, timezone, reveal_at revealAt, game_on gameOn, reveal_mode revealMode, theme, draw_state drawState, participants_at_draw p, show_guesses sg, open_cards openCards, group_type groupType, reveal_date revealDate, grace_days graceDays, hints_at hintsAt, ${LATE_AT} lateAt, (SELECT count(*) FROM group_members WHERE group_id = groups.id) memberCount, ` +
+    `SELECT id, name, code, budget_min budgetMin, budget_max budgetMax, house_rules houseRules, exchange_date exchangeDate, timezone, reveal_at revealAt, game_on gameOn, reveal_mode revealMode, theme, draw_state drawState, participants_at_draw p, show_guesses sg, open_cards openCards, cards_opened_at cardsOpenedAt, group_type groupType, reveal_date revealDate, grace_days graceDays, hints_at hintsAt, ${LATE_AT} lateAt, (SELECT count(*) FROM group_members WHERE group_id = groups.id) memberCount, ` +
     // Only a count before the reveal (the wall carries the results after), never which giftees; opted-out solvers don't count.
     `CASE WHEN ${RESULTS_SHOWN} AND draw_state <> 'revealed' THEN (SELECT count(guessed_correct_at) FROM assignments a WHERE group_id = groups.id AND NOT ${OPTED_OUT}) END gf,`
-    + " (SELECT count(*) FROM assignments WHERE group_id = groups.id) gt FROM groups WHERE id = ?",
+    // People who joined after the draw can't guess, so they aren't in the total.
+    + " (SELECT count(*) FROM assignments a WHERE group_id = groups.id AND NOT EXISTS (SELECT 1 FROM group_members WHERE group_id = a.group_id AND user_id = a.giftee_id AND joined_late = 1)) gt FROM groups WHERE id = ?",
   ).bind(c.req.param("id")).first<any>();
   const { p, gameOn, openCards, sg, gf, gt, ...rest } = g;
   return c.json({ ...rest, gameOn: !!gameOn, openCards: !!openCards, showGuesses: !!sg, guessed: gf == null ? null : { found: gf, total: gt }, role: c.var.role, certificate: p == null ? null : { participants: p } });
@@ -245,10 +246,11 @@ groups.patch("/api/groups/:id", requirePermission("group:update"), async (c) => 
   // The schedule is also compare-and-set against what was read, so a save that changes none of it can't write back a stale copy over another admin's.
   const moved = g.groupType !== cur.groupType || g.exchangeDate !== cur.exchangeDate || g.timezone !== cur.timezone;
   const reMoved = g.revealDate !== cur.revealDate || g.graceDays !== cur.graceDays;
-  const r = await c.env.DB.prepare("UPDATE groups SET name = ?, budget_min = ?, budget_max = ?, house_rules = ?, exchange_date = ?, timezone = ?, reveal_at = ?, game_on = ?, reveal_mode = ?, theme = ?, group_type = ?, reveal_date = ?, grace_days = ?, hints_at = ?, late_at = ?, open_cards = COALESCE(?, open_cards) " + // written only when sent, so another save can't reopen cards an admin just closed
+  const openCards = b.openCards === undefined ? null : +b.openCards;
+  const r = await c.env.DB.prepare("UPDATE groups SET name = ?, budget_min = ?, budget_max = ?, house_rules = ?, exchange_date = ?, timezone = ?, reveal_at = ?, game_on = ?, reveal_mode = ?, theme = ?, group_type = ?, reveal_date = ?, grace_days = ?, hints_at = ?, late_at = ?, cards_opened_at = CASE WHEN ? = 1 AND open_cards = 0 THEN ? ELSE cards_opened_at END, open_cards = COALESCE(?, open_cards) " + // written only when sent, so another save can't reopen cards an admin just closed
     `WHERE id = ? AND (? = 0 OR draw_state = 'open') AND (? = 0 OR draw_state <> 'revealed') AND (? = 0 OR draw_state = 'open') ` +
     "AND group_type = ? AND exchange_date = ? AND timezone = ? AND reveal_date IS ? AND grace_days = ?")
-    .bind(g.name, g.budgetMin, g.budgetMax, g.houseRules, g.exchangeDate, g.timezone, g.revealAt, +g.gameOn, g.revealMode, g.theme, g.groupType, g.revealDate, g.graceDays, g.hintsAt, g.lateAt, b.openCards === undefined ? null : +b.openCards, c.req.param("id"), +moved, +reMoved, +modeLocked, cur.groupType, cur.exchangeDate, cur.timezone, cur.revealDate, cur.graceDays).run();
+    .bind(g.name, g.budgetMin, g.budgetMax, g.houseRules, g.exchangeDate, g.timezone, g.revealAt, +g.gameOn, g.revealMode, g.theme, g.groupType, g.revealDate, g.graceDays, g.hintsAt, g.lateAt, openCards, c.var.deps.now().toISOString(), openCards, c.req.param("id"), +moved, +reMoved, +modeLocked, cur.groupType, cur.exchangeDate, cur.timezone, cur.revealDate, cur.graceDays).run();
   if (!r.meta.changes) {
     const now = (await c.env.DB.prepare("SELECT draw_state FROM groups WHERE id = ?").bind(c.req.param("id")).first<{ draw_state: string }>())?.draw_state;
     if (!now) return fail(c, 404, "not_found", "Not found");
@@ -569,7 +571,8 @@ const wishFields = (b: any) => {
   if (title === null) return "title must be 1-120 characters";
   if (notes === null) return "notes must be at most 1000 characters";
   if (price !== null && !int(price, 0)) return "price must be a whole number of rupees, 0 or more";
-  const link = typeof b.link === "string" && b.link.trim().startsWith("https://") && b.link.trim().length <= 1000 ? b.link.trim() : null;
+  const raw = typeof b.link === "string" ? b.link.trim() : "";
+  const link = raw.startsWith("https://") && raw.length <= 1000 && URL.canParse(raw) ? raw : null;
   return { title, link, price, notes };
 };
 
@@ -593,7 +596,7 @@ groups.patch("/api/groups/:id/wishlist/:itemId", async (c) => {
   const f = wishFields({ ...old, ...b });
   if (typeof f === "string") return bad(c, f);
   // Adding drops a bad link; here that would wipe a good one.
-  if (b.link && !f.link) return bad(c, "link must start with https:// and be at most 1000 characters");
+  if (b.link && !f.link) return bad(c, "link must be a valid https:// address of at most 1000 characters");
   const r = await c.env.DB.prepare("UPDATE wishlist_items SET title = ?, link = ?, price = ?, notes = ? WHERE id = ? AND group_id = ? AND user_id = ?").bind(f.title, f.link, f.price, f.notes, ...key).run();
   return r.meta.changes ? c.json({ id: key[0], ...f }) : fail(c, 404, "not_found", "Not found");
 });

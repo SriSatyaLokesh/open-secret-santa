@@ -288,6 +288,15 @@ describe("backup flag when someone leaves", () => {
       expect(await flagged(t)).toEqual([t.u[3].id]);
     });
 
+  it("the late window starts exactly 48 hours before the reveal", async () => {
+    for (const [before, b] of [[1, 1], [0, 0]]) {
+      const t = await stuck();
+      const lateAt = Date.parse("2026-12-22T03:30:00.000Z"); // 48 hours before the reveal, 9:00 am in India
+      expect((await leave(t, t.u[2], at(new Date(lateAt - before).toISOString()))).status).toBe(200);
+      expect([before, await row(t)]).toEqual([before, { s: null, b }]);
+    }
+  });
+
   it("an account deletion that finds an unrepaired row follows the same rule", async () => {
     for (const [d, b] of [[deps, 1], [late, 0]] as const) {
       const t = await cycle(4);

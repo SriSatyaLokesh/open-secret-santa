@@ -3,6 +3,7 @@ import { X } from "lucide-react";
 import { api, inr, loadTrouble, type SharedCard } from "../api";
 import type { TabProps } from "./Group";
 import { GiftTag, tagClass } from "../components/GiftTag";
+import { linkHost } from "../lib/utils";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogClose, DialogContent, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
@@ -87,6 +88,7 @@ function Person({ p }: { p: SharedCard }) {
                   <li key={w.id}>
                     <div className="flex-1 min-w-0 [overflow-wrap:anywhere]">
                       <div className="font-semibold">{w.link ? <a href={w.link} target="_blank" rel="noopener noreferrer">{w.title}</a> : w.title}</div>
+                      {w.link && linkHost(w.link) && <div className="small">Goes to {linkHost(w.link)}</div>}
                       {w.notes && <div className="small">{w.notes}</div>}
                     </div>
                     <span className="tabular-nums whitespace-nowrap">{w.price != null ? inr(w.price) : ""}</span>

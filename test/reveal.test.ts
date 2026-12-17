@@ -222,6 +222,9 @@ describe("guess results at the party reveal", () => {
     const t = await results();
     await guessed(t, 2);
     for (const x of t.u) expect((await api(x, "GET", `/api/groups/${t.id}`)).body.guessed).toEqual({ found: 2, total: 6 });
+    await sql("UPDATE group_members SET joined_late = 1 WHERE group_id = ? AND user_id = ?", t.id, t.u[5].id).run(); // can't guess, so not in the total
+    expect((await api(t.u[0], "GET", `/api/groups/${t.id}`)).body.guessed).toEqual({ found: 2, total: 5 });
+    await sql("UPDATE group_members SET joined_late = 0 WHERE group_id = ?", t.id).run();
     expect((await wall(t)).status).toBe(409);
     const before = (await api(t.u[0], "GET", `/api/groups/${t.id}`)).body;
     await sql("UPDATE assignments SET guessed_correct_at = NULL WHERE group_id = ?", t.id).run();

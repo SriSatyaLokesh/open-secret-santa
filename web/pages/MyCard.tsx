@@ -5,7 +5,7 @@ import { useNavigate } from "react-router-dom";
 import { api, ApiError, capMessage, fmtDate, loadTrouble, inr, range, said, type Me, type Poll } from "../api";
 import { GiftTag } from "../components/GiftTag";
 import { todayIn } from "../lib/dates";
-import { SELECT } from "../lib/utils";
+import { linkHost, SELECT } from "../lib/utils";
 import type { TabProps } from "./Group";
 import { Alert } from "@/components/ui/alert";
 import {
@@ -133,7 +133,8 @@ function CardForm({ me, mine, projects: allProjects, members, gift, group, locke
     ["about", "About me, allergies, please no", "santa", (
       <div key="a" className="grid gap-4">
         <div className="grid gap-1 min-w-0"><Label htmlFor="about">About me</Label><Textarea {...field("about")} placeholder="Sizes, favourite things, what makes you smile" /></div>
-        <div className="grid gap-1 min-w-0"><Label htmlFor="allergies">Allergies</Label><Input {...field("allergies")} placeholder="Anything your Santa must avoid" /></div>
+        <div className="grid gap-1 min-w-0"><Label htmlFor="allergies">Allergies</Label><Input {...field("allergies")} placeholder="Anything your Santa must avoid" aria-describedby="al-help" />
+          <p id="al-help" className="text-sm text-muted">Optional. Only what a gift-giver needs to know.</p></div>
         <div className="grid gap-1 min-w-0"><Label htmlFor="pleaseNo">Please no</Label><Input {...field("pleaseNo")} placeholder="Things you would rather not get" aria-describedby="pn-help" />
           <p id="pn-help" className="text-sm text-muted">Shown to your Santa in red before they buy.</p></div>
       </div>
@@ -141,7 +142,7 @@ function CardForm({ me, mine, projects: allProjects, members, gift, group, locke
     ["address", "Address", "santa", (
       <div key="ad" className="grid gap-1 min-w-0"><Label htmlFor="address">Where should a gift be sent?</Label>
         <Textarea {...field("address")} placeholder={remote ? "Where your Santa should ship your gift" : "Optional, add it only if gifts will be posted"} autoComplete="street-address" aria-describedby="ad-help" />
-        <p id="ad-help" className="text-sm text-muted">It is deleted 30 days after the reveal.</p>
+        <p id="ad-help" className="text-sm text-muted">It is deleted 30 days after the reveal.{!group.openCards && " An admin can open all cards to the group, addresses included."}</p>
         {group.openCards ? <p className="lock mt-3" role="note">An admin opened all cards to the group, so everyone in it can see your card and wishlist.</p> : <fieldset className="grid min-w-0 mt-3" aria-describedby="cs-help">
           <legend className="font-semibold mb-1">Who can see your card and wishlist</legend>
           {([["santa", "Only my Santa"], ["projects", "My project mates"], ["group", "Everyone in the group"]] as const).map(([v, t]) => (
@@ -149,7 +150,7 @@ function CardForm({ me, mine, projects: allProjects, members, gift, group, locke
               <input type="radio" name="cardShare" className="size-5 accent-accent-2" checked={share === v} onChange={() => dirty(setShare)(v)} />{t}
             </label>
           ))}
-          <p id="cs-help" className="text-sm text-muted">Your Santa always can. Project mates are members who picked one of your projects.</p>
+          <p id="cs-help" className="text-sm text-muted">Your Santa always can. Project mates are members who picked one of your projects. An admin can open all cards to the group, whatever you pick here.</p>
         </fieldset>}</div>
     ), !!card.address],
   ];
@@ -161,7 +162,7 @@ function CardForm({ me, mine, projects: allProjects, members, gift, group, locke
     <div>
       {/* After the draw sitting out can't change; the note under the heading says if you did. */}
       {!locked && (
-        <label className="sw"><span className="sw__t">Sit this one out<small>You stay in the group but are left out of the draw.</small></span>
+        <label className="sw"><span className="sw__t">Sit this one out<small>You stay in the group but are left out of the draw.{group.revealMode === "party" && " After the reveal, the list of pairs shows who took part."}</small></span>
           <input type="checkbox" role="switch" {...flag("sitOut")} /></label>
       )}
       {group.gameOn && (
@@ -215,6 +216,9 @@ function CardForm({ me, mine, projects: allProjects, members, gift, group, locke
             <p className="muted">An admin opened all cards. That includes your wishlist, about me, allergies and address, whatever you chose before. Clear anything you'd rather not show, then save. Your Santa won't see it either.</p>
           </Alert>
         )}
+        {!group.openCards && group.cardsOpenedAt && (
+          <Alert role="note">An admin opened all cards to the group on {fmtDate(todayIn(group.timezone, new Date(group.cardsOpenedAt)))}. They're closed again now.</Alert>
+        )}
         {!locked && <BudgetPoll gid={gid} reloadGroup={reloadGroup} />}
         {status === "error" && (
           <div className="alert" role="alert"><p><strong>Your card did not save.</strong> {saveError}</p>
@@ -223,7 +227,7 @@ function CardForm({ me, mine, projects: allProjects, members, gift, group, locke
         {remote && !hasAddress && group.drawState !== "revealed" && (
           <Alert role="region" aria-labelledby="addr-h">
             <h2 id="addr-h" className="text-md">Add your address so your gift can reach you</h2>
-            <p className="muted">{group.openCards ? "Everyone in the group will see it, because an admin opened all cards." : "Only your Santa sees it, unless you share your card."}</p>
+            <p className="muted">{group.openCards ? "Everyone in the group will see it, because an admin opened all cards." : "Only your Santa sees it, unless you share your card or an admin opens all cards to the group."}</p>
             <Button type="button" variant="secondary" size="sm" onClick={() => goTo("address", "#address")}>Add my address</Button>
           </Alert>
         )}
@@ -439,7 +443,7 @@ function WishForm({ item, save, onCancel }: { item?: Item; save: (f: WishFields)
     const d = new FormData(f);
     const title = String(d.get("title")).trim(), link = String(d.get("link")).trim(), price = String(d.get("price")).trim();
     if (!title) return setError("Give the gift idea a name.");
-    if (link && !link.startsWith("https://")) return setError("Links need to start with https://");
+    if (link && !(link.startsWith("https://") && linkHost(link))) return setError("Links need to be a full address that starts with https://");
     setError("");
     try {
       await save({ title, link: link || null, price: price ? Number(price) : null });

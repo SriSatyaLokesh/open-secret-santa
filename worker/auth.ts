@@ -13,6 +13,18 @@ const fromB64url = (s: string) => Uint8Array.from(atob(s.replace(/-/g, "+").repl
 const safeNext = (n?: string) => (n && /^\/(?![\/\\])[^\x00-\x20\x7f\\]*$/.test(n) ? n : "/groups");
 
 const SESSION_MS = 30 * 864e5;
+/** When the terms last changed. Anyone who accepted before this is asked again. */
+export const TERMS_SINCE = "2026-12-17T00:00:00.000Z";
+/** Starts a session for `userId` and ends the one this browser had; returns the cookie's token. */
+const startSession = async (c: Context<AppEnv>, userId: string) => {
+  const token = randHex();
+  await c.env.DB.batch([
+    c.env.DB.prepare("DELETE FROM sessions WHERE id = ?").bind(hex(await sha256(getCookie(c, "ss_session") ?? ""))),
+    c.env.DB.prepare("INSERT INTO sessions (id, user_id, expires_at) VALUES (?, ?, ?)")
+      .bind(hex(await sha256(token)), userId, new Date(c.var.deps.now().getTime() + SESSION_MS).toISOString()),
+  ]);
+  return token;
+};
 /** Failed sign-in: back to the landing page's error state, keeping a next only if it was valid. */
 const signinFailed = (c: Context, next?: string) =>
   c.redirect(`/start?error=signin${next && safeNext(next) === next ? `&next=${encodeURIComponent(next)}` : ""}`);
@@ -26,7 +38,7 @@ export const requireUser = createMiddleware<AppEnv>(async (c, next) => {
       ).bind(hex(await sha256(token)), c.var.deps.now().toISOString()).first<{ id: string; email: string; name: string; a: string | null }>()
     : null;
   if (!row) return fail(c, 401, "unauthenticated", "Sign in required");
-  c.set("user", { id: row.id, email: row.email, name: row.name, acceptedTermsAt: row.a });
+  c.set("user", { id: row.id, email: row.email, name: row.name, acceptedTermsAt: row.a && row.a >= TERMS_SINCE ? row.a : null });
   await next();
 });
 
@@ -59,9 +71,7 @@ auth.post("/auth/dev", async (c) => {
   const user = (await c.env.DB.prepare("SELECT id FROM users WHERE email = ? ORDER BY created_at LIMIT 1").bind(email).first<{ id: string }>())
     ?? await c.env.DB.prepare("INSERT INTO users (id, google_sub, email, name, created_at) VALUES (?, ?, ?, ?, ?) RETURNING id")
       .bind(crypto.randomUUID(), `dev:${email}`, email, field("name")?.trim() || email.split("@")[0], now.toISOString()).first<{ id: string }>();
-  const token = randHex();
-  await c.env.DB.prepare("INSERT INTO sessions (id, user_id, expires_at) VALUES (?, ?, ?)")
-    .bind(hex(await sha256(token)), user!.id, new Date(now.getTime() + SESSION_MS).toISOString()).run();
+  const token = await startSession(c, user!.id);
   // Plain http on localhost: a Secure cookie is dropped by some browsers (Safari), leaving you signed out.
   setCookie(c, "ss_session", token, { ...cookieBase, secure: new URL(c.req.url).protocol === "https:", path: "/", maxAge: SESSION_MS / 1000 });
   return c.redirect(next);
@@ -117,9 +127,7 @@ auth.get("/auth/google/callback", async (c) => {
     "INSERT INTO users (id, google_sub, email, name, created_at) VALUES (?, ?, ?, ?, ?) " +
       "ON CONFLICT(google_sub) DO UPDATE SET email = excluded.email, name = excluded.name RETURNING id",
   ).bind(crypto.randomUUID(), claims.sub, claims.email, claims.name ?? claims.email, now.toISOString()).first<{ id: string }>();
-  const token = randHex();
-  await c.env.DB.prepare("INSERT INTO sessions (id, user_id, expires_at) VALUES (?, ?, ?)")
-    .bind(hex(await sha256(token)), user!.id, new Date(now.getTime() + SESSION_MS).toISOString()).run();
+  const token = await startSession(c, user!.id);
   setCookie(c, "ss_session", token, { ...cookieBase, path: "/", maxAge: SESSION_MS / 1000 });
   return c.redirect(safeNext(next));
 });
@@ -127,6 +135,12 @@ auth.get("/auth/google/callback", async (c) => {
 auth.post("/auth/logout", async (c) => {
   const token = getCookie(c, "ss_session");
   if (token) await c.env.DB.prepare("DELETE FROM sessions WHERE id = ?").bind(hex(await sha256(token))).run();
+  deleteCookie(c, "ss_session", { path: "/" });
+  return c.json({ ok: true });
+});
+
+auth.post("/auth/logout-all", requireUser, async (c) => {
+  await c.env.DB.prepare("DELETE FROM sessions WHERE user_id = ?").bind(c.var.user.id).run();
   deleteCookie(c, "ss_session", { path: "/" });
   return c.json({ ok: true });
 });

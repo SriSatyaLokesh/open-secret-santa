@@ -5,10 +5,10 @@ Privacy is server-enforced. Every API response is built per viewer. Never send a
 | Data | Who can see it |
 |---|---|
 | Who drew whom | A Santa sees their own giftee; a giftee who guessed correctly sees their own Santa. After reveal: each giftee their own Santa, unless that Santa keeps secret or has left, or the mode is `none`. In `party` mode, all pairs when no Santa is hidden or missing. Nobody, admin included, sees more before reveal. |
-| Wishlist, about me, address | The member and their Santa; also their project mates or the whole group if the member chose (`card_share`, `/shared-cards`; [spec](../superpowers/specs/2026-12-09-card-sharing-design.md)). An admin can open every card to the whole group (`open_cards`), whatever members chose. Project mates are self-declared: members who picked one of your projects. Never claims, hints, thread or gift state. Access is computed on read, so leaving or dropping the project removes it. Addresses still purge 30 days after reveal |
+| Wishlist, about me, address | The member and their Santa; also their project mates or the whole group if the member chose (`card_share`, `/shared-cards`; [spec](../superpowers/specs/2026-12-09-card-sharing-design.md)). An admin can open every card to the whole group (`open_cards`), whatever members chose; everyone in the group can see when that last happened (`cards_opened_at`), also after the cards are closed. Project mates are self-declared: members who picked one of your projects. Never claims, hints, thread or gift state. Access is computed on read, so leaving or dropping the project removes it. Addresses still purge 30 days after reveal |
 | Wishlist claims | Only the Santa who claimed, never the wishlist owner |
 | Thread messages | The two people in the pair. The admin sees the text of a reported message, never its author |
-| Never-pair lists, sit-out choices, keep-me-secret | Only the member |
+| Never-pair lists, sit-out choices, keep-me-secret | Only the member. In `party` mode the list of pairs after the reveal shows who took part, so who sat out can be worked out then |
 | Projects and team | Whole group (they're the matching basis) |
 | When a reported message was written | Admins: the date only |
 | Guesses and their results | The guesser, and the Santa only for a correct guess. In party groups created since `show_guesses`, everyone sees after the reveal who found their Santa and in how many guesses; before it, only a count |
@@ -20,6 +20,8 @@ Privacy is server-enforced. Every API response is built per viewer. Never send a
 
 Repair additions:
 
+- A wishlist link opens the site directly, so the app shows its host and tells the Santa that the site can see a visit.
+- Accepting the terms counts only from `TERMS_SINCE` (`worker/auth.ts`). Move it when the terms change, and everyone is asked again.
 - Leave, join, approve and admin-remove responses carry no pair data.
 - RBAC ([spec](../superpowers/specs/2026-12-10-rbac-and-security-design.md)): `worker/rbac.ts` is the one gate. Non-members get 404, restricted members 403 on every `/api/groups/:id` route; admin-only routes declare `requirePermission(...)`. Restricting changes no assignments; Remove repairs the draw like a leave.
 - `handed_on_at` is returned only to the Santa of that row.

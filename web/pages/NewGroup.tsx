@@ -32,7 +32,7 @@ function Invite({ name, code }: { name: string; code: string }) {
     <GiftTag aria-labelledby="inv-h">
       <Badge variant="coral">Group created</Badge>
       <h1 id="inv-h" ref={heading} tabIndex={-1} className="text-xl max-w-none">Invite people to {name}</h1>
-      <p className="muted">Anyone with this link or code can join until names are drawn.</p>
+      <p className="muted">People with this link or code ask to join, and an admin approves them.</p>
       <div className="code" role="img" aria-label={`Code ${code.split("").join(" ")}`}>
         {code.split("").map((c, i) => <span key={i}>{c}</span>)}
       </div>

@@ -147,7 +147,7 @@ function InviteStep({ code }: { code: string }) {
           </>
         ) : g.drawState !== "revealed" ? (
           <>
-            <p className="small">{g.drawState !== "open" ? "Names have been drawn. Once an admin approves you, you'll get someone to give to." : "An admin of the group approves new people before they join."}</p>
+            <p className="small">{g.drawState !== "open" ? "Names have been drawn. Once an admin approves you, you'll get someone to give to." : "An admin of the group approves new people before they join."} The group's admins will see your name and email.</p>
             {refused && <Alert role="alert"><AlertDescription>{refused.message}</AlertDescription></Alert>}
             <Button type="button" className="py-2 [overflow-wrap:anywhere]" onClick={join} disabled={busy}>{busy ? "Sending…" : `Ask to join ${g.name}`}</Button>
           </>

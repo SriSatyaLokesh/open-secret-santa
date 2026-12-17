@@ -43,6 +43,11 @@ export function Topbar({ home = "/groups", children }: { home?: string; children
 function AccountMenu({ me }: { me: Me }) {
   const [open, setOpen] = useState(false);
   const [deleting, setDeleting] = useState(false);
+  const [error, setError] = useState("");
+  const signOutAll = () => {
+    setError("");
+    api("POST", "/auth/logout-all").then(() => location.assign("/"), () => setError("That didn't go through. Try again."));
+  };
   const wrap = useRef<HTMLDivElement>(null);
   const button = useRef<HTMLButtonElement>(null);
   const id = useId();
@@ -64,9 +69,11 @@ function AccountMenu({ me }: { me: Me }) {
         <span className="sr-only min-[520px]:not-sr-only">Account</span>
       </button>
       <div id={id} hidden={!open} className="card absolute end-0 top-full mt-2 z-20 w-72 max-w-[calc(100vw-2rem)] p-4 grid gap-3">
-        <p className="small">Signed in as <span className="text-ink font-semibold [overflow-wrap:anywhere]">{me.name}</span></p>
+        <p className="small">Signed in as <span className="text-ink font-semibold [overflow-wrap:anywhere]">{me.name}</span><span className="block [overflow-wrap:anywhere]">{me.email}</span></p>
         <Button variant="ghost" size="sm" asChild><Link to="/privacy" onClick={() => setOpen(false)}>Privacy notice</Link></Button>
         <Button variant="secondary" size="sm" type="button" onClick={signOut}>Sign out</Button>
+        <Button variant="ghost" size="sm" type="button" onClick={signOutAll}>Sign out everywhere</Button>
+        {error && <p className="err-text" role="alert">{error}</p>}
         <Button variant="ghost" size="sm" className="text-error" type="button"
           onClick={() => { setOpen(false); setDeleting(true); }}>Delete my account</Button>
       </div>

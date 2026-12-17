@@ -48,7 +48,7 @@ It was built for Indian office teams ("Chris Mom" / Kris Kringle games over What
 **Privacy, enforced by the server**
 - **The organizer can't see who drew whom.** Every API response is built for the person asking. Nothing is sent to the browser and hidden by the UI.
 - Wishlist, address and "about me" are shared only with your Santa, unless you choose to share your card or an admin opens all cards to the group.
-- Wishlist claims, never-pair choices, sitting out and who reported a message are visible only to the person concerned.
+- Wishlist claims, never-pair choices, sitting out and who reported a message are visible only to the person concerned. In party groups, the list of pairs after the reveal shows who took part.
 - Addresses are deleted 30 days after the reveal, everything else after 60. You can delete your account at any time.
 
 **For organizers**

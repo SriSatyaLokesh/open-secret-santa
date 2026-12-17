@@ -172,6 +172,14 @@ describe("groups", () => {
     expect(bad.body).toMatchObject({ title: "Mug", link: null, price: 300, notes: "" });
     const ok = await api(admin, "POST", `/api/groups/${id}/wishlist`, { title: "Pen", link: "https://x.test/p" });
     expect(ok.body).toMatchObject({ link: "https://x.test/p", price: null });
+    const broken = await api(admin, "POST", `/api/groups/${id}/wishlist`, { title: "Cup", link: "https://[" });
+    expect(broken.body).toMatchObject({ title: "Cup", link: null });
+    await api(admin, "DELETE", `/api/groups/${id}/wishlist/${broken.body.id}`);
+    const edit = (b: object) => api(admin, "PATCH", `/api/groups/${id}/wishlist/${ok.body.id}`, b);
+    expect(await edit({ link: "https://[" })).toEqual({ status: 400, body: { error: { code: "invalid_input", message: "link must be a valid https:// address of at most 1000 characters" } } });
+    // A link saved before the check goes the next time the idea is edited.
+    await env.DB.prepare("UPDATE wishlist_items SET link = 'https://[' WHERE id = ?").bind(ok.body.id).run();
+    expect((await edit({ title: "Blue pen" })).body).toMatchObject({ title: "Blue pen", link: null });
     expect((await api(admin, "POST", `/api/groups/${id}/wishlist`, { title: "" })).status).toBe(400);
     expect((await api(admin, "POST", `/api/groups/${id}/wishlist`, { title: "a", price: -1 })).status).toBe(400);
     expect((await api(u, "DELETE", `/api/groups/${id}/wishlist/${ok.body.id}`)).status).toBe(404);

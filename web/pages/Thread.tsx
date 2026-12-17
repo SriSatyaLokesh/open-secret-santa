@@ -163,10 +163,10 @@ function Board({ as, url, data, people, draft, setDraft, reload }: {
           <div className="grid gap-2" role="status" aria-atomic="true">
             <p><strong>{data.left.mine} of 10</strong> messages left</p>
             <Segs left={data.left.mine} total={10} />
-            {data.left.guesses !== null && !found && (noGuess ? <p className="small mt-2">{noGuess}</p> : <>
+            {data.left.guesses !== null && !found && !noGuess && <>
               <p className="mt-2"><strong>{data.left.guesses} of {guessCap}</strong> guesses left</p>
               {guessCap > 0 && <Segs left={data.left.guesses} total={guessCap} />}
-            </>)}
+            </>}
           </div>
         </section>
         {data.closed && <Alert variant="notice" role="status">This thread is closed.</Alert>}

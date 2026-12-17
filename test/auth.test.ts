@@ -1,5 +1,6 @@
 import { env } from "cloudflare:workers";
 import { describe, expect, it } from "vitest";
+import { TERMS_SINCE } from "../worker/auth";
 import { makeApp } from "../worker/index";
 import { api, createUser } from "./helpers";
 
@@ -14,11 +15,11 @@ const cookieOf = (res: Response, name: string) =>
   res.headers.getSetCookie().find((c) => c.startsWith(`${name}=`));
 
 /** start → callback; returns the callback response. */
-async function signIn(over: object = {}, next?: string, state?: string, status = 200) {
+async function signIn(over: object = {}, next?: string, state?: string, status = 200, session?: string) {
   const start = await call("/auth/google/start" + (next ? `?next=${next}` : ""));
   const oauth = cookieOf(start, "ss_oauth")!.split(";")[0];
   const st = decodeURIComponent(oauth.slice("ss_oauth=".length)).split(".")[0];
-  return call(`/auth/google/callback?code=c&state=${state ?? st}`, { googleFetch: google(over, status) }, { headers: { cookie: oauth } });
+  return call(`/auth/google/callback?code=c&state=${state ?? st}`, { googleFetch: google(over, status) }, { headers: { cookie: session ? `${oauth}; ${session}` : oauth } });
 }
 
 describe("google sign-in", () => {
@@ -92,6 +93,30 @@ describe("google sign-in", () => {
     expect(res.status).toBe(200);
     expect((await api(u, "GET", "/api/me")).status).toBe(401);
   });
+
+  const sessions = async (id: string) => (await env.DB.prepare("SELECT count(*) n FROM sessions WHERE user_id = ?").bind(id).first<{ n: number }>())!.n;
+  const cookieFor = async (over: object, cookie?: string) => cookieOf(await signIn(over, undefined, undefined, 200, cookie), "ss_session")!.split(";")[0];
+
+  it("sign out everywhere ends all of your sessions and nobody else's", async () => {
+    const [one, two, other] = [await cookieFor({ sub: "g-all" }), await cookieFor({ sub: "g-all" }), await createUser("Other")];
+    const res = await call("/auth/logout-all", {}, { method: "POST", headers: { cookie: one } });
+    expect(res.status).toBe(200);
+    expect(cookieOf(res, "ss_session")).toMatch(/Max-Age=0/i);
+    for (const cookie of [one, two]) expect((await api({ cookie }, "GET", "/api/me")).status).toBe(401);
+    expect((await api(other, "GET", "/api/me")).status).toBe(200);
+    expect((await call("/auth/logout-all", {}, { method: "POST", headers: { cookie: one } })).status).toBe(401);
+    expect((await call("/auth/logout-all", {}, { method: "POST" })).status).toBe(401);
+  });
+
+  it("signing in again replaces the session of this browser only", async () => {
+    const first = await cookieFor({ sub: "g-again" });
+    const elsewhere = await cookieFor({ sub: "g-again" });
+    const { id } = (await api({ cookie: first }, "GET", "/api/me")).body;
+    const second = await cookieFor({ sub: "g-again" }, first);
+    expect(await sessions(id)).toBe(2);
+    expect((await api({ cookie: first }, "GET", "/api/me")).status).toBe(401);
+    for (const cookie of [second, elsewhere]) expect((await api({ cookie }, "GET", "/api/me")).status).toBe(200);
+  });
 });
 
 describe("gates", () => {
@@ -115,5 +140,19 @@ describe("gates", () => {
     expect((await api(u, "GET", "/api/me")).body.acceptedTermsAt).not.toBeNull();
     // /api/groups lands in a later task: past the gate it is 404 for now.
     expect((await api(u, "GET", "/api/groups")).status).not.toBe(403);
+  });
+
+  it("asks again when the terms have changed since they were accepted", async () => {
+    const u = await createUser("Old Terms");
+    const accepted = (at: string) => env.DB.prepare("UPDATE users SET accepted_terms_at = ? WHERE id = ?").bind(at, u.id).run();
+    await accepted(new Date(Date.parse(TERMS_SINCE) - 1).toISOString());
+    expect((await api(u, "GET", "/api/me")).body.acceptedTermsAt).toBeNull();
+    expect((await api(u, "GET", "/api/groups")).body.error.code).toBe("terms_required");
+    const now = new Date(Date.parse(TERMS_SINCE) + 864e5);
+    expect((await api(u, "POST", "/api/me/accept-terms", undefined, { now: () => now })).status).toBe(200);
+    expect((await api(u, "GET", "/api/me")).body.acceptedTermsAt).toBe(now.toISOString());
+    expect((await api(u, "GET", "/api/groups")).status).toBe(200);
+    await accepted(TERMS_SINCE);
+    expect((await api(u, "GET", "/api/groups")).status).toBe(200);
   });
 });
