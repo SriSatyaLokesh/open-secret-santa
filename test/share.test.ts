@@ -52,17 +52,18 @@ describe("card sharing", () => {
     expect(x).toEqual({
       id: t.b.id, name: "B", projects: ["X"], team: null, country: "IN",
       card: { about: "about B", allergies: "", pleaseNo: "", address: "addr B", phone: "" },
-      wishlist: [{ id: expect.any(String), title: "wish B", link: null, price: null, notes: "" }],
+      wishlist: [{ id: expect.any(String), title: "wish B", link: null, price: null, notes: "", claimed: false, buyingByMe: false }],
     });
   });
 
-  it("a claimed item shows no claim", async () => {
+  it("a claimed item shows claimed status anonymously without exposing who claimed it", async () => {
     const t = await setup();
     await t.share(t.b, "group");
     const item = (await api(t.b, "GET", `/api/groups/${t.id}/me`)).body.wishlist[0].id;
     await sql("INSERT INTO claims (item_id, santa_id, created_at) VALUES (?, ?, 'x')", item, t.a.id).run();
     const [x] = (await api(t.c, "GET", `/api/groups/${t.id}/shared-cards`)).body;
-    expect(Object.keys(x.wishlist[0]).sort()).toEqual(["id", "link", "notes", "price", "title"]);
+    expect(Object.keys(x.wishlist[0]).sort()).toEqual(["buyingByMe", "claimed", "id", "link", "notes", "price", "title"]);
+    expect(x.wishlist[0]).toMatchObject({ claimed: true, buyingByMe: false });
     expect(JSON.stringify(x)).not.toContain(t.a.id);
   });
 

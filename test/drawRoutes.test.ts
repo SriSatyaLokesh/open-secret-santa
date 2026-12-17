@@ -107,7 +107,7 @@ describe("giftee view and claims", () => {
     const r = await api(t.santa, "POST", `/api/groups/${t.id}/giftee`, undefined, deps);
     expect(r.status).toBe(200);
     expect(r.body.giftee).toMatchObject({ id: t.giftee.id, name: t.giftee.name, card: { address: "Giftee St" } });
-    expect(r.body.giftee.wishlist).toEqual([{ id: t.item.id, title: "Mug", link: null, price: null, notes: "", buyingByMe: false }]);
+    expect(r.body.giftee.wishlist).toEqual([{ id: t.item.id, title: "Mug", link: null, price: null, notes: "", claimed: false, buyingByMe: false }]);
     expect(r.body.gift).toEqual({ state: "not_sent", sentAt: null, hintOnSend: null, receivedAt: null, receivedNote: null, overdue: false });
     const bad = keys(r.body).filter((k) => /santa/i.test(k));
     expect(bad).toEqual([]);
@@ -161,7 +161,7 @@ describe("giftee view and claims", () => {
     expect((await api(t.santa, "POST", `/api/groups/${t.id}/claims`, { itemId: t.item.id })).status).toBe(201);
     expect(await api(t.giftee, "PATCH", url, { title: "New" })).toEqual(free);
     expect(Object.keys(free.body).sort()).toEqual(["id", "link", "notes", "price", "title"]);
-    expect((await api(t.santa, "POST", `/api/groups/${t.id}/giftee`, undefined, deps)).body.giftee.wishlist[0]).toMatchObject({ title: "New", buyingByMe: true });
+    expect((await api(t.santa, "POST", `/api/groups/${t.id}/giftee`, undefined, deps)).body.giftee.wishlist[0]).toMatchObject({ title: "New", claimed: true, buyingByMe: true });
   });
 
   it("claims are idempotent, scoped to the giftee, and removable", async () => {
@@ -171,13 +171,24 @@ describe("giftee view and claims", () => {
     expect((await api(t.santa, "POST", url, { itemId: t.item.id })).status).toBe(201);
     expect((await api(t.santa, "POST", url, { itemId: t.item.id })).status).toBe(200);
     expect((await env.DB.prepare("SELECT count(*) n FROM claims WHERE item_id = ?").bind(t.item.id).first<any>()).n).toBe(1);
-    expect((await api(t.santa, "POST", `/api/groups/${t.id}/giftee`, undefined, deps)).body.giftee.wishlist[0].buyingByMe).toBe(true);
+    expect((await api(t.santa, "POST", `/api/groups/${t.id}/giftee`, undefined, deps)).body.giftee.wishlist[0]).toMatchObject({ claimed: true, buyingByMe: true });
     const other = t.members.find((m) => m.id !== t.santa.id && m.id !== t.giftee.id)!;
     const theirs = await api(other, "POST", `/api/groups/${t.id}/wishlist`, { title: "Pen" });
     expect((await api(t.santa, "POST", url, { itemId: theirs.body.id })).status).toBe(404);
     expect((await api(t.santa, "POST", url, {})).status).toBe(404);
     expect((await api(t.santa, "DELETE", `${url}/${t.item.id}`)).status).toBe(204);
     expect((await env.DB.prepare("SELECT count(*) n FROM claims WHERE item_id = ?").bind(t.item.id).first<any>()).n).toBe(0);
+  });
+
+  it("giftee shows claimed: true, buyingByMe: false and POST /claims returns 409 already_claimed when claimed by another member", async () => {
+    const t = await drawn();
+    await api(t.giftee, "PUT", `/api/groups/${t.id}/me`, { cardShare: "group" }, deps);
+    const other = t.members.find((m) => m.id !== t.santa.id && m.id !== t.giftee.id)!;
+    expect((await api(other, "POST", `/api/groups/${t.id}/claims`, { itemId: t.item.id }, deps)).status).toBe(201);
+    const g = await api(t.santa, "POST", `/api/groups/${t.id}/giftee`, undefined, deps);
+    expect(g.body.giftee.wishlist[0]).toMatchObject({ id: t.item.id, claimed: true, buyingByMe: false });
+    const collide = await api(t.santa, "POST", `/api/groups/${t.id}/claims`, { itemId: t.item.id }, deps);
+    expect([collide.status, collide.body.error]).toEqual([409, { code: "already_claimed", message: "Someone else is already gifting this" }]);
   });
 
   it("derives gift state and overdue from reveal_at - 48h", async () => {

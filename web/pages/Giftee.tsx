@@ -6,6 +6,7 @@ import { sendBy, todayIn } from "../lib/dates";
 import { linkHost } from "../lib/utils";
 import type { TabProps } from "./Group";
 import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Alert } from "@/components/ui/alert";
@@ -14,7 +15,7 @@ import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Textarea } from "@/components/ui/textarea";
 
-type Item = { id: string; title: string; link: string | null; price: number | null; notes: string; buyingByMe: boolean };
+type Item = { id: string; title: string; link: string | null; price: number | null; notes: string; claimed: boolean; buyingByMe: boolean };
 type GiftState = "not_sent" | "sent" | "received" | "confirmed";
 type Data = { giftee: null; reason: "giftee_left" } | {
   handedOn: boolean;
@@ -32,6 +33,7 @@ export function Giftee({ group }: TabProps) {
   const [tab, setTab] = useState<Tab>("read");
   const [sheetOpen, setSheetOpen] = useState(false);
   const [claimErr, setClaimErr] = useState("");
+  const [claimingId, setClaimingId] = useState<string | null>(null);
   const [copiedPhone, setCopiedPhone] = useState("");
   const load = () => { setError(null); setCopiedPhone(""); api<Data>("POST", `/api/groups/${group.id}/giftee`).then(setData, setError); };
   useEffect(load, [group.id]);
@@ -103,11 +105,21 @@ export function Giftee({ group }: TabProps) {
   };
   const claim = async (w: Item) => {
     setClaimErr("");
+    setClaimingId(w.id);
     try {
       if (w.buyingByMe) await api("DELETE", `/api/groups/${group.id}/claims/${w.id}`);
       else await api("POST", `/api/groups/${group.id}/claims`, { itemId: w.id });
-      setData({ ...data, giftee: { ...g, wishlist: g.wishlist.map((x) => (x.id === w.id ? { ...x, buyingByMe: !x.buyingByMe } : x)) } });
-    } catch { setClaimErr("That didn't save. Try again."); } // the toggle stays as it was; the server is the truth
+      setData({ ...data, giftee: { ...g, wishlist: g.wishlist.map((x) => (x.id === w.id ? { ...x, buyingByMe: !w.buyingByMe, claimed: !w.buyingByMe } : x)) } });
+    } catch (e) {
+      if (e instanceof ApiError && e.code === "already_claimed") {
+        setClaimErr("Someone else is already gifting this item.");
+        setData({ ...data, giftee: { ...g, wishlist: g.wishlist.map((x) => (x.id === w.id ? { ...x, claimed: true, buyingByMe: false } : x)) } });
+      } else {
+        setClaimErr("That didn't save. Try again."); // the toggle stays as it was; the server is the truth
+      }
+    } finally {
+      setClaimingId(null);
+    }
   };
   const step = STEPS.findIndex(([s]) => s === gift.state);
   const phone = g.card.phone?.trim() || "";
@@ -197,9 +209,13 @@ export function Giftee({ group }: TabProps) {
                       {w.price != null && <div className="small">{inr(w.price)}</div>}
                       {w.notes && <div className="small [overflow-wrap:anywhere]">{w.notes}</div>}
                     </div>
-                    <Button type="button" variant="secondary" size="sm" className={w.buyingByMe ? "shadow-[inset_0_0_0_3px_var(--color-mint-deep),0_var(--edge)_0_0_var(--color-edge)]" : undefined} aria-label={`I'm buying ${w.title}`} aria-pressed={w.buyingByMe} onClick={() => claim(w)}>
-                      {w.buyingByMe ? "You're buying this" : "I'm buying this"}
-                    </Button>
+                    {!w.buyingByMe && w.claimed ? (
+                      <Badge variant="mint">Being gifted</Badge>
+                    ) : (
+                      <Button type="button" variant="secondary" size="sm" className={w.buyingByMe ? "shadow-[inset_0_0_0_3px_var(--color-mint-deep),0_var(--edge)_0_0_var(--color-edge)]" : undefined} aria-label={`I'm buying ${w.title}`} aria-pressed={w.buyingByMe} disabled={claimingId === w.id} onClick={() => claim(w)}>
+                        {w.buyingByMe ? "You're buying this" : "I'm buying this"}
+                      </Button>
+                    )}
                   </li>
                 ))}
               </ul>

@@ -1,8 +1,8 @@
-import { Hono } from "hono";
+import { Hono, type Context } from "hono";
 import { draw } from "./draw";
 import { giftState, isOverdue, LATE_AT, MISSING } from "./gifts";
 import { fail, rateLimited } from "./http";
-import { COUNTRY, type G } from "./groups";
+import { CAN_SEE_CARD, COUNTRY, type G } from "./groups";
 import { requirePermission } from "./rbac";
 import { abortIf } from "./repair";
 
@@ -49,7 +49,7 @@ drawRoutes.post("/api/groups/:id/draw", requirePermission("draw:run"), async (c)
     out = await DB.batch([
       // Someone admitted or un-sat-out since the reads would get no match and no way to get one: roll back instead.
       abortIf(DB, "(SELECT count(*) FROM group_members WHERE group_id = ?1 AND sat_out = 0) <> ?2", gid, playing.length),
-      DB.prepare(`DELETE FROM claims WHERE item_id IN (SELECT id FROM wishlist_items WHERE group_id = ?1) AND ${OPEN}`).bind(gid),
+      DB.prepare(`DELETE FROM claims WHERE item_id IN (SELECT id FROM wishlist_items WHERE group_id = ?1) AND ${OPEN} AND EXISTS (SELECT 1 FROM groups WHERE id = ?1 AND draw_state = 'drawn')`).bind(gid),
       DB.prepare(`DELETE FROM budget_votes WHERE group_id = ?1 AND ${OPEN}`).bind(gid),
       DB.prepare(`DELETE FROM assignments WHERE group_id = ?1 AND ${OPEN}`).bind(gid),
       ...pairs.map((p) => DB.prepare(`INSERT INTO assignments (id, group_id, santa_id, giftee_id) SELECT ?2, ?1, ?3, CASE WHEN ${active} THEN ?4 END WHERE ${OPEN}`).bind(gid, crypto.randomUUID(), p.santa, p.giftee)),
@@ -74,7 +74,7 @@ drawRoutes.post("/api/groups/:id/giftee", async (c) => {
     DB.prepare(`UPDATE group_members SET opened_match_at = COALESCE(opened_match_at, ?3) WHERE group_id = ?1 AND user_id = ?2 AND ${mine}`).bind(gid, uid, c.var.deps.now().toISOString()),
     DB.prepare(`UPDATE groups SET draw_state = 'locked' WHERE id = ?1 AND draw_state = 'drawn' AND EXISTS (SELECT 1 FROM assignments WHERE group_id = ?1 AND santa_id = ?2)`).bind(gid, uid),
     DB.prepare("SELECT a.giftee_id id, u.name, a.handed_on_at, a.sent_at, a.hint_on_send, a.received_at, a.received_note, k.about, k.allergies, k.please_no, k.address, k.phone, gm.team, gm.country FROM assignments a JOIN users u ON u.id = a.giftee_id LEFT JOIN member_cards k ON k.group_id = a.group_id AND k.user_id = a.giftee_id LEFT JOIN group_members gm ON gm.group_id = a.group_id AND gm.user_id = a.giftee_id WHERE a.group_id = ?1 AND a.santa_id = ?2").bind(gid, uid),
-    DB.prepare("SELECT w.id, w.title, w.link, w.price, w.notes, c.item_id IS NOT NULL buyingByMe FROM wishlist_items w LEFT JOIN claims c ON c.item_id = w.id AND c.santa_id = ?2 WHERE w.group_id = ?1 AND w.user_id = (SELECT giftee_id FROM assignments WHERE group_id = ?1 AND santa_id = ?2) ORDER BY w.created_at, w.id").bind(gid, uid),
+    DB.prepare("SELECT w.id, w.title, w.link, w.price, w.notes, c.item_id IS NOT NULL claimed, c.santa_id = ?2 buyingByMe FROM wishlist_items w LEFT JOIN claims c ON c.item_id = w.id WHERE w.group_id = ?1 AND w.user_id = (SELECT giftee_id FROM assignments WHERE group_id = ?1 AND santa_id = ?2) ORDER BY w.created_at, w.id").bind(gid, uid),
   ]);
   const a = asg.results[0];
   if (!a) {
@@ -90,7 +90,7 @@ drawRoutes.post("/api/groups/:id/giftee", async (c) => {
     giftee: {
       id: a.id, name: a.name, team: a.team, country: a.country,
       card: { about: a.about ?? "", allergies: a.allergies ?? "", pleaseNo: a.please_no ?? "", address: a.address ?? null, phone: a.phone ?? null },
-      wishlist: items.results.map((w: any) => ({ ...w, buyingByMe: !!w.buyingByMe })),
+      wishlist: items.results.map((w: any) => ({ ...w, claimed: !!w.claimed, buyingByMe: !!w.buyingByMe })),
     },
     gift: {
       state: giftState(a), sentAt: a.sent_at, hintOnSend: a.hint_on_send, receivedAt: a.received_at, receivedNote: a.received_note,
@@ -100,19 +100,26 @@ drawRoutes.post("/api/groups/:id/giftee", async (c) => {
 });
 
 // Only after the Santa opened (which locks the draw): before that, claims would let a Santa probe item ids for their giftee without locking anything.
-const myGiftee = (c: any, itemId: string) =>
+const myGiftee = (c: Context<G>, itemId: string) =>
   c.env.DB.prepare("SELECT 1 x FROM assignments a JOIN wishlist_items w ON w.user_id = a.giftee_id AND w.group_id = a.group_id JOIN group_members m ON m.group_id = a.group_id AND m.user_id = a.santa_id " +
     "JOIN groups g ON g.id = a.group_id WHERE a.group_id = ? AND a.santa_id = ? AND w.id = ? AND m.opened_match_at IS NOT NULL AND g.draw_state IN ('locked', 'revealed')")
     .bind(c.req.param("id"), c.var.user.id, itemId).first();
 
+const canSeeSharedItem = (c: Context<G>, itemId: string) =>
+  c.env.DB.prepare(`SELECT 1 x FROM wishlist_items w JOIN group_members m ON m.group_id = w.group_id AND m.user_id = w.user_id WHERE w.id = ?3 AND ${CAN_SEE_CARD}`)
+    .bind(c.req.param("id"), c.var.user.id, itemId).first();
+
 drawRoutes.post("/api/groups/:id/claims", async (c) => {
   const itemId = ((await c.req.json().catch(() => ({}))) as any)?.itemId;
-  if (typeof itemId !== "string" || !(await myGiftee(c, itemId))) return fail(c, 404, "not_found", "Not found");
+  if (typeof itemId !== "string" || (!(await myGiftee(c, itemId)) && !(await canSeeSharedItem(c, itemId)))) return fail(c, 404, "not_found", "Not found");
   const r = await c.env.DB.prepare("INSERT OR IGNORE INTO claims (item_id, santa_id, created_at) VALUES (?, ?, ?)").bind(itemId, c.var.user.id, c.var.deps.now().toISOString()).run();
-  return c.json({ ok: true }, r.meta.changes ? 201 : 200);
+  if (r.meta.changes) return c.json({ ok: true }, 201);
+  const existing = await c.env.DB.prepare("SELECT santa_id FROM claims WHERE item_id = ?").bind(itemId).first<{ santa_id: string }>();
+  return existing?.santa_id === c.var.user.id ? c.json({ ok: true }, 200) : fail(c, 409, "already_claimed", "Someone else is already gifting this");
 });
 
 drawRoutes.delete("/api/groups/:id/claims/:itemId", async (c) => {
-  await c.env.DB.prepare("DELETE FROM claims WHERE item_id = ? AND santa_id = ?").bind(c.req.param("itemId"), c.var.user.id).run();
+  await c.env.DB.prepare("DELETE FROM claims WHERE item_id = ? AND santa_id = ? AND item_id IN (SELECT id FROM wishlist_items WHERE group_id = ?)")
+    .bind(c.req.param("itemId"), c.var.user.id, c.req.param("id")).run();
   return c.body(null, 204);
 });

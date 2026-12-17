@@ -575,26 +575,29 @@ groups.put("/api/groups/:id/me", async (c) => {
   return c.json({ ok: true });
 });
 
-// Cards members chose to show the caller, or every card when an admin opened them (the members' own choices stay stored). Claims, hints and gift state are never selected here.
+/** Shared-card visibility predicate for `group_members m` in group `?1` viewed by user `?2`. */
+export const CAN_SEE_CARD =
+  "m.group_id = ?1 AND m.user_id != ?2 AND m.restricted = 0 AND (EXISTS (SELECT 1 FROM groups WHERE id = ?1 AND open_cards = 1) OR m.card_share = 'group' OR (m.card_share = 'projects' AND EXISTS (" +
+  "SELECT 1 FROM member_projects a JOIN member_projects b ON b.project_id = a.project_id WHERE a.group_id = ?1 AND a.user_id = m.user_id AND b.group_id = ?1 AND b.user_id = ?2)))";
+
+// Cards members chose to show the caller, or every card when an admin opened them (the members' own choices stay stored). Hints and gift state are never selected here; claims expose only anonymous claimed status and the caller's own buyingByMe flag (never santa_id).
 groups.get("/api/groups/:id/shared-cards", async (c) => {
   const [gid, uid, DB] = [c.req.param("id"), c.var.user.id, c.env.DB];
   const { results } = await DB.prepare(
-    `SELECT u.id, u.name, m.team, m.country FROM group_members m JOIN users u ON u.id = m.user_id WHERE m.group_id = ?1 AND m.user_id != ?2 AND m.restricted = 0 AND (EXISTS (SELECT 1 FROM groups WHERE id = ?1 AND open_cards = 1) OR m.card_share = 'group' OR (m.card_share = 'projects' AND EXISTS (
-       SELECT 1 FROM member_projects a JOIN member_projects b ON b.project_id = a.project_id WHERE a.group_id = ?1 AND a.user_id = m.user_id AND b.group_id = ?1 AND b.user_id = ?2))) ORDER BY u.name`,
+    `SELECT u.id, u.name, m.team, m.country FROM group_members m JOIN users u ON u.id = m.user_id WHERE ${CAN_SEE_CARD} ORDER BY u.name`,
   ).bind(gid, uid).all<{ id: string; name: string; team: string | null; country: string | null }>();
   const who = JSON.stringify(results.map((r) => r.id));
-  const q = (sql: string) => DB.prepare(sql).bind(gid, who);
   const [cards, wishes, projs] = await DB.batch<any>([
-    q("SELECT user_id, about, allergies, please_no, address, phone FROM member_cards WHERE group_id = ? AND user_id IN (SELECT value FROM json_each(?))"),
-    q("SELECT id, user_id, title, link, price, notes FROM wishlist_items WHERE group_id = ? AND user_id IN (SELECT value FROM json_each(?)) ORDER BY created_at, id"),
-    q("SELECT mp.user_id, p.name FROM member_projects mp JOIN projects p ON p.id = mp.project_id WHERE mp.group_id = ? AND mp.user_id IN (SELECT value FROM json_each(?)) ORDER BY lower(p.name)"),
+    DB.prepare("SELECT user_id, about, allergies, please_no, address, phone FROM member_cards WHERE group_id = ? AND user_id IN (SELECT value FROM json_each(?))").bind(gid, who),
+    DB.prepare("SELECT w.id, w.user_id, w.title, w.link, w.price, w.notes, c.item_id IS NOT NULL claimed, c.santa_id = ?3 buyingByMe FROM wishlist_items w LEFT JOIN claims c ON c.item_id = w.id WHERE w.group_id = ?1 AND w.user_id IN (SELECT value FROM json_each(?2)) ORDER BY w.created_at, w.id").bind(gid, who, uid),
+    DB.prepare("SELECT mp.user_id, p.name FROM member_projects mp JOIN projects p ON p.id = mp.project_id WHERE mp.group_id = ? AND mp.user_id IN (SELECT value FROM json_each(?)) ORDER BY lower(p.name)").bind(gid, who),
   ]);
   return c.json(results.map(({ id, name, team, country }) => {
     const k = cards.results.find((r: any) => r.user_id === id);
     return {
       id, name, team, country, projects: projs.results.filter((r: any) => r.user_id === id).map((r: any) => r.name),
       card: { about: k?.about ?? "", allergies: k?.allergies ?? "", pleaseNo: k?.please_no ?? "", address: k?.address ?? "", phone: k?.phone ?? "" },
-      wishlist: wishes.results.filter((r: any) => r.user_id === id).map(({ user_id, ...w }: any) => w),
+      wishlist: wishes.results.filter((r: any) => r.user_id === id).map(({ user_id, claimed, buyingByMe, ...w }: any) => ({ ...w, claimed: !!claimed, buyingByMe: !!buyingByMe })),
     };
   }).filter((x) => x.wishlist.length || Object.values(x.card).some(Boolean)));
 });
