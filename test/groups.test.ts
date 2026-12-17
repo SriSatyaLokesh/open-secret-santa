@@ -1,5 +1,5 @@
 import { env } from "cloudflare:workers";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { api, createUser, join as joinCode } from "./helpers";
 
 const deps = { now: () => new Date("2026-12-01T00:00:00Z") };
@@ -118,7 +118,7 @@ describe("groups", () => {
     expect((await api(admin, "GET", `/api/groups/${id}/me`)).body).toEqual({
       projects: [p], card: { about: "hi", allergies: "nuts", pleaseNo: "socks", address: "Home" }, wishlist: [],
       neverPair: [u.id], sitOut: true, gameOptOut: true, leaderboardOptIn: true, keepSecret: false, cardShare: "santa",
-      team: null, teams: ["Backend", "Data", "DevOps", "Frontend", "Product"],
+      country: "IN", team: null, teams: ["Backend", "Data", "DevOps", "Frontend", "Product"],
     });
     await api(admin, "PUT", `/api/groups/${id}/me`, { projects: [], neverPair: [], card: { about: "x" } });
     const me = (await api(admin, "GET", `/api/groups/${id}/me`)).body;
@@ -172,6 +172,14 @@ describe("groups", () => {
     expect(bad.body).toMatchObject({ title: "Mug", link: null, price: 300, notes: "" });
     const ok = await api(admin, "POST", `/api/groups/${id}/wishlist`, { title: "Pen", link: "https://x.test/p" });
     expect(ok.body).toMatchObject({ link: "https://x.test/p", price: null });
+    const broken = await api(admin, "POST", `/api/groups/${id}/wishlist`, { title: "Cup", link: "https://[" });
+    expect(broken.body).toMatchObject({ title: "Cup", link: null });
+    await api(admin, "DELETE", `/api/groups/${id}/wishlist/${broken.body.id}`);
+    const edit = (b: object) => api(admin, "PATCH", `/api/groups/${id}/wishlist/${ok.body.id}`, b);
+    expect(await edit({ link: "https://[" })).toEqual({ status: 400, body: { error: { code: "invalid_input", message: "link must be a valid https:// address of at most 1000 characters" } } });
+    // A link saved before the check goes the next time the idea is edited.
+    await env.DB.prepare("UPDATE wishlist_items SET link = 'https://[' WHERE id = ?").bind(ok.body.id).run();
+    expect((await edit({ title: "Blue pen" })).body).toMatchObject({ title: "Blue pen", link: null });
     expect((await api(admin, "POST", `/api/groups/${id}/wishlist`, { title: "" })).status).toBe(400);
     expect((await api(admin, "POST", `/api/groups/${id}/wishlist`, { title: "a", price: -1 })).status).toBe(400);
     expect((await api(u, "DELETE", `/api/groups/${id}/wishlist/${ok.body.id}`)).status).toBe(404);
@@ -232,5 +240,33 @@ describe("groups", () => {
     expect(rs.map((r) => r.status)).toEqual([202, 202]);
     const n = await env.DB.prepare("SELECT COUNT(*) n FROM join_requests WHERE group_id = ? AND user_id = ?").bind(id, u.id).first<{ n: number }>();
     expect(n!.n).toBe(1);
+  });
+
+  it("me: skips deleting and inserting projects and never-pair when the set is unchanged", async () => {
+    const { admin, id, code } = await make();
+    const { u: m1 } = await join(code, "One");
+    const { u: m2 } = await join(code, "Two");
+    await join(code, "Three");
+    await join(code, "Four");
+    await join(code, "Five");
+    const p1 = (await api(admin, "POST", `/api/groups/${id}/projects`, { name: "P1" })).body.id;
+    const p2 = (await api(admin, "POST", `/api/groups/${id}/projects`, { name: "P2" })).body.id;
+    await api(admin, "PUT", `/api/groups/${id}/me`, { projects: [p1, p2], neverPair: [m1.id, m2.id] });
+    const spy = vi.spyOn(env.DB, "prepare");
+    try {
+      expect((await api(admin, "PUT", `/api/groups/${id}/me`, { projects: [p2, p1], neverPair: [m2.id, m1.id], card: { about: "hi" } })).status).toBe(200);
+      const sqls = spy.mock.calls.map(([sql]) => sql);
+      expect(sqls.some((s) => s.includes("DELETE FROM member_projects"))).toBe(false);
+      expect(sqls.some((s) => s.includes("INSERT INTO member_projects"))).toBe(false);
+      expect(sqls.some((s) => s.includes("DELETE FROM never_pair"))).toBe(false);
+      expect(sqls.some((s) => s.includes("INSERT INTO never_pair"))).toBe(false);
+    } finally {
+      spy.mockRestore();
+    }
+    expect((await api(admin, "GET", `/api/groups/${id}/me`)).body).toMatchObject({
+      projects: expect.arrayContaining([p1, p2]),
+      neverPair: expect.arrayContaining([m1.id, m2.id]),
+      card: { about: "hi" },
+    });
   });
 });

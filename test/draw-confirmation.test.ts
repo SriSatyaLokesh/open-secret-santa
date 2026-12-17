@@ -62,9 +62,9 @@ describe("board draw readiness", () => {
     const reqA = await createUser("ReqA");
     const reqB = await createUser("ReqB");
     const reqOther = await createUser("ReqOther");
-    expect((await api(reqA, "POST", `/api/join/${code}`, undefined, deps)).status).toBe(202);
-    expect((await api(reqB, "POST", `/api/join/${code}`, undefined, deps)).status).toBe(202);
-    expect((await api(reqOther, "POST", `/api/join/${other.body.code}`, undefined, deps)).status).toBe(202);
+    expect((await api(reqA, "POST", `/api/join/${code}`, { country: "IN" }, deps)).status).toBe(202);
+    expect((await api(reqB, "POST", `/api/join/${code}`, { country: "IN" }, deps)).status).toBe(202);
+    expect((await api(reqOther, "POST", `/api/join/${other.body.code}`, { country: "IN" }, deps)).status).toBe(202);
 
     expect((await board()).pendingRequests).toBe(2);
 

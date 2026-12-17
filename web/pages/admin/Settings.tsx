@@ -60,8 +60,8 @@ export function Settings({ group, reload }: TabProps) {
         <div className="grid gap-1 min-w-0"><Label htmlFor="s-name">Group name</Label><Input id="s-name" name="name" required maxLength={60} defaultValue={group.name} /></div>
         {/* Keyed so an applied poll result replaces what's shown. */}
         <div className="grid grid-cols-2 gap-3" key={`${group.budgetMin}-${group.budgetMax}`}>
-          <div className="grid gap-1 min-w-0"><Label htmlFor="s-min">Budget from (₹)</Label><Input id="s-min" name="budgetMin" type="number" inputMode="numeric" required min={1} step={1} defaultValue={group.budgetMin} /></div>
-          <div className="grid gap-1 min-w-0"><Label htmlFor="s-max">Budget up to (₹)</Label><Input id="s-max" name="budgetMax" type="number" inputMode="numeric" required min={1} step={1} defaultValue={group.budgetMax} /></div>
+          <div className="grid gap-1 min-w-0"><Label htmlFor="s-min">Budget from (₹)</Label><Input id="s-min" name="budgetMin" type="number" inputMode="numeric" required min={1} max={10_000_000} step={1} defaultValue={group.budgetMin} /></div>
+          <div className="grid gap-1 min-w-0"><Label htmlFor="s-max">Budget up to (₹)</Label><Input id="s-max" name="budgetMax" type="number" inputMode="numeric" required min={1} max={10_000_000} step={1} defaultValue={group.budgetMax} /></div>
         </div>
         <div className="grid gap-1 min-w-0"><Label htmlFor="s-rules">House rules</Label><Textarea id="s-rules" name="houseRules" maxLength={1000} defaultValue={group.houseRules} /></div>
         <GroupType key={`${group.groupType}-${group.exchangeDate}-${group.revealDate}-${group.graceDays}-${group.drawState}`} value={{ ...group, timezone: live.timezone ?? group.timezone }}
@@ -76,7 +76,7 @@ export function Settings({ group, reload }: TabProps) {
           : !remote && <p id="s-tz-help" className="small -mt-2">{none ? "The game ends at 9:00 am on the exchange date in this time zone." : "Names are revealed at 9:00 am on the exchange date in this time zone."}</p>}
         <label className="sw"><span className="sw__t">Hint &amp; Guess<small>Anonymous hints and guessing between each Santa and giftee.</small></span>
           <input type="checkbox" role="switch" name="gameOn" defaultChecked={group.gameOn} /></label>
-        <label className="sw"><span className="sw__t">Open all cards to the group<small>Everyone sees everyone's wishlist, about me, allergies and address, whatever each person chose. Addresses already saved show right away, so tell your group first. Turn it off to go back to their own choices.</small></span>
+        <label className="sw"><span className="sw__t">Open all cards to the group<small>Everyone sees everyone's wishlist, about me, allergies, country and address, whatever each person chose. Addresses already saved show right away, so tell your group first. Turn it off to go back to their own choices.</small></span>
           <input type="checkbox" role="switch" name="openCards" defaultChecked={group.openCards} /></label>
         <RevealMode key={`${group.revealMode}-${drawn}`} value={group.revealMode} drawn={drawn} />
         <ThemePicker key={group.theme} value={group.theme} />
@@ -108,7 +108,7 @@ function BudgetPoll({ group, reload }: TabProps) {
       setMsg([ok, true]);
       if (path === "/apply") await reload();
     } catch (e) {
-      setMsg([e instanceof ApiError && e.code === "invalid_input" && method === "PUT" ? "Each option needs whole rupees above 0, with the first amount no more than the second." : said(e), false]);
+      setMsg([e instanceof ApiError && e.code === "invalid_input" && method === "PUT" ? "Each option needs whole rupees from 1 to 10,000,000, with the first amount no more than the second." : said(e), false]);
       if (e instanceof ApiError && e.code === "group_locked") reload();
     }
     await load();
@@ -145,9 +145,9 @@ function BudgetPoll({ group, reload }: TabProps) {
             <fieldset key={i} className="grid grid-cols-[1fr_1fr_auto] gap-3 items-end min-w-0">
               <legend className="sr-only">Option {i + 1}</legend>
               <div className="grid gap-1 min-w-0"><Label htmlFor={`p-min-${i}`}>From (₹)</Label>
-                <Input id={`p-min-${i}`} type="number" inputMode="numeric" required min={1} step={1} value={a} onChange={(e) => set(i, 0, e.target.value)} /></div>
+                <Input id={`p-min-${i}`} type="number" inputMode="numeric" required min={1} max={10_000_000} step={1} value={a} onChange={(e) => set(i, 0, e.target.value)} /></div>
               <div className="grid gap-1 min-w-0"><Label htmlFor={`p-max-${i}`}>Up to (₹)</Label>
-                <Input id={`p-max-${i}`} type="number" inputMode="numeric" required min={1} step={1} value={b} onChange={(e) => set(i, 1, e.target.value)} /></div>
+                <Input id={`p-max-${i}`} type="number" inputMode="numeric" required min={1} max={10_000_000} step={1} value={b} onChange={(e) => set(i, 1, e.target.value)} /></div>
               <Button variant="ghost" size="sm" className="min-h-[52px]" type="button" disabled={rows.length <= 2} aria-label={`Remove option ${i + 1}`}
                 onClick={() => { setRows(rows.filter((_, k) => k !== i)); focus("poll-add"); }}>Remove</Button>
             </fieldset>

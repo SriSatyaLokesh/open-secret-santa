@@ -56,4 +56,8 @@ const POLL_ERR: Record<string, string> = {
 /** Poll refusals as sentences; anything else is a plain retry. */
 export const said = (e: unknown) => (e instanceof ApiError && POLL_ERR[e.code]) || "That didn't go through. Try again.";
 
-export type SharedCard = { id: string; name: string; projects: string[]; team: string | null; card: { about: string; allergies: string; pleaseNo: string; address: string }; wishlist: { id: string; title: string; link: string | null; price: number | null; notes: string }[] };
+/** The countries people are matched within, as stored and as shown. */
+export const COUNTRY = { IN: "India", US: "United States" } as const;
+export type Country = keyof typeof COUNTRY;
+
+export type SharedCard = { id: string; name: string; projects: string[]; team: string | null; country: Country | null; card: { about: string; allergies: string; pleaseNo: string; address: string }; wishlist: { id: string; title: string; link: string | null; price: number | null; notes: string }[] };

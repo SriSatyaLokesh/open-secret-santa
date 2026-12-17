@@ -141,8 +141,9 @@ describe("leave a group", () => {
     expect((await join(n, await codeOf(gid), deps)).status).toBe(200);
     return n;
   };
-  /** Marks everyone but `keep` as opened, so the only splice-able pairs are those `keep` gives in. */
-  const openAllBut = (gid: string, keep: string) => sql("UPDATE group_members SET opened_match_at = 'x' WHERE group_id = ? AND user_id <> ?", gid, keep).run();
+  /** Puts a message in every thread but the one `keep` gives in, so that pair is the only splice-able one. */
+  const onlyFree = (gid: string, keep: string) =>
+    sql("INSERT INTO messages (id, assignment_id, sender_role, kind, body, created_at) SELECT 'note-' || id, id, 'giftee', 'question', 'hi?', 'x' FROM assignments WHERE group_id = ? AND santa_id <> ?", gid, keep).run();
 
   it("a late joiner who leaves before their Santa opens restores A->B, not marked handed-on", async () => {
     const { id, u } = await cycle(5);
@@ -157,7 +158,7 @@ describe("leave a group", () => {
   it("a late join can splice into a row created by a hand-on", async () => {
     const { id, u } = await cycle(5);
     await leave(u[2], id); // u1 -> u3 is now a hand-on row
-    await openAllBut(id, u[1].id);
+    await onlyFree(id, u[1].id);
     const n = await lateJoin(id);
     expect([(await rowFor(id, n.id)).santa_id, (await rowFor(id, u[3].id)).santa_id]).toEqual([u[1].id, n.id]);
     expect((await one("SELECT count(*) n FROM assignments WHERE group_id = ?", id)).n).toBe(5);
@@ -173,7 +174,7 @@ describe("leave a group", () => {
       const { id, u } = await cycle(5);
       await setup(id, u);
       const writes = await repairStatements(env.DB, id, u[2].id, deps.now());
-      await openAllBut(id, u[splicer].id);
+      await onlyFree(id, u[splicer].id);
       await lateJoin(id);
       const before = (await sql("SELECT * FROM assignments WHERE group_id = ? ORDER BY id", id).all()).results;
       await expect(env.DB.batch(writes)).rejects.toThrow(/NOT NULL|UNIQUE/);

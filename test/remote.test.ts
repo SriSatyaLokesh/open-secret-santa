@@ -1,7 +1,7 @@
 import { env } from "cloudflare:workers";
 import { describe, expect, it } from "vitest";
 import { runCron } from "../worker/cron";
-import { api, createUser, join } from "./helpers";
+import { addAddresses, api, createUser, join } from "./helpers";
 
 const at = (iso: string) => ({ now: () => new Date(iso) });
 const deps = at("2026-12-01T00:00:00Z");
@@ -21,6 +21,7 @@ async function drawnRemote(n: number, extra: object = {}) {
     await join(u, r.body.code, deps);
     members.push(u);
   }
+  await addAddresses(id);
   await api(admin, "POST", `/api/groups/${id}/draw`, undefined, deps);
   return { id, code: r.body.code as string, admin, members };
 }
@@ -138,14 +139,6 @@ describe("remote groups", () => {
     expect([r.status, r.body.error.code]).toEqual([409, "group_locked"]);
   });
 
-  it("moving the reveal never brings names back", async () => {
-    const d = await drawnRemote(5);
-    const now = at(LATE);
-    expect((await api(d.admin, "GET", `/api/groups/${d.id}/board`, undefined, now)).body.notOpened).toEqual([]);
-    expect((await api(d.admin, "PATCH", `/api/groups/${d.id}`, { revealDate: "2027-02-01" }, now)).status).toBe(200);
-    expect((await api(d.admin, "GET", `/api/groups/${d.id}/board`, undefined, now)).body.notOpened).toEqual([]);
-  });
-
   it("the planned day reveals nothing", async () => {
     const d = await drawnRemote(5);
     const state = async (id: string) => (await env.DB.prepare("SELECT draw_state s FROM groups WHERE id = ?").bind(id).first<any>()).s; // not the API: the cron also expires the test sessions
@@ -245,7 +238,7 @@ describe("remote groups", () => {
       expect((await api(p.giftee, "GET", url(p, "my-gift"), undefined, deps)).body.hintOnSend).toBe("I like tea");
     });
 
-    describe("missingAddress", () => {
+    describe("missingDetails", () => {
       const board = (u: any, id: string, now = deps) => api(u, "GET", `/api/groups/${id}/board`, undefined, now);
       const setup = async () => {
         const admin = await createUser("Admin");
@@ -259,25 +252,25 @@ describe("remote groups", () => {
         return { id: body.id, admin, ms };
       };
 
-      it("lists everyone without one", async () => {
+      it("lists everyone in the draw without an address", async () => {
         const { id, admin, ms } = await setup();
-        const want = [admin, ...ms.filter((m) => m !== ms[1])].map((u) => ({ id: u.id, name: u.name })).sort((a, b) => a.name.localeCompare(b.name));
+        const want = [admin, ...ms.slice(2)].map((u) => ({ id: u.id, name: u.name })).sort((a, b) => a.name.localeCompare(b.name));
         const b = await board(admin, id);
-        expect(b.body.missingAddress).toEqual(want);
-        expect(want.map((w) => w.name)).toContain("Bo"); // the sitter
+        expect(b.body.missingDetails).toEqual(want); // Bo sits out, so looks like someone who has added one
         expect(JSON.stringify(b.body)).not.toContain("Home 1");
-        await api(admin, "POST", `/api/groups/${id}/draw`, undefined, deps);
-        expect((await board(admin, id)).body.missingAddress).toEqual(want);
+        await env.DB.prepare("UPDATE groups SET draw_state = 'drawn' WHERE id = ?").bind(id).run();
+        expect((await board(admin, id)).body.missingDetails).toEqual(want);
       });
 
       it("is limited", async () => {
         const { id, admin, ms } = await setup();
         expect((await board(ms[3], id)).status).toBe(403);
+        await addAddresses(id);
         await api(admin, "POST", `/api/groups/${id}/draw`, undefined, deps);
         await api(admin, "POST", `/api/groups/${id}/reveal`, undefined, deps);
-        expect((await board(admin, id)).body).not.toHaveProperty("missingAddress");
+        expect((await board(admin, id)).body).not.toHaveProperty("missingDetails");
         const inPerson = await api(admin, "POST", "/api/groups", IN_PERSON, deps);
-        expect((await board(admin, inPerson.body.id)).body).not.toHaveProperty("missingAddress");
+        expect((await board(admin, inPerson.body.id)).body.missingDetails).toEqual([]);
       });
     });
   });

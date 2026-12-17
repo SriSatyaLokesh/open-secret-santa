@@ -1,5 +1,5 @@
 import { Hono, type Context } from "hono";
-import { bad, body, int, type G } from "./groups";
+import { bad, body, int, MAX_RUPEES, type G } from "./groups";
 import { fail } from "./http";
 import { can, requirePermission } from "./rbac";
 
@@ -28,7 +28,7 @@ poll.get("/api/groups/:id/poll", async (c) => {
 poll.put("/api/groups/:id/poll", requirePermission("poll:manage"), async (c) => {
   const { options } = await body(c);
   if (!Array.isArray(options) || options.length < 2 || options.length > 4
-    || !options.every((o) => Array.isArray(o) && o.length === 2 && int(o[0], 1) && int(o[1], 1) && o[0] <= o[1])) return bad(c, "options must be 2-4 [min, max] pairs of whole rupees with 0 < min <= max");
+    || !options.every((o) => Array.isArray(o) && o.length === 2 && int(o[0], 1, MAX_RUPEES) && int(o[1], 1, MAX_RUPEES) && o[0] <= o[1])) return bad(c, "options must be 2-4 [min, max] pairs of whole rupees from 1 to 10,000,000 with min <= max");
   const [gid, DB] = [c.req.param("id"), c.env.DB];
   const [r] = await DB.batch([
     DB.prepare("UPDATE groups SET poll_options = ?2 WHERE id = ?1 AND draw_state = 'open'").bind(gid, JSON.stringify(options)),

@@ -84,9 +84,9 @@ describe("teams", () => {
   it("a team is one more card part for the admin's progress list", async () => {
     const g = await group(2);
     const parts = async () => (await api(g.admin, "GET", `/api/groups/${g.id}/admin/members`, undefined, deps)).body.find((x: any) => x.id === g.members[1].id).cardParts;
-    expect(await parts()).toBe(0);
+    expect(await parts()).toBe(1); // their country
     await put(g.members[1], g.id, { team: "Data" });
-    expect(await parts()).toBe(1);
+    expect(await parts()).toBe(2);
   });
 
   it("another group's custom team is not listed", async () => {
@@ -133,6 +133,7 @@ describe("teams", () => {
       const g = await group(12, `C${teamed}`);
       for (const m of g.members.slice(0, teamed)) await put(m, g.id, { team: "Data" });
       await drawIt(g);
+      await api(g.members[0], "POST", `/api/groups/${g.id}/giftee`, undefined, deps); // guessing starts once someone has opened
       const ids = new Set(g.members.slice(0, teamed).map((m) => m.id));
       const rows = (await env.DB.prepare("SELECT giftee_id g FROM assignments WHERE group_id = ?").bind(g.id).all<{ g: string }>()).results;
       const who = g.members.find((m) => (teamed ? ids.has(m.id) : true) && rows.some((r) => r.g === m.id))!;

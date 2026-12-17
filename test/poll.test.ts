@@ -21,8 +21,9 @@ async function setup() {
 describe("budget poll", () => {
   it("admin starts a poll with 2-4 valid options only", async () => {
     const t = await setup();
-    for (const o of [[[1, 2]], [[1, 2], [3, 4], [5, 6], [7, 8], [9, 10]], [[5, 1], [3, 4]], [[0, 5], [3, 4]], [[1.5, 5], [3, 4]], "x"]) expect((await t.start(o)).status).toBe(400);
+    for (const o of [[[1, 2]], [[1, 2], [3, 4], [5, 6], [7, 8], [9, 10]], [[5, 1], [3, 4]], [[0, 5], [3, 4]], [[1, 10_000_001], [3, 4]], [[1.5, 5], [3, 4]], "x"]) expect((await t.start(o)).status).toBe(400);
     expect((await api(t.m[0], "PUT", t.p, { options: OPTS }, deps)).status).toBe(403);
+    expect((await t.start([[1, 10_000_000], [3, 4]])).status).toBe(200);
     expect((await t.start()).status).toBe(200);
     expect((await t.get(t.admin)).body).toEqual({ options: OPTS, myVote: null, counts: [0, 0, 0], voted: 0 });
   });

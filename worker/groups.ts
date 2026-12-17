@@ -1,9 +1,9 @@
 import { Hono, type Context } from "hono";
 import type { AppEnv } from "./env";
-import { isOverdue, LATE_AT, namesHidden, OPTED_OUT, RESULTS_SHOWN } from "./gifts";
-import { fail } from "./http";
+import { isOverdue, LATE_AT, MISSING, OPTED_OUT, RESULTS_SHOWN } from "./gifts";
+import { fail, rateLimited } from "./http";
 import { can, requirePermission } from "./rbac";
-import { abortIf, repairStatements } from "./repair";
+import { abortIf, countDeparture, repairStatements } from "./repair";
 import { addDays, moments } from "./time";
 
 export type G = { Bindings: AppEnv["Bindings"]; Variables: AppEnv["Variables"] & { role: string } };
@@ -11,12 +11,16 @@ export const groups = new Hono<G>();
 
 export const TEAMS = ["Data", "Backend", "Frontend", "DevOps", "Product"];
 
+export const COUNTRY: Record<string, string> = { IN: "India", US: "United States" };
+const isCountry = (v: unknown) => v === "IN" || v === "US";
+
 const ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
 const CAP = 100;
 const newCode = (rng: () => number) => Array.from({ length: 6 }, () => ALPHABET[Math.floor(rng() * ALPHABET.length)]).join("");
+export const MAX_RUPEES = 10_000_000;
 export const bad = (c: Context, message: string) => fail(c, 400, "invalid_input", message);
 export const body = (c: Context): Promise<any> => c.req.json().catch(() => ({})).then((b) => (b && typeof b === "object" ? b : {}));
-export const int = (v: unknown, min: number) => Number.isInteger(v) && (v as number) >= min;
+export const int = (v: unknown, min: number, max = Infinity) => Number.isInteger(v) && (v as number) >= min && (v as number) <= max;
 /** Trimmed string within [min, max] chars, else null. */
 const str = (v: unknown, max: number, min = 0) => {
   if (typeof v !== "string") return null;
@@ -31,7 +35,7 @@ function parseGroup(b: any, cur: Partial<GroupFields>, now: Date) {
   const g = { ...cur, ...b } as any;
   const name = str(g.name, 60, 1);
   if (name === null) return "name must be 1-60 characters";
-  if (!int(g.budgetMin, 1) || !int(g.budgetMax, 1) || g.budgetMin > g.budgetMax) return "budget must be whole rupees with 0 < budgetMin <= budgetMax";
+  if (!int(g.budgetMin, 1, MAX_RUPEES) || !int(g.budgetMax, 1, MAX_RUPEES) || g.budgetMin > g.budgetMax) return "budget must be whole rupees from 1 to 10,000,000 with budgetMin <= budgetMax";
   const houseRules = str(g.houseRules, 1000);
   if (houseRules === null) return "houseRules must be at most 1000 characters";
   if (typeof g.gameOn !== "boolean") return "gameOn must be true or false";
@@ -99,7 +103,7 @@ groups.get("/api/groups", async (c) => {
 
 // Per signed-in user, so guessing codes is slow; preview, ask and withdraw share one budget.
 groups.use("/api/join/:code", async (c, next) =>
-  (await c.env.JOIN_RL.limit({ key: c.var.user.id })).success ? next() : fail(c, 429, "rate_limited", "Too many tries. Wait a minute and try again."));
+  (await c.env.JOIN_RL.limit({ key: c.var.user.id })).success ? next() : rateLimited(c));
 
 const byCode = (c: Context<G>) =>
   c.env.DB.prepare(`SELECT id, name, budget_min budgetMin, budget_max budgetMax, exchange_date exchangeDate, draw_state drawState, ${LATE_AT} lateAt, group_type groupType, reveal_date revealDate, reveal_mode revealMode, open_cards openCards, theme, (SELECT count(*) FROM group_members WHERE group_id = groups.id) memberCount FROM groups WHERE code = ?`)
@@ -112,6 +116,7 @@ const standing = (c: Context<G>, gid: string) =>
 
 const noGroup = (c: Context) => fail(c, 404, "not_found", "No group with that code");
 const restrictedHere = (c: Context) => fail(c, 403, "restricted", "Your access to this group has been restricted by an admin.");
+const groupFull = (c: Context) => fail(c, 409, "group_full", "This group is full");
 const revealedLocked = (c: Context) => fail(c, 409, "group_locked", "The draw has happened; this group is closed");
 
 groups.get("/api/join/:code", async (c) => {
@@ -135,18 +140,23 @@ groups.post("/api/join/:code", async (c) => {
   if (g.drawState === "revealed") return revealedLocked(c);
   // Nothing is spliced until an admin approves, and asking says nothing about the draw (which pairs are still open); only the public date can refuse here.
   if (g.drawState !== "open" && isOverdue(g.lateAt, null, c.var.deps.now())) return tooLate(c);
+  const { country } = await body(c);
+  if (!isCountry(country)) return bad(c, "country must be IN or US");
   const pending = () => c.json({ pending: true, name: g.name }, 202);
-  // Members and waiting requests are each capped, so strangers can't flood a group's queue.
-  const r = await DB.prepare(
-    "INSERT OR IGNORE INTO join_requests (group_id, user_id, requested_at) SELECT ?1, ?2, ?3 WHERE (SELECT count(*) FROM group_members WHERE group_id = ?1) < ?4 " +
-    "AND (SELECT count(*) FROM join_requests WHERE group_id = ?1) < ?4 AND NOT EXISTS (SELECT 1 FROM group_members WHERE group_id = ?1 AND user_id = ?2)",
-  ).bind(gid, uid, c.var.deps.now().toISOString(), CAP).run();
+  const [, r] = await DB.batch([
+    DB.prepare("UPDATE join_requests SET country = ? WHERE group_id = ? AND user_id = ?").bind(country, gid, uid), // asking again changes it
+    // Members and waiting requests are each capped, so strangers can't flood a group's queue.
+    DB.prepare(
+      "INSERT OR IGNORE INTO join_requests (group_id, user_id, requested_at, country) SELECT ?1, ?2, ?3, ?5 WHERE (SELECT count(*) FROM group_members WHERE group_id = ?1) < ?4 " +
+      "AND (SELECT count(*) FROM join_requests WHERE group_id = ?1) < ?4 AND NOT EXISTS (SELECT 1 FROM group_members WHERE group_id = ?1 AND user_id = ?2)",
+    ).bind(gid, uid, c.var.deps.now().toISOString(), CAP, country),
+  ]);
   if (r.meta.changes || s.pending) return pending();
   // Refused: a racing request by this same user won, an admin approved meanwhile, or the group is full.
   const now = await standing(c, gid);
   if (now.restricted === 1) return restrictedHere(c);
   if (now.restricted === 0) return c.json({ id: gid, status: "member" });
-  return now.pending ? pending() : fail(c, 409, "group_full", "This group is full");
+  return now.pending ? pending() : groupFull(c);
 });
 
 groups.delete("/api/join/:code", async (c) => {
@@ -159,48 +169,57 @@ groups.delete("/api/join/:code", async (c) => {
 type Pair = { id: string; s: string; g: string };
 
 const tooLate = (c: Context) => fail(c, 409, "group_locked", "It's too close to the exchange to join.");
+/** One answer for every other late refusal, so it never says which reason applied. */
+const closedToNew = (c: Context) => fail(c, 409, "group_locked", "This group can't take new people now that matches are being opened.");
+/** Holds once 2 people have left since the draw (?1), or fewer than 2 of those drawn in the newcomer's country (?3), besides the approving admin (?2), still have to open. Both are only counts. */
+const CLOSED = "((SELECT left_since_draw FROM groups WHERE id = ?1) >= 2 OR (SELECT count(*) FROM group_members WHERE group_id = ?1 AND user_id <> ?2 AND country = ?3 AND joined_late = 0 AND sat_out = 0 AND opened_match_at IS NULL) < 2)";
 
 /**
- * Pairs a late joiner N can go into (spec 5.3): unopened, unsettled, message-free, both ends members. Or why there are none.
+ * Pairs a late joiner N can go into (spec 5.3): unopened, unsettled, message-free, both ends members in N's country.
  * Restriction is ignored on purpose: if it narrowed the choice, restrict/unrestrict plus approve would let an admin map the pairs.
  */
-async function splicePairs(c: Context<G>, gid: string, lateAt: string): Promise<Pair[] | Response> {
-  if (isOverdue(lateAt, null, c.var.deps.now())) return tooLate(c);
-  const { results } = await c.env.DB.prepare(
+const splicePairs = (DB: D1Database, gid: string, country: string) =>
+  DB.prepare(
     "SELECT a.id, a.santa_id s, a.giftee_id g FROM assignments a JOIN group_members m ON m.group_id = a.group_id AND m.user_id = a.santa_id JOIN group_members gm ON gm.group_id = a.group_id AND gm.user_id = a.giftee_id " +
-    "WHERE a.group_id = ? AND m.opened_match_at IS NULL AND a.sent_at IS NULL AND a.received_at IS NULL AND NOT EXISTS (SELECT 1 FROM messages WHERE assignment_id = a.id)",
-  ).bind(gid).all<Pair>();
-  return results.length ? results : fail(c, 409, "group_locked", "Everyone has opened their match, so this group can't take new people.");
-}
+    "WHERE a.group_id = ? AND m.country = ? AND gm.country = m.country AND m.opened_match_at IS NULL AND a.sent_at IS NULL AND a.received_at IS NULL AND NOT EXISTS (SELECT 1 FROM messages WHERE assignment_id = a.id)",
+  ).bind(gid, country).all<Pair>().then((r) => r.results);
 
 /** Admit `uid` into an open group. The membership insert needs the request to still be there, so a withdrawn or declined request can't be approved. */
 const admitOpen = (DB: D1Database, gid: string, uid: string, now: Date) => DB.batch([
-  DB.prepare("INSERT OR IGNORE INTO group_members (group_id, user_id, role, joined_at) SELECT id, ?2, 'member', ?3 FROM groups WHERE id = ?1 AND draw_state = 'open' " +
+  DB.prepare("INSERT OR IGNORE INTO group_members (group_id, user_id, role, joined_at, country) SELECT id, ?2, 'member', ?3, (SELECT country FROM join_requests WHERE group_id = ?1 AND user_id = ?2) FROM groups WHERE id = ?1 AND draw_state = 'open' " +
     "AND (SELECT count(*) FROM group_members WHERE group_id = ?1) < ?4 AND EXISTS (SELECT 1 FROM join_requests WHERE group_id = ?1 AND user_id = ?2)").bind(gid, uid, now.toISOString(), CAP),
   DB.prepare("DELETE FROM join_requests WHERE group_id = ?1 AND user_id = ?2 AND EXISTS (SELECT 1 FROM group_members WHERE group_id = ?1 AND user_id = ?2)").bind(gid, uid),
 ]);
 
 /** Admit `uid` after the draw: splice N into a random spliceable pair A->B, giving A->N and N->B. */
 async function admitLate(c: Context<G>, gid: string, uid: string, lateAt: string): Promise<Response | null> {
-  const pairs = await splicePairs(c, gid, lateAt);
-  if (pairs instanceof Response) return pairs;
-  const [DB, now] = [c.env.DB, c.var.deps.now()];
+  const [DB, now, admin] = [c.env.DB, c.var.deps.now(), c.var.user.id];
+  if (isOverdue(lateAt, null, now)) return tooLate(c);
+  const country = (await DB.prepare("SELECT country FROM join_requests WHERE group_id = ? AND user_id = ?").bind(gid, uid).first<{ country: string | null }>())?.country;
+  if (!country) return fail(c, 409, "country_missing", "They asked before choosing a country. Ask them to withdraw their request and ask again.");
+  const g = (await DB.prepare(`SELECT ${CLOSED} closed, (SELECT count(*) FROM group_members WHERE group_id = ?1) n`).bind(gid, admin, country).first<{ closed: number; n: number }>())!;
+  if (g.closed) return closedToNew(c);
+  if (g.n >= CAP) return groupFull(c); // before looking for a pair, so a full group's answer doesn't depend on there being one
+  const pairs = await splicePairs(DB, gid, country);
+  if (!pairs.length) return closedToNew(c);
   const p = pairs[Math.floor(c.var.deps.rng() * pairs.length)];
   const s = (sql: string, ...a: unknown[]) => DB.prepare(sql).bind(...a);
   const isMember = "EXISTS (SELECT 1 FROM group_members WHERE group_id = ?2 AND user_id = ?1)";
   // If the membership insert is refused (cap, state, request gone) everything else no-ops. If A->B changed since the read, or A or B left,
   // giftee_id is NULL and the NOT NULL constraint rolls the whole batch back. UNIQUE (group_id, santa_id) / UNIQUE (group_id, giftee_id)
   // also refuse a racing leave's hand-on and this splice both taking the same Santa or giftee.
-  const intact = "CASE WHEN NOT EXISTS (SELECT 1 FROM assignments WHERE id = ?3) AND (SELECT count(*) FROM group_members WHERE group_id = ?2 AND user_id IN (?4, ?5) AND sat_out = 0) = 2 THEN";
+  const intact = "CASE WHEN NOT EXISTS (SELECT 1 FROM assignments WHERE id = ?3) AND (SELECT count(*) FROM group_members WHERE group_id = ?2 AND user_id IN (?4, ?5) AND sat_out = 0 AND country = ?7) = 2 THEN";
   try {
     await DB.batch([
       abortIf(DB, isMember, uid, gid), // already a member (a racing approval): splicing them again would break their pairs
-      s("INSERT OR IGNORE INTO group_members (group_id, user_id, role, joined_at) SELECT id, ?1, 'member', ?3 FROM groups WHERE id = ?2 AND draw_state IN ('drawn', 'locked') " +
-        "AND (SELECT count(*) FROM group_members WHERE group_id = ?2) < ?4 AND EXISTS (SELECT 1 FROM join_requests WHERE group_id = ?2 AND user_id = ?1)", uid, gid, now.toISOString(), CAP),
+      abortIf(DB, CLOSED, gid, admin, country),
+      abortIf(DB, "EXISTS (SELECT 1 FROM join_requests WHERE group_id = ? AND user_id = ? AND country IS NOT ?)", gid, uid, country), // asked again for another country meanwhile
+      s("INSERT OR IGNORE INTO group_members (group_id, user_id, role, joined_at, joined_late, country) SELECT id, ?1, 'member', ?3, 1, ?5 FROM groups WHERE id = ?2 AND draw_state IN ('drawn', 'locked') " +
+        "AND (SELECT count(*) FROM group_members WHERE group_id = ?2) < ?4 AND EXISTS (SELECT 1 FROM join_requests WHERE group_id = ?2 AND user_id = ?1)", uid, gid, now.toISOString(), CAP, country),
       s(`DELETE FROM assignments WHERE id = ?3 AND santa_id = ?4 AND giftee_id = ?5 AND sent_at IS NULL AND received_at IS NULL AND NOT EXISTS (SELECT 1 FROM messages WHERE assignment_id = ?3) ` +
         `AND EXISTS (SELECT 1 FROM group_members WHERE group_id = ?2 AND user_id = ?4 AND opened_match_at IS NULL) AND ${isMember}`, uid, gid, p.id, p.s, p.g),
-      s(`INSERT INTO assignments (id, group_id, santa_id, giftee_id) SELECT ?6, ?2, ?4, ${intact} ?1 END WHERE ${isMember}`, uid, gid, p.id, p.s, p.g, crypto.randomUUID()),
-      s(`INSERT INTO assignments (id, group_id, santa_id, giftee_id) SELECT ?6, ?2, ?1, ${intact} ?5 END WHERE ${isMember}`, uid, gid, p.id, p.s, p.g, crypto.randomUUID()),
+      s(`INSERT INTO assignments (id, group_id, santa_id, giftee_id) SELECT ?6, ?2, ?4, ${intact} ?1 END WHERE ${isMember}`, uid, gid, p.id, p.s, p.g, crypto.randomUUID(), country),
+      s(`INSERT INTO assignments (id, group_id, santa_id, giftee_id) SELECT ?6, ?2, ?1, ${intact} ?5 END WHERE ${isMember}`, uid, gid, p.id, p.s, p.g, crypto.randomUUID(), country),
       s(`DELETE FROM join_requests WHERE group_id = ?2 AND user_id = ?1 AND ${isMember}`, uid, gid),
     ]);
   } catch (e) {
@@ -212,14 +231,13 @@ async function admitLate(c: Context<G>, gid: string, uid: string, lateAt: string
 
 // -- everything below needs active membership of :id; index.ts registers rbac.requireGroupAccess --
 
-const draw = (c: Context<G>) => c.env.DB.prepare("SELECT draw_state s FROM groups WHERE id = ?").bind(c.req.param("id")).first<{ s: string }>().then((r) => r!.s);
-
 groups.get("/api/groups/:id", async (c) => {
   const g = await c.env.DB.prepare(
-    `SELECT id, name, code, budget_min budgetMin, budget_max budgetMax, house_rules houseRules, exchange_date exchangeDate, timezone, reveal_at revealAt, game_on gameOn, reveal_mode revealMode, theme, draw_state drawState, participants_at_draw p, show_guesses sg, open_cards openCards, group_type groupType, reveal_date revealDate, grace_days graceDays, hints_at hintsAt, ${LATE_AT} lateAt, (SELECT count(*) FROM group_members WHERE group_id = groups.id) memberCount, ` +
+    `SELECT id, name, code, budget_min budgetMin, budget_max budgetMax, house_rules houseRules, exchange_date exchangeDate, timezone, reveal_at revealAt, game_on gameOn, reveal_mode revealMode, theme, draw_state drawState, participants_at_draw p, show_guesses sg, open_cards openCards, cards_opened_at cardsOpenedAt, group_type groupType, reveal_date revealDate, grace_days graceDays, hints_at hintsAt, ${LATE_AT} lateAt, (SELECT count(*) FROM group_members WHERE group_id = groups.id) memberCount, ` +
     // Only a count before the reveal (the wall carries the results after), never which giftees; opted-out solvers don't count.
     `CASE WHEN ${RESULTS_SHOWN} AND draw_state <> 'revealed' THEN (SELECT count(guessed_correct_at) FROM assignments a WHERE group_id = groups.id AND NOT ${OPTED_OUT}) END gf,`
-    + " (SELECT count(*) FROM assignments WHERE group_id = groups.id) gt FROM groups WHERE id = ?",
+    // People who joined after the draw can't guess, so they aren't in the total.
+    + " (SELECT count(*) FROM assignments a WHERE group_id = groups.id AND NOT EXISTS (SELECT 1 FROM group_members WHERE group_id = a.group_id AND user_id = a.giftee_id AND joined_late = 1)) gt FROM groups WHERE id = ?",
   ).bind(c.req.param("id")).first<any>();
   const { p, gameOn, openCards, sg, gf, gt, ...rest } = g;
   return c.json({ ...rest, gameOn: !!gameOn, openCards: !!openCards, showGuesses: !!sg, guessed: gf == null ? null : { found: gf, total: gt }, role: c.var.role, certificate: p == null ? null : { participants: p } });
@@ -240,10 +258,11 @@ groups.patch("/api/groups/:id", requirePermission("group:update"), async (c) => 
   // The schedule is also compare-and-set against what was read, so a save that changes none of it can't write back a stale copy over another admin's.
   const moved = g.groupType !== cur.groupType || g.exchangeDate !== cur.exchangeDate || g.timezone !== cur.timezone;
   const reMoved = g.revealDate !== cur.revealDate || g.graceDays !== cur.graceDays;
-  const r = await c.env.DB.prepare("UPDATE groups SET name = ?, budget_min = ?, budget_max = ?, house_rules = ?, exchange_date = ?, timezone = ?, reveal_at = ?, game_on = ?, reveal_mode = ?, theme = ?, group_type = ?, reveal_date = ?, grace_days = ?, hints_at = ?, late_at = ?, open_cards = COALESCE(?, open_cards) " + // written only when sent, so another save can't reopen cards an admin just closed
+  const openCards = b.openCards === undefined ? null : +b.openCards;
+  const r = await c.env.DB.prepare("UPDATE groups SET name = ?, budget_min = ?, budget_max = ?, house_rules = ?, exchange_date = ?, timezone = ?, reveal_at = ?, game_on = ?, reveal_mode = ?, theme = ?, group_type = ?, reveal_date = ?, grace_days = ?, hints_at = ?, late_at = ?, cards_opened_at = CASE WHEN ? = 1 AND open_cards = 0 THEN ? ELSE cards_opened_at END, open_cards = COALESCE(?, open_cards) " + // written only when sent, so another save can't reopen cards an admin just closed
     `WHERE id = ? AND (? = 0 OR draw_state = 'open') AND (? = 0 OR draw_state <> 'revealed') AND (? = 0 OR draw_state = 'open') ` +
     "AND group_type = ? AND exchange_date = ? AND timezone = ? AND reveal_date IS ? AND grace_days = ?")
-    .bind(g.name, g.budgetMin, g.budgetMax, g.houseRules, g.exchangeDate, g.timezone, g.revealAt, +g.gameOn, g.revealMode, g.theme, g.groupType, g.revealDate, g.graceDays, g.hintsAt, g.lateAt, b.openCards === undefined ? null : +b.openCards, c.req.param("id"), +moved, +reMoved, +modeLocked, cur.groupType, cur.exchangeDate, cur.timezone, cur.revealDate, cur.graceDays).run();
+    .bind(g.name, g.budgetMin, g.budgetMax, g.houseRules, g.exchangeDate, g.timezone, g.revealAt, +g.gameOn, g.revealMode, g.theme, g.groupType, g.revealDate, g.graceDays, g.hintsAt, g.lateAt, openCards, c.var.deps.now().toISOString(), openCards, c.req.param("id"), +moved, +reMoved, +modeLocked, cur.groupType, cur.exchangeDate, cur.timezone, cur.revealDate, cur.graceDays).run();
   if (!r.meta.changes) {
     const now = (await c.env.DB.prepare("SELECT draw_state FROM groups WHERE id = ?").bind(c.req.param("id")).first<{ draw_state: string }>())?.draw_state;
     if (!now) return fail(c, 404, "not_found", "Not found");
@@ -295,13 +314,14 @@ groups.delete("/api/groups/:id/admins/me", requirePermission("group:manage_admin
 });
 
 /**
- * Takes `uid` out of group `gid` in one batch, repairing the draw (spec 5.2). The membership delete goes first and only happens if `guard` holds;
- * if it doesn't, abortIf rolls the repair back too. Returns false when the batch was refused or something changed meanwhile.
+ * Takes `uid` out of group `gid` in one batch, repairing the draw (spec 5.2). The membership delete goes before the repair and only happens if `guard` holds;
+ * if it doesn't, abortIf rolls the whole batch back. Returns false when the batch was refused or something changed meanwhile.
  */
 async function removeMember(c: Context<G>, gid: string, uid: string, guard: string): Promise<boolean> {
   const DB = c.env.DB;
   try {
     await DB.batch([
+      countDeparture(DB, uid, gid),
       DB.prepare(`DELETE FROM group_members WHERE group_id = ?1 AND user_id = ?2 AND ${guard}`).bind(gid, uid),
       abortIf(DB, "EXISTS (SELECT 1 FROM group_members WHERE group_id = ?1 AND user_id = ?2)", gid, uid),
       ...(await repairStatements(DB, gid, uid, c.var.deps.now())),
@@ -330,20 +350,19 @@ groups.delete("/api/groups/:id/members/me", async (c) => {
   return (await roleOf(c, gid, uid))?.role === "admin" ? lastAdmin() : changed(c);
 });
 
-// Admin view: name, role, join date, card progress and (under the board's hiding rules) whether they opened. A sitter reads as a non-opener.
+// Admin view: name, role, join date, card progress. Who has opened is only a count, on the board.
 groups.get("/api/groups/:id/admin/members", requirePermission("group:manage_members"), async (c) => {
   const [gid, DB] = [c.req.param("id"), c.env.DB];
-  const hidden = (await draw(c)) === "open" || (await namesHidden(DB, gid, c.var.deps.now()));
   const { results } = await DB.prepare(
-    `SELECT u.id, u.name, m.role, m.restricted, m.joined_at joinedAt, m.opened_match_at IS NOT NULL opened,
+    `SELECT u.id, u.name, m.role, m.restricted, m.joined_at joinedAt,
        EXISTS (SELECT 1 FROM member_projects p WHERE p.group_id = m.group_id AND p.user_id = m.user_id)
        + EXISTS (SELECT 1 FROM wishlist_items w WHERE w.group_id = m.group_id AND w.user_id = m.user_id)
        + EXISTS (SELECT 1 FROM member_cards k WHERE k.group_id = m.group_id AND k.user_id = m.user_id AND (k.about <> '' OR k.allergies <> '' OR k.please_no <> ''))
-       + EXISTS (SELECT 1 FROM member_cards k WHERE k.group_id = m.group_id AND k.user_id = m.user_id AND coalesce(k.address, '') <> '')
+       + (NOT ${MISSING})
        + (m.team IS NOT NULL) cardParts
      FROM group_members m JOIN users u ON u.id = m.user_id WHERE m.group_id = ? ORDER BY u.name`,
   ).bind(gid).all<any>();
-  return c.json(results.map((r) => ({ ...r, restricted: !!r.restricted, opened: hidden ? null : !!r.opened })));
+  return c.json(results.map((r) => ({ ...r, restricted: !!r.restricted })));
 });
 
 // Same clean-up and draw repair as leaving; nothing about pairs comes back to the admin.
@@ -386,7 +405,7 @@ groups.post("/api/groups/:id/join-requests/:userId/approve", requirePermission("
     .bind(gid, uid).first<{ s: string; m: number; asked: number }>())!;
   if (now.m) return c.json({ ok: true });
   if (!now.asked) return fail(c, 404, "not_found", "Not found"); // withdrawn or declined meanwhile
-  return now.s === g.s ? fail(c, 409, "group_full", "This group is full") : fail(c, 409, "conflict", "Something changed in the group. Try approving again.");
+  return now.s === g.s ? groupFull(c) : fail(c, 409, "conflict", "Something changed in the group. Try approving again.");
 });
 
 groups.post("/api/groups/:id/join-requests/:userId/decline", requirePermission("group:manage_members"), async (c) => {
@@ -443,7 +462,7 @@ groups.get("/api/groups/:id/me", async (c) => {
   const [gid, uid] = [c.req.param("id"), c.var.user.id];
   const q = (sql: string) => c.env.DB.prepare(sql).bind(gid, uid);
   const [m, p, card, w, n, t] = await c.env.DB.batch<any>([
-    q("SELECT sat_out, game_opt_out, leaderboard_opt_in, keep_secret, card_share, team FROM group_members WHERE group_id = ? AND user_id = ?"),
+    q("SELECT sat_out, game_opt_out, leaderboard_opt_in, keep_secret, card_share, team, country FROM group_members WHERE group_id = ? AND user_id = ?"),
     q("SELECT project_id FROM member_projects WHERE group_id = ? AND user_id = ?"),
     q("SELECT about, allergies, please_no, address FROM member_cards WHERE group_id = ? AND user_id = ?"),
     q("SELECT id, title, link, price, notes FROM wishlist_items WHERE group_id = ? AND user_id = ? ORDER BY created_at, id"),
@@ -459,7 +478,7 @@ groups.get("/api/groups/:id/me", async (c) => {
     wishlist: w.results,
     neverPair: n.results.map((r: any) => r.other_id),
     sitOut: !!m.results[0].sat_out, gameOptOut: !!m.results[0].game_opt_out, leaderboardOptIn: !!m.results[0].leaderboard_opt_in, keepSecret: !!m.results[0].keep_secret, cardShare: m.results[0].card_share,
-    team: m.results[0].team, teams: [...teams.values()].sort((a, b) => a.toLowerCase().localeCompare(b.toLowerCase())),
+    country: m.results[0].country, team: m.results[0].team, teams: [...teams.values()].sort((a, b) => a.toLowerCase().localeCompare(b.toLowerCase())),
   });
 });
 
@@ -468,6 +487,8 @@ groups.put("/api/groups/:id/me", async (c) => {
   const b = await body(c);
   for (const k of ["sitOut", "gameOptOut", "leaderboardOptIn", "keepSecret"]) if (k in b && typeof b[k] !== "boolean") return bad(c, `${k} must be true or false`);
   if ("cardShare" in b && !["santa", "projects", "group"].includes(b.cardShare)) return bad(c, "cardShare must be santa, projects or group");
+  if ("country" in b && !isCountry(b.country)) return bad(c, "country must be IN or US");
+  const country: string | null = b.country ?? null;
   const ids = async (key: string, sql: string, self = false) => {
     if (!(key in b)) return null;
     const have = new Set((await DB.prepare(sql).bind(gid).all<{ id: string }>()).results.map((r) => r.id));
@@ -478,12 +499,18 @@ groups.put("/api/groups/:id/me", async (c) => {
   const never = await ids("neverPair", "SELECT user_id id FROM group_members WHERE group_id = ?", true);
   if (projects === false) return bad(c, "projects must be ids of projects in this group");
   if (never === false) return bad(c, "neverPair must be ids of other members of this group");
+  const sameSet = (a: Set<string>, b: string[]) => a.size === b.length && b.every((x) => a.has(x));
+  const curIds = async (sql: string) => new Set((await DB.prepare(sql).bind(gid, uid).all<{ id: string }>()).results.map((r) => r.id));
+  const curProjects = projects ? await curIds("SELECT project_id id FROM member_projects WHERE group_id = ? AND user_id = ?") : null;
+  const curNever = never ? await curIds("SELECT other_id id FROM never_pair WHERE group_id = ? AND user_id = ?") : null;
   if (never) {
-    // One person blocking nearly everyone could probe, by whether the draw stays possible, who blocked them.
-    const n = (await DB.prepare("SELECT count(*) n FROM group_members WHERE group_id = ? AND restricted = 0").bind(gid).first<{ n: number }>())!.n;
-    const max = Math.min(5, Math.floor(n / 3));
-    if (never.length > max) return bad(c, `You can choose at most ${max} people to never be paired with in this group`);
+    // A third of the people who play in the member's own country (or haven't set one yet), as in the draw. A longer list saved before someone sat out may stay (the draw refuses it), but can't gain a name.
+    const others = (await DB.prepare("SELECT count(*) n FROM group_members WHERE group_id = ?1 AND user_id <> ?2 AND sat_out = 0 AND (country IS NULL OR country = coalesce(?3, (SELECT country FROM group_members WHERE group_id = ?1 AND user_id = ?2), country))").bind(gid, uid, country).first<{ n: number }>())!.n;
+    const max = Math.min(5, Math.floor((others + 1) / 3));
+    if (never.length > max && !never.every((x) => curNever!.has(x))) return bad(c, `You can choose at most ${max} people to never be paired with in this group`);
   }
+  const writeProjects = projects && !sameSet(curProjects!, projects) ? projects : null;
+  const writeNever = never && !sameSet(curNever!, never) ? never : null;
   let team: string | null = null; // spelling: the starters first, then other members', else as typed
   if ("team" in b && b.team !== null) {
     const typed = str(b.team, 60, 1);
@@ -508,22 +535,29 @@ groups.put("/api/groups/:id/me", async (c) => {
     ...("keepSecret" in b ? ["draw_state = 'revealed'"] : []),
     ...(card.address !== null ? ["revealed_at <= ?2"] : []), // the cron purges addresses 30 days after the reveal; they mustn't come back
   ];
+  // In a remote group, whoever is in the draw keeps an address until the reveal.
+  const NEEDS_ADDRESS = "EXISTS (SELECT 1 FROM group_members m JOIN groups g ON g.id = m.group_id WHERE m.group_id = ?1 AND m.user_id = ?2 AND coalesce(?3, m.sat_out) = 0 AND g.group_type = 'remote' AND g.draw_state <> 'revealed')";
+  const satOut = "sitOut" in b ? +b.sitOut : null;
   const purgedBefore = new Date(c.var.deps.now().getTime() - 30 * 864e5).toISOString();
   try {
     await DB.batch([
       ...(locked.length ? [abortIf(DB, `EXISTS (SELECT 1 FROM groups WHERE id = ?1 AND (${locked.join(" OR ")}))`, gid, ...(card.address !== null ? [purgedBefore] : []))] : []),
-      s("UPDATE group_members SET sat_out = COALESCE(?, sat_out), game_opt_out = COALESCE(?, game_opt_out), leaderboard_opt_in = COALESCE(?, leaderboard_opt_in), keep_secret = COALESCE(?, keep_secret), card_share = COALESCE(?, card_share) WHERE group_id = ? AND user_id = ?",
-      ...["sitOut", "gameOptOut", "leaderboardOptIn", "keepSecret"].map((k) => (k in b ? +b[k] : null)), b.cardShare ?? null, gid, uid),
+      ...(card.address === "" ? [abortIf(DB, NEEDS_ADDRESS, gid, uid, satOut)] : []),
+      // From the draw on, a country can be added but not changed.
+      ...(country ? [abortIf(DB, "EXISTS (SELECT 1 FROM group_members m JOIN groups g ON g.id = m.group_id WHERE m.group_id = ? AND m.user_id = ? AND m.country <> ? AND g.draw_state <> 'open')", gid, uid, country)] : []),
+      s("UPDATE group_members SET country = COALESCE(?, country), sat_out = COALESCE(?, sat_out), game_opt_out = COALESCE(?, game_opt_out), leaderboard_opt_in = COALESCE(?, leaderboard_opt_in), keep_secret = COALESCE(?, keep_secret), card_share = COALESCE(?, card_share) WHERE group_id = ? AND user_id = ?",
+      country, ...["sitOut", "gameOptOut", "leaderboardOptIn", "keepSecret"].map((k) => (k in b ? +b[k] : null)), b.cardShare ?? null, gid, uid),
     ...("team" in b ? [s("UPDATE group_members SET team = ? WHERE group_id = ? AND user_id = ?", team, gid, uid)] : []),
     s("INSERT OR IGNORE INTO member_cards (group_id, user_id) VALUES (?, ?)", gid, uid),
     s("UPDATE member_cards SET about = COALESCE(?, about), allergies = COALESCE(?, allergies), please_no = COALESCE(?, please_no), address = COALESCE(?, address) WHERE group_id = ? AND user_id = ?",
       card.about, card.allergies, card.please_no, card.address, gid, uid),
-    ...(projects ? [s("DELETE FROM member_projects WHERE group_id = ? AND user_id = ?", gid, uid), ...projects.map((p) => s("INSERT INTO member_projects (group_id, user_id, project_id) VALUES (?, ?, ?)", gid, uid, p))] : []),
-    ...(never ? [s("DELETE FROM never_pair WHERE group_id = ? AND user_id = ?", gid, uid), ...never.map((o) => s("INSERT INTO never_pair (group_id, user_id, other_id) VALUES (?, ?, ?)", gid, uid, o))] : []),
+    ...(writeProjects ? [s("DELETE FROM member_projects WHERE group_id = ? AND user_id = ?", gid, uid), ...writeProjects.map((p) => s("INSERT INTO member_projects (group_id, user_id, project_id) VALUES (?, ?, ?)", gid, uid, p))] : []),
+    ...(writeNever ? [s("DELETE FROM never_pair WHERE group_id = ? AND user_id = ?", gid, uid), ...writeNever.map((o) => s("INSERT INTO never_pair (group_id, user_id, other_id) VALUES (?, ?, ?)", gid, uid, o))] : []),
     ]);
   } catch (e) {
     if (/FOREIGN KEY constraint failed/.test(String(e))) return fail(c, 404, "not_found", "Not found"); // removed from the group meanwhile
     if (!/NOT NULL constraint failed/.test(String(e))) throw e;
+    if (card.address === "" && (await s(`SELECT 1 x WHERE ${NEEDS_ADDRESS}`, gid, uid, satOut).first())) return bad(c, "address is required while you're in the draw");
     return fail(c, 409, "group_locked", "The draw or reveal has happened; this can no longer change");
   }
   return c.json({ ok: true });
@@ -533,9 +567,9 @@ groups.put("/api/groups/:id/me", async (c) => {
 groups.get("/api/groups/:id/shared-cards", async (c) => {
   const [gid, uid, DB] = [c.req.param("id"), c.var.user.id, c.env.DB];
   const { results } = await DB.prepare(
-    `SELECT u.id, u.name, m.team FROM group_members m JOIN users u ON u.id = m.user_id WHERE m.group_id = ?1 AND m.user_id != ?2 AND m.restricted = 0 AND (EXISTS (SELECT 1 FROM groups WHERE id = ?1 AND open_cards = 1) OR m.card_share = 'group' OR (m.card_share = 'projects' AND EXISTS (
+    `SELECT u.id, u.name, m.team, m.country FROM group_members m JOIN users u ON u.id = m.user_id WHERE m.group_id = ?1 AND m.user_id != ?2 AND m.restricted = 0 AND (EXISTS (SELECT 1 FROM groups WHERE id = ?1 AND open_cards = 1) OR m.card_share = 'group' OR (m.card_share = 'projects' AND EXISTS (
        SELECT 1 FROM member_projects a JOIN member_projects b ON b.project_id = a.project_id WHERE a.group_id = ?1 AND a.user_id = m.user_id AND b.group_id = ?1 AND b.user_id = ?2))) ORDER BY u.name`,
-  ).bind(gid, uid).all<{ id: string; name: string; team: string | null }>();
+  ).bind(gid, uid).all<{ id: string; name: string; team: string | null; country: string | null }>();
   const who = JSON.stringify(results.map((r) => r.id));
   const q = (sql: string) => DB.prepare(sql).bind(gid, who);
   const [cards, wishes, projs] = await DB.batch<any>([
@@ -543,10 +577,10 @@ groups.get("/api/groups/:id/shared-cards", async (c) => {
     q("SELECT id, user_id, title, link, price, notes FROM wishlist_items WHERE group_id = ? AND user_id IN (SELECT value FROM json_each(?)) ORDER BY created_at, id"),
     q("SELECT mp.user_id, p.name FROM member_projects mp JOIN projects p ON p.id = mp.project_id WHERE mp.group_id = ? AND mp.user_id IN (SELECT value FROM json_each(?)) ORDER BY lower(p.name)"),
   ]);
-  return c.json(results.map(({ id, name, team }) => {
+  return c.json(results.map(({ id, name, team, country }) => {
     const k = cards.results.find((r: any) => r.user_id === id);
     return {
-      id, name, team, projects: projs.results.filter((r: any) => r.user_id === id).map((r: any) => r.name),
+      id, name, team, country, projects: projs.results.filter((r: any) => r.user_id === id).map((r: any) => r.name),
       card: { about: k?.about ?? "", allergies: k?.allergies ?? "", pleaseNo: k?.please_no ?? "", address: k?.address ?? "" },
       wishlist: wishes.results.filter((r: any) => r.user_id === id).map(({ user_id, ...w }: any) => w),
     };
@@ -560,8 +594,9 @@ const wishFields = (b: any) => {
   const price = b.price ?? null;
   if (title === null) return "title must be 1-120 characters";
   if (notes === null) return "notes must be at most 1000 characters";
-  if (price !== null && !int(price, 0)) return "price must be a whole number of rupees, 0 or more";
-  const link = typeof b.link === "string" && b.link.trim().startsWith("https://") && b.link.trim().length <= 1000 ? b.link.trim() : null;
+  if (price !== null && !int(price, 0, MAX_RUPEES)) return "price must be a whole number of rupees from 0 to 10,000,000";
+  const raw = typeof b.link === "string" ? b.link.trim() : "";
+  const link = raw.startsWith("https://") && raw.length <= 1000 && URL.canParse(raw) ? raw : null;
   return { title, link, price, notes };
 };
 
@@ -585,7 +620,7 @@ groups.patch("/api/groups/:id/wishlist/:itemId", async (c) => {
   const f = wishFields({ ...old, ...b });
   if (typeof f === "string") return bad(c, f);
   // Adding drops a bad link; here that would wipe a good one.
-  if (b.link && !f.link) return bad(c, "link must start with https:// and be at most 1000 characters");
+  if (b.link && !f.link) return bad(c, "link must be a valid https:// address of at most 1000 characters");
   const r = await c.env.DB.prepare("UPDATE wishlist_items SET title = ?, link = ?, price = ?, notes = ? WHERE id = ? AND group_id = ? AND user_id = ?").bind(f.title, f.link, f.price, f.notes, ...key).run();
   return r.meta.changes ? c.json({ id: key[0], ...f }) : fail(c, 404, "not_found", "Not found");
 });

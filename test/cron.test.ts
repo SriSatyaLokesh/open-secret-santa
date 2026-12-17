@@ -91,4 +91,43 @@ describe("runCron", () => {
     expect((await state(g.id)).s).toBe("revealed");
     expect(wrangler).toContain('"crons": ["*/30 * * * *"]');
   });
+
+  it("deletes users who never accepted terms, are in no group, and are older than 7 days", async () => {
+    const t0 = Date.parse("2026-12-01T00:00:00Z");
+    const stale = await createUser("StaleNoTerms", false);
+    const young = await createUser("YoungNoTerms", false);
+    const grouped = await createUser("GroupedNoTerms", false);
+    const accepted = await createUser("AcceptedNoGroup", true);
+    const g = await drawn();
+    await env.DB.batch([
+      env.DB.prepare("UPDATE users SET created_at = ? WHERE id IN (?, ?, ?)").bind(new Date(t0).toISOString(), stale.id, grouped.id, accepted.id),
+      env.DB.prepare("UPDATE users SET created_at = ? WHERE id = ?").bind(new Date(t0 + 1000).toISOString(), young.id),
+      env.DB.prepare("INSERT INTO group_members (group_id, user_id, role, joined_at) VALUES (?, ?, 'member', 'x')").bind(g.id, grouped.id),
+    ]);
+    expect((await runCron(env, new Date(t0 + 7 * DAY - 1000))).usersDeleted).toBe(0);
+    const res = await runCron(env, new Date(t0 + 7 * DAY));
+    expect(res.usersDeleted).toBe(1);
+    const has = async (id: string) => !!(await env.DB.prepare("SELECT 1 FROM users WHERE id = ?").bind(id).first());
+    expect(await has(stale.id)).toBe(false);
+    expect(await has(young.id)).toBe(true);
+    expect(await has(grouped.id)).toBe(true);
+    expect(await has(accepted.id)).toBe(true);
+  });
+
+  it("deletes join_requests of revealed groups", async () => {
+    const g = await drawn();
+    const openAdmin = await createUser("OpenAdmin");
+    const openG = (await api(openAdmin, "POST", "/api/groups", { name: "Open", budgetMin: 1, budgetMax: 2, exchangeDate: "2026-12-24" }, deps)).body;
+    const req1 = await createUser("Req1");
+    const req2 = await createUser("Req2");
+    await env.DB.batch([
+      env.DB.prepare("INSERT INTO join_requests (group_id, user_id, requested_at, country) VALUES (?, ?, 'x', 'IN')").bind(g.id, req1.id),
+      env.DB.prepare("INSERT INTO join_requests (group_id, user_id, requested_at, country) VALUES (?, ?, 'x', 'IN')").bind(openG.id, req2.id),
+    ]);
+    expect((await runCron(env, new Date(REVEAL - 60_000))).joinRequestsDeleted).toBe(0);
+    const res = await runCron(env, new Date(REVEAL));
+    expect(res.joinRequestsDeleted).toBe(1);
+    expect(await env.DB.prepare("SELECT 1 FROM join_requests WHERE group_id = ?").bind(g.id).first()).toBeNull();
+    expect(await env.DB.prepare("SELECT 1 FROM join_requests WHERE group_id = ?").bind(openG.id).first()).not.toBeNull();
+  });
 });

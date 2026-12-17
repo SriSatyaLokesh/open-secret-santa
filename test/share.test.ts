@@ -50,7 +50,7 @@ describe("card sharing", () => {
     expect(await t.seen(t.b)).toEqual([]);
     const [x] = (await api(t.c, "GET", `/api/groups/${t.id}/shared-cards`)).body;
     expect(x).toEqual({
-      id: t.b.id, name: "B", projects: ["X"], team: null,
+      id: t.b.id, name: "B", projects: ["X"], team: null, country: "IN",
       card: { about: "about B", allergies: "", pleaseNo: "", address: "addr B" },
       wishlist: [{ id: expect.any(String), title: "wish B", link: null, price: null, notes: "" }],
     });
@@ -144,5 +144,22 @@ describe("card sharing", () => {
     expect((await open(t.a, false)).status).toBe(200);
     expect(await t.seen(t.c)).toEqual([]);
     expect(await t.seen(t.a)).toEqual(["B"]);
+  });
+
+  it("members can see when cards were last opened, also after they are closed again", async () => {
+    const t = await setup();
+    const patch = (b: object, day: string) => api(t.a, "PATCH", `/api/groups/${t.id}`, b, { now: () => new Date(`${day}T10:00:00Z`) });
+    const since = async () => (await api(t.b, "GET", `/api/groups/${t.id}`)).body.cardsOpenedAt;
+    expect(await since()).toBeNull();
+    await patch({ openCards: false }, "2026-12-01");
+    expect(await since()).toBeNull();
+    await patch({ openCards: true }, "2026-12-02");
+    expect(await since()).toBe("2026-12-02T10:00:00.000Z");
+    await patch({ openCards: true, name: "Renamed" }, "2026-12-03"); // already open
+    await patch({ openCards: false }, "2026-12-04");
+    await patch({ name: "Again" }, "2026-12-05");
+    expect(await since()).toBe("2026-12-02T10:00:00.000Z");
+    await patch({ openCards: true }, "2026-12-06");
+    expect(await since()).toBe("2026-12-06T10:00:00.000Z");
   });
 });

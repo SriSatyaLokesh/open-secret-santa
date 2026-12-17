@@ -48,7 +48,7 @@ It was built for Indian office teams ("Chris Mom" / Kris Kringle games over What
 **Privacy, enforced by the server**
 - **The organizer can't see who drew whom.** Every API response is built for the person asking. Nothing is sent to the browser and hidden by the UI.
 - Wishlist, address and "about me" are shared only with your Santa, unless you choose to share your card or an admin opens all cards to the group.
-- Wishlist claims, never-pair choices, sitting out and who reported a message are visible only to the person concerned.
+- Wishlist claims, never-pair choices, sitting out and who reported a message are visible only to the person concerned. In party groups, the list of pairs after the reveal shows who took part.
 - Addresses are deleted 30 days after the reveal, everything else after 60. You can delete your account at any time.
 
 **For organizers**
@@ -63,7 +63,7 @@ It was built for Indian office teams ("Chris Mom" / Kris Kringle games over What
 
 1. Create a group, in person or remote, and set the budget, dates and reveal mode.
 2. Share the invite link. Admins approve who gets in.
-3. Members fill in their card: projects, team, wishlist, about me, address.
+3. Members fill in their card: country (India or the United States; people are only matched within their own), address (required in remote groups), projects, team, wishlist, about me.
 4. An admin runs the draw. Each Santa opens their giftee.
 5. Santas send hints; giftees guess.
 6. Both sides mark the gift as sent and received.

@@ -28,6 +28,7 @@ export type Group = {
   showGuesses: boolean;
   /** An admin opened every card to the whole group, whatever each member chose. */
   openCards: boolean;
+  cardsOpenedAt: string | null;
   /** Only between the draw and the reveal, and only when everyone will see the results. */
   guessed: { found: number; total: number } | null;
 };

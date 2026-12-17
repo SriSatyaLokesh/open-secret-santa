@@ -49,7 +49,7 @@ export function Moderation({ group }: TabProps) {
             {reports.map((r) => (
               <li key={r.messageId} className="row">
                 <p className="basis-full [overflow-wrap:anywhere]">“{r.body}”</p>
-                <span className="small tabular-nums">Reported {new Date(r.createdAt).toLocaleDateString("en-IN", { day: "numeric", month: "short" })}</span>
+                <span className="small tabular-nums">Reported {new Date(r.createdAt + "T00:00:00").toLocaleDateString("en-IN", { day: "numeric", month: "short" })}</span>
                 {confirm === `hide:${r.messageId}` ? (
                   <div className="basis-full">
                     <Confirm text="Hide this message? It's removed from the thread for both of them, and this can't be undone." yes="Yes, hide it"

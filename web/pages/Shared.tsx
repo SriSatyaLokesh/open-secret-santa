@@ -1,8 +1,9 @@
 import { useEffect, useState, type CSSProperties } from "react";
 import { X } from "lucide-react";
-import { api, inr, loadTrouble, type SharedCard } from "../api";
+import { api, COUNTRY, inr, loadTrouble, type SharedCard } from "../api";
 import type { TabProps } from "./Group";
 import { GiftTag, tagClass } from "../components/GiftTag";
+import { linkHost } from "../lib/utils";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogClose, DialogContent, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
@@ -53,8 +54,10 @@ export function Shared({ group }: TabProps) {
 /** A person as a hanging tag. Tapping it opens their whole card as a bigger tag. */
 function Person({ p }: { p: SharedCard }) {
   const [copied, setCopied] = useState("");
-  const { about, allergies, pleaseNo, address } = p.card;
-  const copy = () => navigator.clipboard.writeText(address).then(() => setCopied("Copied"), () => setCopied("Couldn't copy. Select the address instead."));
+  const { about, allergies, pleaseNo } = p.card;
+  const address = [p.card.address, p.country && COUNTRY[p.country]].filter(Boolean).join("\n");
+  const where = p.card.address ? "Address" : "Country";
+  const copy = () => navigator.clipboard.writeText(address).then(() => setCopied("Copied"), () => setCopied("Couldn't copy. Select the text instead."));
   const field = (t: string, v: string, cls = "") => v && <div><dt className="small">{t}</dt><dd className={`whitespace-pre-wrap [overflow-wrap:anywhere] ${cls}`}>{v}</dd></div>;
   const line = [p.team, p.projects.join(", ")].filter(Boolean).join(" · "), wishes = p.wishlist.length;
   return (
@@ -73,9 +76,9 @@ function Person({ p }: { p: SharedCard }) {
           </div>
           <dl className="grid gap-3 m-0">
             {address && (
-              <div><dt className="small">Address</dt>
+              <div><dt className="small">{where}</dt>
                 <dd className="grid gap-2 justify-items-start"><span className="whitespace-pre-wrap [overflow-wrap:anywhere]">{address}</span>
-                  <span className="flex items-center gap-3"><Button type="button" variant="secondary" size="sm" onClick={copy} aria-label={`Copy ${p.name}'s address`}>Copy</Button>
+                  <span className="flex items-center gap-3"><Button type="button" variant="secondary" size="sm" onClick={copy} aria-label={`Copy ${p.name}'s ${where.toLowerCase()}`}>Copy</Button>
                     <span className="small" role="status">{copied}</span></span></dd></div>
             )}
             {field("About", about)}
@@ -87,6 +90,7 @@ function Person({ p }: { p: SharedCard }) {
                   <li key={w.id}>
                     <div className="flex-1 min-w-0 [overflow-wrap:anywhere]">
                       <div className="font-semibold">{w.link ? <a href={w.link} target="_blank" rel="noopener noreferrer">{w.title}</a> : w.title}</div>
+                      {w.link && linkHost(w.link) && <div className="small">Goes to {linkHost(w.link)}</div>}
                       {w.notes && <div className="small">{w.notes}</div>}
                     </div>
                     <span className="tabular-nums whitespace-nowrap">{w.price != null ? inr(w.price) : ""}</span>

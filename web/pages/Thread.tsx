@@ -13,7 +13,7 @@ import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 type As = "santa" | "giftee";
 type Kind = "hint" | "question" | "answer" | "guess";
 type Msg = { id: string; from: "me" | "them"; kind: Kind; body: string; guess?: { memberId: string; correct: boolean }; hidden?: boolean };
-type Data = { messages: Msg[]; left: { mine: number; guesses: number | null }; gameOn: boolean; closed: boolean; startsAt: string | null };
+type Data = { messages: Msg[]; left: { mine: number; guesses: number | null }; gameOn: boolean; closed: boolean; startsAt: string | null; guessing?: "open" | "not_yet" | "late" };
 type Member = { id: string; name: string };
 
 const KIND: Record<Kind, string> = { hint: "Hint", question: "Question", answer: "Answer", guess: "Guess" };
@@ -23,6 +23,11 @@ const PLACEHOLDER: Record<Kind, string> = {
   answer: "Answer your giftee's question",
   question: "Ask your Santa anything",
   guess: "",
+};
+const NO_GUESS = {
+  open: "",
+  not_yet: "Guessing starts once someone has opened their match. You can ask questions now.",
+  late: "You joined after the draw, so you can't guess. Questions and hints still work.",
 };
 const STARTERS: Record<As, string[]> = {
   santa: ["I have been on a project you have heard of.", "My desk always has something green on it.", "You will see me at the 4pm chai run."],
@@ -148,6 +153,7 @@ function Board({ as, url, data, people, draft, setDraft, reload }: {
   const found = guesses.find((m) => m.guess?.correct);
   const guessCap = data.left.guesses === null ? 0 : data.left.guesses + guesses.length;
   const open = !data.closed;
+  const noGuess = NO_GUESS[data.guessing ?? "open"];
 
   return (
     <div className="grid gap-4 d:gap-6 d:grid-cols-[minmax(0,1fr)_340px] items-start">
@@ -157,7 +163,7 @@ function Board({ as, url, data, people, draft, setDraft, reload }: {
           <div className="grid gap-2" role="status" aria-atomic="true">
             <p><strong>{data.left.mine} of 10</strong> messages left</p>
             <Segs left={data.left.mine} total={10} />
-            {data.left.guesses !== null && !found && <>
+            {data.left.guesses !== null && !found && !noGuess && <>
               <p className="mt-2"><strong>{data.left.guesses} of {guessCap}</strong> guesses left</p>
               {guessCap > 0 && <Segs left={data.left.guesses} total={guessCap} />}
             </>}
@@ -192,6 +198,7 @@ function Board({ as, url, data, people, draft, setDraft, reload }: {
             others={people.members.filter((m) => m.id !== people.me.id)}
             guessBlock={as !== "giftee" ? null
               : found ? `You found your Santa: ${nameOf(found.guess!.memberId)}.`
+              : noGuess ? noGuess
               : data.left.guesses === 0 ? "No guesses left. Nothing is revealed, and questions still work." : null} />
         ) : (
           <Alert variant="notice">You have used all 10 messages, so this thread is read only for you. {as === "giftee" ? "Your Santa can still reply." : "Your giftee can still write to you."}</Alert>

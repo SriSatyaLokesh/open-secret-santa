@@ -22,21 +22,29 @@ export async function createUser(name: string, acceptTerms = true): Promise<User
 }
 
 /** Ask to join with `code`; if the request is pending, the group's first admin approves it. Returns the last response. */
-export async function join(user: { id: string; cookie: string }, code: string, deps?: Partial<AppDeps>) {
-  const r = await api(user, "POST", `/api/join/${code}`, undefined, deps);
+export async function join(user: { id: string; cookie: string }, code: string, deps?: Partial<AppDeps>, country = "IN") {
+  const r = await api(user, "POST", `/api/join/${code}`, { country }, deps);
   if (r.status !== 202) return r;
   const g = (await env.DB.prepare("SELECT m.group_id gid, m.user_id admin FROM groups g JOIN group_members m ON m.group_id = g.id AND m.role = 'admin' WHERE g.code = ? ORDER BY m.joined_at LIMIT 1")
     .bind(code.toUpperCase()).first<{ gid: string; admin: string }>())!;
   return api({ cookie: await sessionFor(g.admin) }, "POST", `/api/groups/${g.gid}/join-requests/${user.id}/approve`, undefined, deps);
 }
 
+/** Adds an address for everyone in `gid` who has none, so a remote group can draw. */
+export const addAddresses = (gid: string) =>
+  env.DB.prepare("INSERT INTO member_cards (group_id, user_id, address) SELECT group_id, user_id, 'Home' FROM group_members WHERE group_id = ? ON CONFLICT DO UPDATE SET address = 'Home' WHERE trim(coalesce(address, '')) = ''").bind(gid).run();
+
+/** One request. Where a test doesn't say otherwise, people are in India: an ask to join without a body, and the admin of a new group. */
 export async function api(
   user: { cookie: string } | null, method: string, path: string, body?: unknown, deps?: Partial<AppDeps>,
 ): Promise<{ status: number; body: any }> {
+  if (body === undefined && method === "POST" && path.startsWith("/api/join/")) body = { country: "IN" };
   const headers: Record<string, string> = {};
   if (user) headers.cookie = user.cookie;
   if (body !== undefined) headers["content-type"] = "application/json";
   const res = await makeApp(deps).request(path, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) }, env);
   const text = await res.text();
-  return { status: res.status, body: text ? JSON.parse(text) : null };
+  const json = text ? JSON.parse(text) : null;
+  if (method === "POST" && path === "/api/groups" && res.ok) await env.DB.prepare("UPDATE group_members SET country = 'IN' WHERE group_id = ?").bind(json.id).run();
+  return { status: res.status, body: json };
 }

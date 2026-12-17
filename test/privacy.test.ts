@@ -33,7 +33,7 @@ async function seed(remote = false) {
       ? s("INSERT INTO groups (id, name, code, budget_min, budget_max, exchange_date, reveal_at, draw_state, participants_at_draw, created_at, group_type, reveal_date, hints_at, late_at) VALUES (?, 'G', ?, 1, 2, '2026-12-24', '2027-01-19T03:30:00.000Z', 'locked', ?, 'x', 'remote', '2027-01-05', '2026-12-24T03:30:00.000Z', '2026-12-19T03:30:00.000Z')", id, c, n)
       : s("INSERT INTO groups (id, name, code, budget_min, budget_max, exchange_date, reveal_at, draw_state, participants_at_draw, created_at) VALUES (?, 'G', ?, 1, 2, '2026-12-24', '2026-12-24T03:30:00.000Z', 'locked', ?, 'x')", id, c, n);
   const member = (g: string, id: string, role: string, satOut: number, opened: string | null) =>
-    s("INSERT INTO group_members (group_id, user_id, role, sat_out, leaderboard_opt_in, opened_match_at, joined_at) VALUES (?, ?, ?, ?, 1, ?, 'x')", g, id, role, satOut, opened);
+    s("INSERT INTO group_members (group_id, user_id, role, sat_out, leaderboard_opt_in, opened_match_at, joined_at, country) VALUES (?, ?, ?, ?, 1, ?, 'x', 'IN')", g, id, role, satOut, opened);
   await env.DB.batch([
     group(gid, code, 7), group(g2, `${code}2`, 4),
     ...u.map((x, i) => member(gid, x.id, i ? "member" : "admin", 0, i === 4 ? null : "x")), // U4 hasn't opened
@@ -250,13 +250,13 @@ describe.each([
     for (const [who, p] of tries) expect([p, (await api(who, "POST", p, undefined, deps)).status]).toEqual([p, 404]);
   });
 
-  it("board: aggregates plus notOpened and needsBackup names; needsBackup skips the viewer and received gifts", async () => {
+  it("board: aggregates plus needsBackup names; needsBackup skips the viewer and received gifts", async () => {
     const d = await seed(remote);
     const b = await api(d.u[0], "GET", `/api/groups/${d.gid}/board`, undefined, at("2026-12-01T00:00:00Z"));
     const name = (i: number) => ({ id: d.u[i].id, name: d.u[i].name });
-    // One sitter and only one player still waiting: names hide so the survivors don't single anyone out.
+    // Who has opened is only a count.
     // needsBackup stays empty until the overdue window opens (owner decision 2026-12-08, so a deleted Santa's flag can't be tied to the deletion).
-    expect(b.body).toEqual({ joined: 8, sittingOut: 1, opened: 6, notFilled: 0, pendingRequests: 0, sent: 2, received: 1, confirmed: 1, overdue: 0, notOpened: [], needsBackup: [], ...(remote && { missingAddress: [] }) });
+    expect(b.body).toEqual({ joined: 8, sittingOut: 1, opened: 6, notFilled: 0, pendingRequests: 0, sent: 2, received: 1, confirmed: 1, overdue: 0, needsBackup: [], missingDetails: [] });
     const inWindow = await api(d.u[0], "GET", `/api/groups/${d.gid}/board`, undefined, at("2026-12-23T00:00:00Z"));
     expect(inWindow.body.needsBackup).toEqual([name(5)]);
     expect((await api(d.u[3], "GET", `/api/groups/${d.gid}/board`, undefined, at("2026-12-01T00:00:00Z"))).status).toBe(403);

@@ -11,7 +11,7 @@ describe("security headers and methods", () => {
   it("API and auth responses carry hardening headers", async () => {
     for (const path of ["/api/health", "/auth/google/start"]) {
       const h = (await makeApp().request(path, {}, env)).headers;
-      expect([path, h.get("x-content-type-options"), h.get("x-frame-options")]).toEqual([path, "nosniff", "DENY"]);
+      expect([path, h.get("x-content-type-options"), h.get("x-frame-options"), h.get("strict-transport-security")]).toEqual([path, "nosniff", "DENY", "max-age=31536000; includeSubDomains"]);
     }
   });
 
@@ -31,14 +31,22 @@ describe("security headers and methods", () => {
       expect([path, (await makeApp().request(path, init, env)).headers.get("cache-control")]).toEqual([path, "private, no-store"]);
   });
 
-  it("the front door gets the same security headers as the static pages, plus HSTS", async () => {
+  it("the front door and static pages carry matching full security header sets", async () => {
     const assets = { fetch: async () => new Response("page") } as unknown as Fetcher;
     const h = (await makeApp().request("/", {}, { ...env, ASSETS: assets })).headers;
-    const csp = /Content-Security-Policy: (.*)/.exec(headersFile)![1].trim();
-    expect(h.get("content-security-policy")).toBe(csp);
-    expect([h.get("x-content-type-options"), h.get("x-frame-options"), h.get("referrer-policy")]).toEqual(["nosniff", "DENY", "strict-origin-when-cross-origin"]);
-    expect(h.get("strict-transport-security")).toMatch(/max-age=\d+/);
-    expect(headersFile).toMatch(/Strict-Transport-Security: max-age=\d+/);
+    const parsed = Object.fromEntries(
+      (headersFile as string).split(/\r?\n/).slice(1).filter((l) => l.trim()).map((l) => {
+        const i = l.indexOf(":");
+        return [l.slice(0, i).trim().toLowerCase(), l.slice(i + 1).trim()];
+      }),
+    );
+    const actual = Object.fromEntries([...h.entries()].filter(([k]) => k !== "content-type"));
+    expect(actual).toEqual(parsed);
+    expect(actual).toMatchObject({
+      "permissions-policy": "camera=(), microphone=(), geolocation=(), payment=(), usb=()",
+      "cross-origin-opener-policy": "same-origin",
+      "strict-transport-security": "max-age=31536000; includeSubDomains",
+    });
   });
 
   it("cross-site writes are refused; same-origin ones pass", async () => {

@@ -43,6 +43,11 @@ export function Topbar({ home = "/groups", children }: { home?: string; children
 function AccountMenu({ me }: { me: Me }) {
   const [open, setOpen] = useState(false);
   const [deleting, setDeleting] = useState(false);
+  const [error, setError] = useState("");
+  const signOutAll = () => {
+    setError("");
+    api("POST", "/auth/logout-all").then(() => location.assign("/"), () => setError("That didn't go through. Try again."));
+  };
   const wrap = useRef<HTMLDivElement>(null);
   const button = useRef<HTMLButtonElement>(null);
   const id = useId();
@@ -56,7 +61,7 @@ function AccountMenu({ me }: { me: Me }) {
     <div ref={wrap} className="relative shrink-0"
       onKeyDown={(e) => { if (e.key === "Escape" && open) { setOpen(false); button.current?.focus(); } }}
       onBlur={(e) => { if (e.relatedTarget && !wrap.current?.contains(e.relatedTarget)) setOpen(false); }}>
-      <button ref={button} type="button" aria-expanded={open} aria-controls={id} onClick={() => setOpen(!open)}
+      <button ref={button} type="button" aria-expanded={open} aria-controls={id} onClick={() => { setError(""); setOpen(!open); }}
         className="inline-flex items-center justify-center gap-2 min-h-11 min-w-11 px-2 rounded-stock border-0 bg-transparent text-ink-2 font-semibold cursor-pointer hover:bg-paper-3 active:bg-rule">
         <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
           <circle cx="12" cy="8" r="4" /><path d="M4 21a8 8 0 0 1 16 0" />
@@ -64,9 +69,11 @@ function AccountMenu({ me }: { me: Me }) {
         <span className="sr-only min-[520px]:not-sr-only">Account</span>
       </button>
       <div id={id} hidden={!open} className="card absolute end-0 top-full mt-2 z-20 w-72 max-w-[calc(100vw-2rem)] p-4 grid gap-3">
-        <p className="small">Signed in as <span className="text-ink font-semibold [overflow-wrap:anywhere]">{me.name}</span></p>
+        <p className="small">Signed in as <span className="text-ink font-semibold [overflow-wrap:anywhere]">{me.name}</span><span className="block [overflow-wrap:anywhere]">{me.email}</span></p>
         <Button variant="ghost" size="sm" asChild><Link to="/privacy" onClick={() => setOpen(false)}>Privacy notice</Link></Button>
         <Button variant="secondary" size="sm" type="button" onClick={signOut}>Sign out</Button>
+        <Button variant="ghost" size="sm" type="button" onClick={signOutAll}>Sign out everywhere</Button>
+        {error && <p className="err-text" role="alert">{error}</p>}
         <Button variant="ghost" size="sm" className="text-error" type="button"
           onClick={() => { setOpen(false); setDeleting(true); }}>Delete my account</Button>
       </div>
@@ -104,7 +111,7 @@ function DeleteAccount({ open, onOpenChange, onClosed }: { open: boolean; onOpen
           <ul className="grid gap-2 m-0 pl-5 list-disc">
             <li>You leave every group you're in.</li>
             <li>If you're the only admin of a group, the person who joined it earliest takes over. A group with only you in it is deleted.</li>
-            <li>If you're a Santa and the reveal hasn't happened, your giftee is flagged to the group's admins for a backup gift once gifts are overdue.</li>
+            <li>If you're a Santa and the reveal hasn't happened, your giftee is flagged to the group's admins for a backup gift once gifts are overdue. Close to the exchange, they ask for one on their own card instead.</li>
             <li>This can't be undone.</li>
           </ul>
         </AlertDialogDescription>

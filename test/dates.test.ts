@@ -1,4 +1,5 @@
 import { expect, it } from "vitest";
+import { linkHost } from "../web/lib/utils";
 import { addDays, plannedAt, REFUSED, scheduleErrors, sendBy, todayIn } from "../web/lib/dates";
 
 it("sendBy is a week before the exchange date", () => expect(sendBy("2027-01-03")).toBe("2026-12-27"));
@@ -11,6 +12,10 @@ it("the planned reveal is the grace days before the automatic one, or the reveal
 it("today depends on the time zone", () => {
   const now = new Date("2026-12-16T20:00:00Z");
   expect([todayIn("Asia/Kolkata", now), todayIn("America/New_York", now)]).toEqual(["2026-12-17", "2026-12-16"]);
+});
+
+it("a link's host is the site it opens, or empty if it doesn't parse", () => {
+  expect(["https://shop.example/mug?x=1", "https://shop.example@other.example", "https://["].map(linkHost)).toEqual(["shop.example", "other.example", ""]);
 });
 
 const today = "2027-01-02";

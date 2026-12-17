@@ -11,20 +11,20 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { addDays, todayIn } from "../../lib/dates";
 import type { TabProps } from "../Group";
-import { Confirm, LoadFailed, Loading, type Board, type Named } from "./common";
+import { Confirm, LoadFailed, Loading, reminder, whatsApp, type Board, type Named } from "./common";
 
 const DRAW_ERR: Record<string, string> = {
-  too_few: "At least 4 people need to be playing. Share the code and check back.",
+  details_missing: "Some people still need to add their country or address. They're listed under Details missing. No names were drawn.",
   draw_impossible: "No fair draw exists with the current never-pair choices. Ask people to loosen one, or let one person sit out. No names were drawn.",
   group_locked: "Someone has already opened their match, so the draw can't run again.",
 };
 
-const Nudges = ({ people, text }: { people: Named[]; text: (name: string) => string }) => (
+const Nudges = ({ people, text }: { people: Named[]; text: string }) => (
   <ul className="rows">
     {people.map((m) => (
       <li key={m.id} className="row"><span className="font-semibold [overflow-wrap:anywhere]">{m.name}</span>
         <Button variant="secondary" size="sm" asChild>
-          <a target="_blank" rel="noopener noreferrer" aria-label={`Nudge on WhatsApp: ${m.name}`} href={`https://wa.me/?text=${encodeURIComponent(text(m.name))}`}>Nudge on WhatsApp</a>
+          <a target="_blank" rel="noopener noreferrer" aria-label={`Nudge on WhatsApp: ${m.name}`} href={whatsApp(text)}>Nudge on WhatsApp</a>
         </Button></li>
     ))}
   </ul>
@@ -50,8 +50,9 @@ export function Overview({ group, reload }: TabProps) {
     setError({ at: "", msg: "" });
     try { await api("POST", `/api/groups/${gid}/${path}`); setConfirm(""); done(); }
     catch (e) {
-      setError({ at: path, msg: (e instanceof ApiError && DRAW_ERR[e.code]) || "That didn't go through. Try again." });
+      setError({ at: path, msg: (e instanceof ApiError && (DRAW_ERR[e.code] || (e.code === "too_few" && e.message))) || "That didn't go through. Try again." });
       if (e instanceof ApiError && e.code === "group_locked") { drewRef.current = true; setConfirm(""); reload(); load(); }
+      if (e instanceof ApiError && e.code === "details_missing") { setConfirm(""); load(); }
     }
     setBusy(false);
   };
@@ -63,9 +64,7 @@ export function Overview({ group, reload }: TabProps) {
   // The group prop can lag the server (opening a match locks the draw); the board's count is fresher.
   const locked = group.drawState === "locked" || (group.drawState === "drawn" && board.opened > 0);
   const playing = board.joined - board.sittingOut;
-  // Close to the swap the server drops the names but keeps the count; a shortfall means the names are hidden.
   const waiting = playing - board.opened;
-  const hidden = waiting > board.notOpened.length;
   const n = group.certificate?.participants ?? playing;
   const remote = group.groupType === "remote";
   const none = group.revealMode === "none"; // the game ends, but no Santa is ever shown
@@ -75,12 +74,14 @@ export function Overview({ group, reload }: TabProps) {
   const invite = !drawn || (group.drawState !== "revealed" && !late);
   const now = none ? "End the game now" : "Reveal now";
   const short = 4 - playing;
+  const missing = board.missingDetails ?? [];
   const next = group.drawState === "revealed" ? (none ? "Game ended" : "Revealed")
     : remote && drawn && due ? (none ? "End the game" : "Reveal everyone's Santa")
     : remote && drawn && late ? `${none ? "Game ends on" : "Reveal planned for"} ${fmtDate(group.revealDate!)}`
     : locked ? "Gifts are on their way"
     : drawn ? "Waiting for everyone to open their match"
     : short > 0 ? `${short} more ${short === 1 ? "person" : "people"} needed to draw`
+    : missing.length ? "Waiting for missing details"
     : "Ready to draw";
   const confirmBox = (text: string, yes: string, onYes: () => void, primary: boolean, back: string) =>
     <Confirm text={text} yes={yes} onYes={onYes} onNo={() => setConfirm("")} primary={primary} busy={busy} back={back} />;
@@ -123,7 +124,7 @@ export function Overview({ group, reload }: TabProps) {
       <div className="flex flex-wrap gap-2">
         <Button variant="secondary" size="sm" type="button" onClick={copy}>Copy invite link</Button>
         <Button variant="secondary" size="sm" asChild>
-          <a target="_blank" rel="noopener noreferrer" href={`https://wa.me/?text=${encodeURIComponent(link)}`}>Share on WhatsApp</a>
+          <a target="_blank" rel="noopener noreferrer" href={whatsApp(link)}>Share on WhatsApp</a>
         </Button>
       </div>
       <p className="text-sm text-mint-deep min-h-[1.4em] [overflow-wrap:anywhere]" role="status">{copied}</p>
@@ -160,8 +161,9 @@ export function Overview({ group, reload }: TabProps) {
             <div className="stat"><dt>Playing</dt><dd>{playing}</dd></div>
           </dl>
           {playing < 4 ? <p>You need at least 4 people playing. Share the code <strong className="font-outlier">{group.code}</strong> and check back.</p>
+            : missing.length ? <p id="draw-why">{missing.length === 1 ? "1 person still needs" : `${missing.length} people still need`} to add their country{remote && " or address"} before you can draw. See Details missing.</p>
             : <p>You play too, so the draw stays hidden from you as well.</p>}
-          <Button id="draw-btn" className="justify-self-start" type="button" disabled={playing < 4} onClick={openDraw}>Run draw</Button>
+          <Button id="draw-btn" className="justify-self-start" type="button" disabled={playing < 4 || missing.length > 0} aria-describedby={playing >= 4 && missing.length ? "draw-why" : undefined} onClick={openDraw}>Run draw</Button>
           {confirm !== "draw" && errNote("draw")}
         </GiftTag>
       ) : (
@@ -206,11 +208,11 @@ export function Overview({ group, reload }: TabProps) {
       {group.drawState === "revealed" && <p className="small span-all" role="status">{none ? "The game has ended." : "Revealed. Everyone can see their Santa now."}</p>}
       {group.drawState === "revealed" && group.revealMode === "party" && <Button asChild className="justify-self-start span-all"><Link to={`/g/${gid}/reveal`}>See who gave to whom</Link></Button>}
 
-      {!!board.missingAddress?.length && (
+      {missing.length > 0 && (
         <section className="grid gap-2 content-start" aria-labelledby="na-h">
-          <h2 id="na-h">No address yet</h2>
-          <p className="small">{group.openCards ? "Only names are shown here. Cards are open, so everyone in the group can see an address once it's added." : "Only names are shown. Their Santa is the only one who sees an address, unless they share their card."}</p>
-          <Nudges people={board.missingAddress} text={(name) => `Hi ${name}, please add your address to our Secret Santa group ${group.name} so your gift can reach you: ${location.origin}/g/${gid}`} />
+          <h2 id="na-h">Details missing</h2>
+          <p className="small">{`These people still need to add their country${remote ? " or address" : ""}. ${group.openCards ? "Cards are open, so everyone in the group can see it once it's added." : "Only their Santa sees it once it's added, unless they share their card."}`}</p>
+          <Nudges people={missing} text={`Please fill in the required details on your card in our Secret Santa group ${group.name}: ${location.origin}/g/${gid}`} />
         </section>
       )}
       {remote && drawn && inviteBox}
@@ -218,14 +220,16 @@ export function Overview({ group, reload }: TabProps) {
       {drawn && (
         <section className="grid gap-2 content-start" aria-labelledby="no-h">
           <h2 id="no-h">Not opened yet</h2>
-          {hidden ? (
+          {waiting > 0 ? (
             <>
               <p className="font-semibold">{waiting} {waiting === 1 ? "person hasn't" : "people haven't"} opened their match.</p>
-              <p className="small">{late ? `Names are hidden close to ${remote ? "exchange day" : "the swap"} so nobody can work out a Santa.` : "Names show only while 3 or more people are still to open."}</p>
+              <p className="small">You only see the number, so nobody can work out a Santa.</p>
+              {group.drawState !== "revealed" && (
+                <Button variant="secondary" size="sm" className="justify-self-start" asChild>
+                  <a target="_blank" rel="noopener noreferrer" href={reminder(group)}>Remind the group on WhatsApp</a>
+                </Button>
+              )}
             </>
-          ) : <p className="small">A nudge never says who they drew.</p>}
-          {hidden ? null : board.notOpened.length ? (
-            <Nudges people={board.notOpened} text={(name) => `Hi ${name}, a quick reminder to check in on our Secret Santa group ${group.name} when you get a minute: ${location.origin}/g/${gid}`} />
           ) : <p className="muted">Everyone has opened their match.</p>}
         </section>
       )}
@@ -271,7 +275,7 @@ function DrawConfirmDialog({
     setTyped("");
   }, [open]);
 
-  const missingCount = remote ? (board.missingAddress?.length ?? 0) : 0;
+  const missingCount = board.missingDetails?.length ?? 0;
   const warnings: string[] = [];
   if (board.notFilled > 0) {
     warnings.push(`${board.notFilled} ${board.notFilled === 1 ? "person hasn't" : "people haven't"} filled in their card or wishlist yet.`);
@@ -280,7 +284,7 @@ function DrawConfirmDialog({
     warnings.push(`${board.pendingRequests} join ${board.pendingRequests === 1 ? "request is" : "requests are"} still waiting for approval.`);
   }
   if (missingCount > 0) {
-    warnings.push(`${missingCount} ${missingCount === 1 ? "person hasn't" : "people haven't"} added a delivery address yet.`);
+    warnings.push(`${missingCount} ${missingCount === 1 ? "person still needs" : "people still need"} to add their country${remote ? " or address" : ""}.`);
   }
 
   const rows: [string, number, boolean?][] = [
@@ -289,7 +293,7 @@ function DrawConfirmDialog({
     ["Sitting out", board.sittingOut],
     ["Cards not filled yet", board.notFilled, board.notFilled > 0],
     ["Pending join requests", board.pendingRequests, board.pendingRequests > 0],
-    ...(missingCount > 0 ? ([["Missing addresses", missingCount, true]] as [string, number, boolean?][]) : []),
+    ...(missingCount > 0 ? ([["Details missing", missingCount, true]] as [string, number, boolean?][]) : []),
   ];
 
   const ready = typed.trim() === "DRAW" && !busy;

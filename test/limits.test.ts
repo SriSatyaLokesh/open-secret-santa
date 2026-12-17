@@ -76,4 +76,37 @@ describe("write limits", () => {
     expect(r.status).toBe(400);
     expect(r.body.error.message).toMatch(/exchangeDate/);
   });
+
+  it("301st GET in a minute is 429 rate_limited per user; health stays 200", async () => {
+    const u = await createUser("ReadBurst");
+    for (let i = 0; i < 300; i++) expect((await api(u, "GET", "/api/me")).status).toBe(200);
+    expect(await api(u, "GET", "/api/me")).toEqual({ status: 429, body: { error: { code: "rate_limited", message: expect.any(String) } } });
+    expect((await api(await createUser("ReadOther"), "GET", "/api/me")).status).toBe(200);
+    expect((await api(null, "GET", "/api/health")).status).toBe(200);
+  });
+
+  it("6th draw in a minute is 429 rate_limited per user", async () => {
+    const admin = await createUser("DrawBurst");
+    const g = (await api(admin, "POST", "/api/groups", grp(), deps)).body;
+    for (let i = 0; i < 3; i++) await join(await createUser(`DB${i}`), g.code, deps);
+    for (let i = 0; i < 5; i++) expect((await api(admin, "POST", `/api/groups/${g.id}/draw`, undefined, deps)).status).toBe(200);
+    expect(await api(admin, "POST", `/api/groups/${g.id}/draw`, undefined, deps)).toEqual({ status: 429, body: { error: { code: "rate_limited", message: expect.any(String) } } });
+    const other = await createUser("DrawOther");
+    const g2 = (await api(other, "POST", "/api/groups", grp(), deps)).body;
+    for (let i = 0; i < 3; i++) await join(await createUser(`DO${i}`), g2.code, deps);
+    expect((await api(other, "POST", `/api/groups/${g2.id}/draw`, undefined, deps)).status).toBe(200);
+  });
+
+  it("budgets and wishlist prices are capped at 10,000,000", async () => {
+    const u = await createUser("Cap");
+    const g = await api(u, "POST", "/api/groups", grp({ budgetMax: 10_000_000 }), deps);
+    expect(g.status).toBe(200);
+    expect((await api(u, "POST", "/api/groups", grp({ budgetMax: 10_000_001 }), deps)).status).toBe(400);
+    expect((await api(u, "POST", "/api/groups", grp({ budgetMin: 10_000_001, budgetMax: 10_000_001 }), deps)).status).toBe(400);
+    expect((await api(u, "PATCH", `/api/groups/${g.body.id}`, { budgetMax: 10_000_001 }, deps)).status).toBe(400);
+    const w = await api(u, "POST", `/api/groups/${g.body.id}/wishlist`, { title: "Max", price: 10_000_000 });
+    expect(w.status).toBe(200);
+    expect((await api(u, "POST", `/api/groups/${g.body.id}/wishlist`, { title: "TooMuch", price: 10_000_001 })).status).toBe(400);
+    expect((await api(u, "PATCH", `/api/groups/${g.body.id}/wishlist/${w.body.id}`, { price: 10_000_001 })).status).toBe(400);
+  });
 });
