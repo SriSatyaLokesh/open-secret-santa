@@ -45,7 +45,7 @@ describe("groups", () => {
     const { id, code } = await make();
     const u = await createUser("J");
     const p = await api(u, "GET", `/api/join/${code}`);
-    expect(p.body).toEqual({ name: "Team", budgetMin: 500, budgetMax: 1000, exchangeDate: "2026-12-24", memberCount: 1, drawState: "open", revealMode: "private", groupType: "in_person", revealDate: null, openCards: false, member: false, pending: false });
+    expect(p.body).toEqual({ name: "Team", budgetMin: 500, budgetMax: 1000, exchangeDate: "2026-12-24", memberCount: 1, drawState: "open", revealMode: "private", groupType: "in_person", revealDate: null, openCards: false, theme: "hum", member: false, pending: false });
     expect((await joinCode(u, code)).body).toEqual({ ok: true });
     expect((await api(u, "GET", `/api/join/${code}`)).body).toMatchObject({ member: true, id, memberCount: 2 });
     expect((await api(u, "POST", `/api/join/${code}`)).body).toEqual({ id, status: "member" });

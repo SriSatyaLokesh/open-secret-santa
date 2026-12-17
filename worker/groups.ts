@@ -102,7 +102,7 @@ groups.use("/api/join/:code", async (c, next) =>
   (await c.env.JOIN_RL.limit({ key: c.var.user.id })).success ? next() : fail(c, 429, "rate_limited", "Too many tries. Wait a minute and try again."));
 
 const byCode = (c: Context<G>) =>
-  c.env.DB.prepare(`SELECT id, name, budget_min budgetMin, budget_max budgetMax, exchange_date exchangeDate, draw_state drawState, ${LATE_AT} lateAt, group_type groupType, reveal_date revealDate, reveal_mode revealMode, open_cards openCards, (SELECT count(*) FROM group_members WHERE group_id = groups.id) memberCount FROM groups WHERE code = ?`)
+  c.env.DB.prepare(`SELECT id, name, budget_min budgetMin, budget_max budgetMax, exchange_date exchangeDate, draw_state drawState, ${LATE_AT} lateAt, group_type groupType, reveal_date revealDate, reveal_mode revealMode, open_cards openCards, theme, (SELECT count(*) FROM group_members WHERE group_id = groups.id) memberCount FROM groups WHERE code = ?`)
     .bind(c.req.param("code")!.toUpperCase()).first<any>();
 
 /** The caller in group `gid`: restricted is null for a non-member. */
@@ -120,7 +120,7 @@ groups.get("/api/join/:code", async (c) => {
   const s = await standing(c, g.id);
   // The group id is only for active members, so they can be sent back to their group.
   return c.json({
-    name: g.name, budgetMin: g.budgetMin, budgetMax: g.budgetMax, exchangeDate: g.exchangeDate, memberCount: g.memberCount, drawState: g.drawState, revealMode: g.revealMode, groupType: g.groupType, revealDate: g.revealDate, openCards: !!g.openCards,
+    name: g.name, budgetMin: g.budgetMin, budgetMax: g.budgetMax, exchangeDate: g.exchangeDate, memberCount: g.memberCount, drawState: g.drawState, revealMode: g.revealMode, groupType: g.groupType, revealDate: g.revealDate, openCards: !!g.openCards, theme: g.theme,
     member: s.restricted !== null, pending: !!s.pending, ...(s.restricted === 1 && { restricted: true }), ...(s.restricted === 0 && { id: g.id }),
   });
 });

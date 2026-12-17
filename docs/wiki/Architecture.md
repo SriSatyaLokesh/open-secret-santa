@@ -26,7 +26,11 @@ One Cloudflare Worker serves the API (Hono) and the built React app (static asse
 
 ## `web/`
 
-React 19, React Router, Tailwind. `main.tsx` is the entry, `api.ts` the client, `pages/` one file per screen, `components/` shared pieces (`components/ui/` for primitives), `lib/utils.ts`. `web/prototype/` is a static UI reference and is not built.
+React 19, React Router, Tailwind. `main.tsx` is the entry, `api.ts` the client, `pages/` one file per screen, `components/` shared pieces (`components/ui/` for primitives), `lib/` plain functions. `web/prototype/` is a static UI reference and is not built.
+
+Group themes: `components/GroupShell.tsx` draws the header of every group page and of the invite. `themes.css` holds each theme's colours, pattern, gift tags and envelope, under `<html data-group-theme="...">`, which `useGroupTheme` (`components/ThemePicker.tsx`) sets. `lib/festoon.ts` generates the header's garland, bottom edge and snow as SVG for a given width, and `lib/burst.ts` runs the canvas animation when a reveal opens. Hum is the base look and has no entry in these.
+
+To add a theme: a migration that widens the `theme` CHECK on `groups`, the value in `parseGroup` in `worker/groups.ts`, an entry in `THEMES` and `BAR` in `ThemePicker.tsx`, its blocks in `themes.css`, and a branch in `festoon.ts` and `burst.ts`.
 
 ## Database
 

@@ -43,4 +43,9 @@ describe("group theme", () => {
     await join(m, t.code, deps);
     expect((await api(m, "PATCH", `/api/groups/${t.id}`, { theme: "winter" }, deps)).status).toBe(403);
   });
+  it("the invite preview carries it, for someone who is not a member", async () => {
+    const t = await make({ theme: "winter" });
+    const u = await createUser("U");
+    expect((await api(u, "GET", `/api/join/${t.code}`)).body.theme).toBe("winter");
+  });
 });

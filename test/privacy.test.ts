@@ -267,14 +267,14 @@ describe.each([
     const r = await collect(d.out, d);
     for (const p of groupPaths) expect([p, r[`/api/groups/${d.gid}${p}`].status]).toEqual([p, 404]);
     expect(r["/api/groups"].body.map((g: any) => g.id)).toEqual([d.g2]);
-    expect(Object.keys(r[`/api/join/${d.code}`].body).sort()).toEqual(["budgetMax", "budgetMin", "drawState", "exchangeDate", "groupType", "member", "memberCount", "name", "openCards", "pending", "revealDate", "revealMode"]);
+    expect(Object.keys(r[`/api/join/${d.code}`].body).sort()).toEqual(["budgetMax", "budgetMin", "drawState", "exchangeDate", "groupType", "member", "memberCount", "name", "openCards", "pending", "revealDate", "revealMode", "theme"]);
     expect(r[`/api/join/${d.code}`].body.member).toBe(false);
   });
 
   it("join preview: id only for members (sitter included), and only that group's id", async () => {
     const d = await seed(remote);
     for (const r of (await matrix(d)).filter((r) => r.path.startsWith("/api/join/"))) {
-      const keys = ["budgetMax", "budgetMin", "drawState", "exchangeDate", "groupType", "member", "memberCount", "name", "openCards", "pending", "revealDate", "revealMode"];
+      const keys = ["budgetMax", "budgetMin", "drawState", "exchangeDate", "groupType", "member", "memberCount", "name", "openCards", "pending", "revealDate", "revealMode", "theme"];
       if (r.c === 7) expect(Object.keys(r.body).sort(), `as caller ${r.c}`).toEqual(keys);
       else expect([Object.keys(r.body).sort(), r.body.member, r.body.id], `as caller ${r.c}`).toEqual([[...keys.slice(0, 5), "id", ...keys.slice(5)], true, d.gid]);
     }

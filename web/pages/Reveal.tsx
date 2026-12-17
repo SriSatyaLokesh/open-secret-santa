@@ -1,12 +1,13 @@
 import { useEffect, useRef, useState, type CSSProperties, type FormEvent, type ReactNode } from "react";
 import { Link, useParams } from "react-router-dom";
 import { api, ApiError, fmtDate, hasLink, loadTrouble } from "../api";
+import { burst } from "../lib/burst";
 import { plannedAt } from "../lib/dates";
 import { GiftTag } from "../components/GiftTag";
 import { RevealCards } from "../components/RevealCards";
-import { Topbar } from "../components/Topbar";
+import { GroupShell } from "../components/GroupShell";
 import { useGroupTheme } from "../components/ThemePicker";
-import { GroupLink, GroupTabs, type Group as FullGroup } from "./Group";
+import { GroupName, GroupTabs, useGroupHead, type Group as FullGroup } from "./Group";
 import type { Pair } from "../lib/revealCards";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -39,7 +40,8 @@ export default function Reveal() {
   const [head, setHead] = useState<Group | null>(null); // the group alone, so the tabs show before the rest loads
   const [failed, setFailed] = useState<unknown>(false);
   const [opened, setOpened] = useState(false);
-  useGroupTheme(head?.theme);
+  const theme = useGroupTheme(head?.id === raw ? head.theme : undefined, id);
+  const shown = useGroupHead(head, id, !!failed && !head);
   const [, tick] = useState(0);
   const nameRef = useRef<HTMLHeadingElement>(null);
 
@@ -70,6 +72,8 @@ export default function Reveal() {
     }, 60_000);
     return () => clearInterval(t);
   }, [data]);
+  const stopBurst = useRef<() => void>(undefined);
+  useEffect(() => () => stopBurst.current?.(), [url]);
   useEffect(() => { if (opened) nameRef.current?.focus(); }, [opened]);
   useEffect(() => { document.title = `Reveal${data ? ` · ${data.group.name}` : ""} · Secret Santa`; }, [data?.group.name]);
   // When the sealed envelope opens by itself, move focus to its heading so the change is heard.
@@ -80,14 +84,10 @@ export default function Reveal() {
   }, [data]);
 
   const shell = (body: ReactNode) => (
-    <div className="app">
-      <Topbar>{head && <GroupLink id={id} name={head.name} />}</Topbar>
-      <main id="main" tabIndex={-1} className="grid gap-(--space-lg) min-w-0">
-        {head && <GroupTabs group={{ ...head, id }} current="reveal" />}
-        {/* A 720px column, except the reveal wall, which takes the full width. */}
-        <div className="grid gap-6 w-full min-w-0 *:w-full *:max-w-[720px] [&>.wall]:max-w-none">{body}</div>
-      </main>
-    </div>
+    <GroupShell theme={theme} full name={shown && <GroupName group={{ ...shown, id }} />} nav={shown && <GroupTabs group={{ ...shown, id }} current="reveal" />}>
+      {/* A 720px column, except the reveal wall, which takes the full width. */}
+      <div className="grid gap-6 w-full min-w-0 *:w-full *:max-w-[720px] [&>.wall]:max-w-none">{body}</div>
+    </GroupShell>
   );
 
   if (failed)
@@ -169,7 +169,7 @@ export default function Reveal() {
       <div className="env">
         <h1 id="env-h" tabIndex={-1}>Your Santa has something to tell you</h1>
         <p>{group.revealMode === "party" ? "Open it when you're ready." : "Open it when you're ready. Nobody else can see this."}</p>
-        <Button type="button" onClick={() => setOpened(true)}>Open it</Button>
+        <Button type="button" onClick={(e) => { stopBurst.current = burst(theme ?? "hum", e.currentTarget.parentElement!); setOpened(true); }}>Open it</Button>
       </div>,
     );
 
