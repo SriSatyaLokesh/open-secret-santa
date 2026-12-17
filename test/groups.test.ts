@@ -116,7 +116,7 @@ describe("groups", () => {
     });
     expect(put.status).toBe(200);
     expect((await api(admin, "GET", `/api/groups/${id}/me`)).body).toEqual({
-      projects: [p], card: { about: "hi", allergies: "nuts", pleaseNo: "socks", address: "Home" }, wishlist: [],
+      projects: [p], card: { about: "hi", allergies: "nuts", pleaseNo: "socks", address: "Home", phone: "" }, wishlist: [],
       neverPair: [u.id], sitOut: true, gameOptOut: true, leaderboardOptIn: true, keepSecret: false, cardShare: "santa",
       country: "IN", team: null, teams: ["Backend", "Data", "DevOps", "Frontend", "Product"],
     });
@@ -124,7 +124,7 @@ describe("groups", () => {
     const me = (await api(admin, "GET", `/api/groups/${id}/me`)).body;
     expect(me).toMatchObject({ projects: [], neverPair: [], card: { about: "x", allergies: "nuts" }, sitOut: true });
     // the other member sees none of it
-    expect((await api(u, "GET", `/api/groups/${id}/me`)).body).toMatchObject({ card: { about: "", address: "" }, neverPair: [], sitOut: false });
+    expect((await api(u, "GET", `/api/groups/${id}/me`)).body).toMatchObject({ card: { about: "", address: "", phone: "" }, neverPair: [], sitOut: false });
   });
 
   it("me: rejects bad refs and long fields", async () => {

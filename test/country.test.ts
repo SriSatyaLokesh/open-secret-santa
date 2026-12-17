@@ -158,7 +158,7 @@ describe("the draw and countries", () => {
     const t = await group(people(6, 0), true);
     await sql("UPDATE member_cards SET address = ' ' WHERE group_id = ? AND user_id = ?", t.id, t.u[1].id).run();
     await sql("UPDATE group_members SET country = NULL WHERE group_id = ? AND user_id = ?", t.id, t.u[2].id).run();
-    const missing = { status: 422, body: { error: { code: "details_missing", message: "Some people still need to add their country or address." } } };
+    const missing = { status: 422, body: { error: { code: "details_missing", message: "Some people still need to add their country, address or phone." } } };
     expect(await drawIt(t)).toEqual(missing);
     await put(t, t.u[1], { sitOut: true });
     expect(await drawIt(t)).toEqual(missing);

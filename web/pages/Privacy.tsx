@@ -8,7 +8,7 @@ const SEES: [string, string][] = [
   ["Your email", "The admins of a group you ask to join, with your name, so they know who is asking. Nobody else in the group."],
   ["Who drew whom", "Nobody until the reveal, not even the organizer. Only your Santa knows you are their giftee, and you find out early only by guessing them. After the reveal you see your own Santa, and in party groups everyone sees all the pairs. If a Santa chose to stay secret, they aren't shown and neither is the full list. Some groups have no reveal."],
   ["Your wishlist, about me and allergies", "You and your Santa, plus your project mates or the whole group if you choose to share your card. An admin can also open all cards to the whole group; your card says so when they do, and still says when after they close them."],
-  ["Your country and address", "You and your Santa, plus your project mates or the whole group if you choose to share your card. An admin can also open all cards to the whole group, addresses included. Until the reveal, admins also see who still has a required detail missing."],
+  ["Your country, address and phone number", "You and your Santa, plus your project mates or the whole group if you choose to share your card. An admin can also open all cards to the whole group, addresses and phone numbers included. Until the reveal, admins also see who still has a required detail missing."],
   ["Who is buying something on your wishlist", "Only the Santa buying it. Never you."],
   ["Sitting out", "Only you. In party groups, the list of pairs after the reveal shows who took part."],
   ["People you'd rather not draw", "Only you."],
@@ -35,7 +35,7 @@ export function Privacy() {
           <h2>What we store</h2>
           <ul className="grid gap-2 m-0 pl-5 list-disc">
             <li>From Google sign-in: your name, your email and Google's ID for your account.</li>
-            <li>Your card: projects, team, wishlist, about me, allergies, "please no", your country (India or the United States) and your delivery address.</li>
+            <li>Your card: projects, team, wishlist, about me, allergies, "please no", your country (India or the United States), your delivery address and your phone number.</li>
             <li>Your choices: who can see your card, sitting out, people you'd rather not draw, and your game and reveal settings.</li>
             <li>Your groups: the country you gave when you asked to join, when you asked to join and when you joined, who you were matched with, and whether you opened your match.</li>
             <li>What you do there: hints, messages, guesses and reports, gifts you plan to buy, gift status, thank-you notes and budget votes.</li>
@@ -63,8 +63,8 @@ export function Privacy() {
 
         <section className="grid gap-2">
           <h2>When it's deleted</h2>
-          <p>Addresses are deleted 30 days after a group's reveal. Everything else about the group is deleted 60 days after the reveal.</p>
-          <p>A group that never draws names is deleted 60 days after its planned reveal, with the cards and addresses in it.</p>
+          <p>Addresses and phone numbers are deleted 30 days after a group's reveal. Everything else about the group is deleted 60 days after the reveal.</p>
+          <p>A group that never draws names is deleted 60 days after its planned reveal, with the cards, addresses and phone numbers in it.</p>
           <p>Your name and email stay until you delete your account. Accounts that never accepted the terms and belong to no group are deleted after 7 days.</p>
           <p>You can delete your account any time: open "Account" at the top of any page and choose "Delete my account".</p>
           <p>Deleted data can stay in database backups for up to 30 days.</p>

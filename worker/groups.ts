@@ -27,6 +27,11 @@ const str = (v: unknown, max: number, min = 0) => {
   const t = v.trim();
   return t.length >= min && t.length <= max ? t : null;
 };
+const validPhone = (v: string) => {
+  if (v.length > 30 || !/^[+\d\s().-]+$/.test(v)) return false;
+  const digits = v.replace(/\D/g, "").length;
+  return digits >= 7 && digits <= 20;
+};
 
 type GroupFields = { name: string; budgetMin: number; budgetMax: number; houseRules: string; exchangeDate: string; timezone: string; gameOn: boolean; revealMode: string; theme: string; groupType: string; revealDate: string | null; graceDays: number };
 
@@ -464,7 +469,7 @@ groups.get("/api/groups/:id/me", async (c) => {
   const [m, p, card, w, n, t] = await c.env.DB.batch<any>([
     q("SELECT sat_out, game_opt_out, leaderboard_opt_in, keep_secret, card_share, team, country FROM group_members WHERE group_id = ? AND user_id = ?"),
     q("SELECT project_id FROM member_projects WHERE group_id = ? AND user_id = ?"),
-    q("SELECT about, allergies, please_no, address FROM member_cards WHERE group_id = ? AND user_id = ?"),
+    q("SELECT about, allergies, please_no, address, phone FROM member_cards WHERE group_id = ? AND user_id = ?"),
     q("SELECT id, title, link, price, notes FROM wishlist_items WHERE group_id = ? AND user_id = ? ORDER BY created_at, id"),
     q("SELECT other_id FROM never_pair WHERE group_id = ? AND user_id = ?"),
     c.env.DB.prepare("SELECT DISTINCT team FROM group_members WHERE group_id = ? AND team IS NOT NULL").bind(gid),
@@ -474,7 +479,7 @@ groups.get("/api/groups/:id/me", async (c) => {
   const k = card.results[0];
   return c.json({
     projects: p.results.map((r: any) => r.project_id),
-    card: { about: k?.about ?? "", allergies: k?.allergies ?? "", pleaseNo: k?.please_no ?? "", address: k?.address ?? "" },
+    card: { about: k?.about ?? "", allergies: k?.allergies ?? "", pleaseNo: k?.please_no ?? "", address: k?.address ?? "", phone: k?.phone ?? "" },
     wishlist: w.results,
     neverPair: n.results.map((r: any) => r.other_id),
     sitOut: !!m.results[0].sat_out, gameOptOut: !!m.results[0].game_opt_out, leaderboardOptIn: !!m.results[0].leaderboard_opt_in, keepSecret: !!m.results[0].keep_secret, cardShare: m.results[0].card_share,
@@ -518,7 +523,7 @@ groups.put("/api/groups/:id/me", async (c) => {
     const others = (await DB.prepare("SELECT DISTINCT team FROM group_members WHERE group_id = ? AND user_id <> ? AND team IS NOT NULL ORDER BY team").bind(gid, uid).all<{ team: string }>()).results.map((r) => r.team);
     team = [...TEAMS, ...others].find((x) => x.toLowerCase() === typed.toLowerCase()) ?? typed;
   }
-  const card: Record<string, string | null> = { about: null, allergies: null, please_no: null, address: null };
+  const card: Record<string, string | null> = { about: null, allergies: null, please_no: null, address: null, phone: null };
   if ("card" in b) {
     const given = b.card && typeof b.card === "object" ? b.card : {};
     for (const [col, key] of [["about", "about"], ["allergies", "allergies"], ["please_no", "pleaseNo"], ["address", "address"]]) {
@@ -527,37 +532,44 @@ groups.put("/api/groups/:id/me", async (c) => {
       if (v === null) return bad(c, `${key} must be text of at most 1000 characters`);
       card[col] = v;
     }
+    if ("phone" in given) {
+      const v = str(given.phone, 30);
+      if (v === null || (v !== "" && !validPhone(v))) return bad(c, "phone must be a valid phone number (7-20 digits)");
+      card.phone = v;
+    }
   }
   const s = (sql: string, ...a: unknown[]) => DB.prepare(sql).bind(...a);
+  const purgeGuard = card.address !== null || card.phone !== null;
   // Checked inside the batch, so a draw or reveal landing after the reads rolls the whole write back.
   const locked = [
     ...("projects" in b || "neverPair" in b || "sitOut" in b || "team" in b ? ["draw_state <> 'open'"] : []),
     ...("keepSecret" in b ? ["draw_state = 'revealed'"] : []),
-    ...(card.address !== null ? ["revealed_at <= ?2"] : []), // the cron purges addresses 30 days after the reveal; they mustn't come back
+    ...(purgeGuard ? ["revealed_at <= ?2"] : []), // the cron purges addresses and phone numbers 30 days after the reveal; they mustn't come back
   ];
-  // In a remote group, whoever is in the draw keeps an address until the reveal.
-  const NEEDS_ADDRESS = "EXISTS (SELECT 1 FROM group_members m JOIN groups g ON g.id = m.group_id WHERE m.group_id = ?1 AND m.user_id = ?2 AND coalesce(?3, m.sat_out) = 0 AND g.group_type = 'remote' AND g.draw_state <> 'revealed')";
+  // In a remote group, whoever is in the draw keeps an address and phone until the reveal.
+  const NEEDS_DELIVERY = "EXISTS (SELECT 1 FROM group_members m JOIN groups g ON g.id = m.group_id WHERE m.group_id = ?1 AND m.user_id = ?2 AND coalesce(?3, m.sat_out) = 0 AND g.group_type = 'remote' AND g.draw_state <> 'revealed')";
   const satOut = "sitOut" in b ? +b.sitOut : null;
   const purgedBefore = new Date(c.var.deps.now().getTime() - 30 * 864e5).toISOString();
   try {
     await DB.batch([
-      ...(locked.length ? [abortIf(DB, `EXISTS (SELECT 1 FROM groups WHERE id = ?1 AND (${locked.join(" OR ")}))`, gid, ...(card.address !== null ? [purgedBefore] : []))] : []),
-      ...(card.address === "" ? [abortIf(DB, NEEDS_ADDRESS, gid, uid, satOut)] : []),
+      ...(locked.length ? [abortIf(DB, `EXISTS (SELECT 1 FROM groups WHERE id = ?1 AND (${locked.join(" OR ")}))`, gid, ...(purgeGuard ? [purgedBefore] : []))] : []),
+      ...(card.address === "" || card.phone === "" ? [abortIf(DB, NEEDS_DELIVERY, gid, uid, satOut)] : []),
       // From the draw on, a country can be added but not changed.
       ...(country ? [abortIf(DB, "EXISTS (SELECT 1 FROM group_members m JOIN groups g ON g.id = m.group_id WHERE m.group_id = ? AND m.user_id = ? AND m.country <> ? AND g.draw_state <> 'open')", gid, uid, country)] : []),
       s("UPDATE group_members SET country = COALESCE(?, country), sat_out = COALESCE(?, sat_out), game_opt_out = COALESCE(?, game_opt_out), leaderboard_opt_in = COALESCE(?, leaderboard_opt_in), keep_secret = COALESCE(?, keep_secret), card_share = COALESCE(?, card_share) WHERE group_id = ? AND user_id = ?",
       country, ...["sitOut", "gameOptOut", "leaderboardOptIn", "keepSecret"].map((k) => (k in b ? +b[k] : null)), b.cardShare ?? null, gid, uid),
     ...("team" in b ? [s("UPDATE group_members SET team = ? WHERE group_id = ? AND user_id = ?", team, gid, uid)] : []),
     s("INSERT OR IGNORE INTO member_cards (group_id, user_id) VALUES (?, ?)", gid, uid),
-    s("UPDATE member_cards SET about = COALESCE(?, about), allergies = COALESCE(?, allergies), please_no = COALESCE(?, please_no), address = COALESCE(?, address) WHERE group_id = ? AND user_id = ?",
-      card.about, card.allergies, card.please_no, card.address, gid, uid),
+    s("UPDATE member_cards SET about = COALESCE(?, about), allergies = COALESCE(?, allergies), please_no = COALESCE(?, please_no), address = COALESCE(?, address), phone = COALESCE(?, phone) WHERE group_id = ? AND user_id = ?",
+      card.about, card.allergies, card.please_no, card.address, card.phone, gid, uid),
     ...(writeProjects ? [s("DELETE FROM member_projects WHERE group_id = ? AND user_id = ?", gid, uid), ...writeProjects.map((p) => s("INSERT INTO member_projects (group_id, user_id, project_id) VALUES (?, ?, ?)", gid, uid, p))] : []),
     ...(writeNever ? [s("DELETE FROM never_pair WHERE group_id = ? AND user_id = ?", gid, uid), ...writeNever.map((o) => s("INSERT INTO never_pair (group_id, user_id, other_id) VALUES (?, ?, ?)", gid, uid, o))] : []),
     ]);
   } catch (e) {
     if (/FOREIGN KEY constraint failed/.test(String(e))) return fail(c, 404, "not_found", "Not found"); // removed from the group meanwhile
     if (!/NOT NULL constraint failed/.test(String(e))) throw e;
-    if (card.address === "" && (await s(`SELECT 1 x WHERE ${NEEDS_ADDRESS}`, gid, uid, satOut).first())) return bad(c, "address is required while you're in the draw");
+    if ((card.address === "" || card.phone === "") && (await s(`SELECT 1 x WHERE ${NEEDS_DELIVERY}`, gid, uid, satOut).first()))
+      return bad(c, `${card.address === "" && card.phone === "" ? "address and phone are" : `${card.address === "" ? "address" : "phone"} is`} required while you're in the draw`);
     return fail(c, 409, "group_locked", "The draw or reveal has happened; this can no longer change");
   }
   return c.json({ ok: true });
@@ -573,7 +585,7 @@ groups.get("/api/groups/:id/shared-cards", async (c) => {
   const who = JSON.stringify(results.map((r) => r.id));
   const q = (sql: string) => DB.prepare(sql).bind(gid, who);
   const [cards, wishes, projs] = await DB.batch<any>([
-    q("SELECT user_id, about, allergies, please_no, address FROM member_cards WHERE group_id = ? AND user_id IN (SELECT value FROM json_each(?))"),
+    q("SELECT user_id, about, allergies, please_no, address, phone FROM member_cards WHERE group_id = ? AND user_id IN (SELECT value FROM json_each(?))"),
     q("SELECT id, user_id, title, link, price, notes FROM wishlist_items WHERE group_id = ? AND user_id IN (SELECT value FROM json_each(?)) ORDER BY created_at, id"),
     q("SELECT mp.user_id, p.name FROM member_projects mp JOIN projects p ON p.id = mp.project_id WHERE mp.group_id = ? AND mp.user_id IN (SELECT value FROM json_each(?)) ORDER BY lower(p.name)"),
   ]);
@@ -581,7 +593,7 @@ groups.get("/api/groups/:id/shared-cards", async (c) => {
     const k = cards.results.find((r: any) => r.user_id === id);
     return {
       id, name, team, country, projects: projs.results.filter((r: any) => r.user_id === id).map((r: any) => r.name),
-      card: { about: k?.about ?? "", allergies: k?.allergies ?? "", pleaseNo: k?.please_no ?? "", address: k?.address ?? "" },
+      card: { about: k?.about ?? "", allergies: k?.allergies ?? "", pleaseNo: k?.please_no ?? "", address: k?.address ?? "", phone: k?.phone ?? "" },
       wishlist: wishes.results.filter((r: any) => r.user_id === id).map(({ user_id, ...w }: any) => w),
     };
   }).filter((x) => x.wishlist.length || Object.values(x.card).some(Boolean)));

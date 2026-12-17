@@ -8,11 +8,12 @@ import { requirePermission } from "./rbac";
 export const LATE_AT = "COALESCE(late_at, strftime('%Y-%m-%dT%H:%M:%fZ', reveal_at, '-48 hours'))";
 
 /**
- * Holds for a `group_members m` row whose required details are missing: a country, and in a remote group an address.
+ * Holds for a `group_members m` row whose required details are missing: a country, and in a remote group an address and phone number.
  * Never holds for someone sitting out, so nothing built on it shows who that is. The one definition: the draw, the board and card progress all use it.
  */
 export const MISSING = "(m.sat_out = 0 AND (m.country IS NULL OR ((SELECT group_type FROM groups WHERE id = m.group_id) = 'remote' " +
-  "AND trim(coalesce((SELECT address FROM member_cards WHERE group_id = m.group_id AND user_id = m.user_id), '')) = '')))";
+  "AND (trim(coalesce((SELECT address FROM member_cards WHERE group_id = m.group_id AND user_id = m.user_id), '')) = '' " +
+  "OR trim(coalesce((SELECT phone FROM member_cards WHERE group_id = m.group_id AND user_id = m.user_id), '')) = ''))))";
 
 export type GiftState = "not_sent" | "sent" | "received" | "confirmed";
 export const giftState = (r: { sent_at: string | null; received_at: string | null }): GiftState =>
@@ -90,7 +91,7 @@ gifts.get("/api/groups/:id/board", requirePermission("board:read"), async (c) =>
   const [m, a, needsBackup, missing] = await DB.batch<any>([
     DB.prepare(
       "SELECT count(*) joined, coalesce(sum(m.sat_out), 0) sittingOut, coalesce(sum(m.sat_out = 0 AND m.opened_match_at IS NOT NULL), 0) opened, " +
-      "coalesce(sum(m.sat_out = 0 AND trim(coalesce(k.about, '')) = '' AND trim(coalesce(k.allergies, '')) = '' AND trim(coalesce(k.please_no, '')) = '' AND trim(coalesce(k.address, '')) = '' AND NOT EXISTS (SELECT 1 FROM wishlist_items w WHERE w.group_id = m.group_id AND w.user_id = m.user_id)), 0) notFilled, " +
+      "coalesce(sum(m.sat_out = 0 AND trim(coalesce(k.about, '')) = '' AND trim(coalesce(k.allergies, '')) = '' AND trim(coalesce(k.please_no, '')) = '' AND trim(coalesce(k.address, '')) = '' AND trim(coalesce(k.phone, '')) = '' AND NOT EXISTS (SELECT 1 FROM wishlist_items w WHERE w.group_id = m.group_id AND w.user_id = m.user_id)), 0) notFilled, " +
       "(SELECT count(*) FROM join_requests r WHERE r.group_id = ?1) pendingRequests " +
       "FROM group_members m LEFT JOIN member_cards k ON k.group_id = m.group_id AND k.user_id = m.user_id WHERE m.group_id = ?1",
     ).bind(gid),

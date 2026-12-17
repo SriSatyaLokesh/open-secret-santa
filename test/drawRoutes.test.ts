@@ -147,7 +147,7 @@ describe("giftee view and claims", () => {
     const t = await drawn();
     await env.DB.prepare("DELETE FROM member_cards WHERE group_id = ? AND user_id = ?").bind(t.id, t.giftee.id).run();
     const r = await api(t.santa, "POST", `/api/groups/${t.id}/giftee`, undefined, deps);
-    expect(r.body.giftee.card).toEqual({ about: "", allergies: "", pleaseNo: "", address: null });
+    expect(r.body.giftee.card).toEqual({ about: "", allergies: "", pleaseNo: "", address: null, phone: null });
     await api(t.santa, "POST", `/api/groups/${t.id}/claims`, { itemId: t.item.id });
     const me = await api(t.giftee, "GET", `/api/groups/${t.id}/me`);
     expect(JSON.stringify(me.body)).not.toMatch(/buyingByMe|claim/i);
