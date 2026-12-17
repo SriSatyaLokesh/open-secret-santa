@@ -29,7 +29,7 @@ export function Privacy() {
         <BackButton to="/">Back to Secret Santa</BackButton>
       <Card asChild className="grid gap-6 w-full max-w-[640px] mx-auto"><article>
         <h1>Privacy notice</h1>
-        <p className="lede">Secret Santa is for adults, 18 and over. It has no ads and no affiliate links, and we never sell or share your data.</p>
+        <p className="lede">Secret Santa is for people aged 14 and over. It has no ads and no affiliate links, and we never sell or share your data.</p>
 
         <section className="grid gap-2">
           <h2>What we store</h2>

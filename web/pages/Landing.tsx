@@ -10,7 +10,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 
 export const TAGLINE = "Draw names, drop hints, guess your Santa. No ads, and even the host can't peek.";
 const TERMS = [
-  "I'm 18 or older.",
+  "I'm 14 or older.",
   "Secret Santa stores my name, my email and what I write on my card.",
   "My Santa can see my card, and so can the people I share it with. An admin can open all cards to the whole group, addresses included.",
   "My address is deleted 30 days after the reveal, and everything else about the group 60 days after.",

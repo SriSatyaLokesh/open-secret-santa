@@ -88,7 +88,12 @@ gifts.get("/api/groups/:id/board", requirePermission("board:read"), async (c) =>
   const [gid, DB] = [c.req.param("id"), c.env.DB];
   const g = (await DB.prepare(`SELECT ${LATE_AT} late_at, draw_state = 'revealed' revealed FROM groups WHERE id = ?`).bind(gid).first<{ late_at: string; revealed: number }>())!;
   const [m, a, needsBackup, missing] = await DB.batch<any>([
-    DB.prepare("SELECT count(*) joined, coalesce(sum(sat_out), 0) sittingOut, coalesce(sum(sat_out = 0 AND opened_match_at IS NOT NULL), 0) opened FROM group_members WHERE group_id = ?").bind(gid),
+    DB.prepare(
+      "SELECT count(*) joined, coalesce(sum(m.sat_out), 0) sittingOut, coalesce(sum(m.sat_out = 0 AND m.opened_match_at IS NOT NULL), 0) opened, " +
+      "coalesce(sum(m.sat_out = 0 AND trim(coalesce(k.about, '')) = '' AND trim(coalesce(k.allergies, '')) = '' AND trim(coalesce(k.please_no, '')) = '' AND trim(coalesce(k.address, '')) = '' AND NOT EXISTS (SELECT 1 FROM wishlist_items w WHERE w.group_id = m.group_id AND w.user_id = m.user_id)), 0) notFilled, " +
+      "(SELECT count(*) FROM join_requests r WHERE r.group_id = ?1) pendingRequests " +
+      "FROM group_members m LEFT JOIN member_cards k ON k.group_id = m.group_id AND k.user_id = m.user_id WHERE m.group_id = ?1",
+    ).bind(gid),
     DB.prepare("SELECT coalesce(sum(sent_at IS NOT NULL), 0) sent, coalesce(sum(received_at IS NOT NULL), 0) received, coalesce(sum(sent_at IS NOT NULL AND received_at IS NOT NULL), 0) confirmed, coalesce(sum(received_at IS NULL), 0) unreceived FROM assignments WHERE group_id = ?").bind(gid),
     DB.prepare("SELECT u.id, u.name FROM assignments a JOIN users u ON u.id = a.giftee_id WHERE a.group_id = ? AND a.backup_needed = 1 AND a.received_at IS NULL AND a.giftee_id <> ? ORDER BY u.name").bind(gid, c.var.user.id),
     // Names only, never what is missing or the details themselves.

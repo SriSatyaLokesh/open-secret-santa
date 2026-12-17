@@ -6,7 +6,7 @@ import type { TabProps } from "../Group";
 
 export type Named = { id: string; name: string };
 // Counts and name lists; who has opened is only a count. Nothing here pairs a Santa with a giftee, and nothing below derives it.
-export type Board = { joined: number; sittingOut: number; opened: number; sent: number; received: number; confirmed: number; overdue: number; needsBackup: Named[]; missingDetails?: Named[] };
+export type Board = { joined: number; sittingOut: number; opened: number; notFilled: number; pendingRequests: number; sent: number; received: number; confirmed: number; overdue: number; needsBackup: Named[]; missingDetails?: Named[] };
 
 export const whatsApp = (text: string) => `https://wa.me/?text=${encodeURIComponent(text)}`;
 /** A reminder that names nobody, so it can go to one person or the whole group. */
