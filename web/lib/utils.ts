@@ -24,3 +24,9 @@ export const SELECT = "w-full min-w-0 min-h-[52px] rounded-input border border-i
 
 /** The host a link opens first (a short link may go on from there); empty for an old row that doesn't parse. */
 export const linkHost = (u: string) => { try { return new URL(u).host; } catch { return ""; } };
+
+/** Storage key for dismissing the open-cards or closed-again notice on My card, or null when no notice applies. */
+export const openCardsNoticeKey = (g: { id: string; openCards: boolean; cardsOpenedAt: string | null }) =>
+  !g.openCards && !g.cardsOpenedAt
+    ? null
+    : `ss_dismiss_open_cards:${g.id}:${g.cardsOpenedAt ?? "open"}:${g.openCards ? "open" : "closed"}`;

@@ -1,11 +1,11 @@
-import { Pencil } from "lucide-react";
+import { Pencil, X } from "lucide-react";
 import { useEffect, useState, type Dispatch, type FormEvent, type ReactNode, type SetStateAction } from "react";
 import { flushSync } from "react-dom";
 import { useNavigate } from "react-router-dom";
 import { api, ApiError, capMessage, COUNTRY, type Country, fmtDate, loadTrouble, inr, range, said, type Me, type Poll } from "../api";
 import { GiftTag } from "../components/GiftTag";
 import { todayIn } from "../lib/dates";
-import { linkHost, SELECT } from "../lib/utils";
+import { linkHost, openCardsNoticeKey, SELECT } from "../lib/utils";
 import type { TabProps } from "./Group";
 import { Alert } from "@/components/ui/alert";
 import {
@@ -115,6 +115,29 @@ function CardForm({ me, mine, projects: allProjects, members, gift, group, locke
   const [open, setOpen] = useState("projects");
   const [status, setStatus] = useState<"" | "dirty" | "saving" | "saved" | "error">("");
   const [saveError, setSaveError] = useState("");
+  const noticeKey = openCardsNoticeKey(group);
+  const readDismissed = (key: string | null) => {
+    if (!key) return false;
+    try {
+      return localStorage.getItem(key) === "1";
+    } catch {
+      return false;
+    }
+  };
+  const [dismissed, setDismissed] = useState(() => readDismissed(noticeKey));
+  useEffect(() => {
+    setDismissed(readDismissed(noticeKey));
+  }, [noticeKey]);
+  const dismissNotice = () => {
+    if (!noticeKey) return;
+    try {
+      localStorage.setItem(noticeKey, "1");
+    } catch {
+      // Ignore storage failures (e.g. private browsing); still hide in memory.
+    }
+    setDismissed(true);
+    document.getElementById("main")?.focus();
+  };
 
   const missingParts = [!saved.country && "country", remote && !saved.address && "address", remote && !saved.phone && "phone number"].filter(Boolean) as string[];
   const missing = missingParts.length > 1 ? `${missingParts.slice(0, -1).join(", ")} and ${missingParts[missingParts.length - 1]}` : missingParts[0] ?? "";
@@ -259,14 +282,26 @@ function CardForm({ me, mine, projects: allProjects, members, gift, group, locke
       </div>
       <div className="tagcol"><Preview card={card} wish={wish} team={team} /></div>
       <div className="mainc grid gap-4">
-        {group.openCards && (
+        {!dismissed && group.openCards && (
           <Alert role="region" aria-labelledby="open-h">
-            <h2 id="open-h" className="text-md">Everyone in the group can see your card</h2>
+            <div className="flex items-start justify-between gap-3">
+              <h2 id="open-h" className="text-md min-w-0">Everyone in the group can see your card</h2>
+              <Button type="button" variant="ghost" size="sm" className="size-11 min-h-11 shrink-0 p-0 -mt-1 -mr-1" aria-label="Dismiss notice" onClick={dismissNotice}>
+                <X size={20} aria-hidden="true" />
+              </Button>
+            </div>
             <p className="muted">An admin opened all cards. That includes your wishlist, about me, allergies, country, address and phone number, whatever you chose before. You can clear anything optional, then save. Your Santa won't see it either.{required && remote && (locked ? " Your address and phone number have to stay until the reveal, so your gift can reach you." : " To clear your address or phone number, sit this one out first.")}</p>
           </Alert>
         )}
-        {!group.openCards && group.cardsOpenedAt && (
-          <Alert role="note">An admin opened all cards to the group on {fmtDate(todayIn(group.timezone, new Date(group.cardsOpenedAt)))}. They're closed again now.</Alert>
+        {!dismissed && !group.openCards && group.cardsOpenedAt && (
+          <Alert role="note">
+            <div className="flex items-start justify-between gap-3">
+              <p className="min-w-0">An admin opened all cards to the group on {fmtDate(todayIn(group.timezone, new Date(group.cardsOpenedAt)))}. They're closed again now.</p>
+              <Button type="button" variant="ghost" size="sm" className="size-11 min-h-11 shrink-0 p-0 -mt-1 -mr-1" aria-label="Dismiss notice" onClick={dismissNotice}>
+                <X size={20} aria-hidden="true" />
+              </Button>
+            </div>
+          </Alert>
         )}
         {!locked && <BudgetPoll gid={gid} reloadGroup={reloadGroup} />}
         {status === "error" && (
