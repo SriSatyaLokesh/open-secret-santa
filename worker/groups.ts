@@ -97,11 +97,20 @@ groups.post("/api/groups", async (c) => {
 });
 
 groups.get("/api/groups", async (c) => {
+  const now = c.var.deps.now().toISOString();
   const { results } = await c.env.DB.prepare(
-    "SELECT g.id, g.name, m.role, g.draw_state drawState, g.exchange_date exchangeDate, g.group_type groupType, m.restricted FROM group_members m JOIN groups g ON g.id = m.group_id WHERE m.user_id = ? ORDER BY g.created_at",
-  ).bind(c.var.user.id).all<any>();
+    "SELECT g.id, g.name, m.role, g.draw_state drawState, g.exchange_date exchangeDate, g.group_type groupType, m.restricted, g.theme, " +
+    "(m.restricted = 0 AND (" +
+    `(g.draw_state <> 'revealed' AND ${MISSING}) OR ` +
+    "(g.draw_state IN ('drawn', 'locked') AND m.sat_out = 0 AND m.opened_match_at IS NULL) OR " +
+    "(g.draw_state = 'open' AND g.poll_options IS NOT NULL AND NOT EXISTS (SELECT 1 FROM budget_votes v WHERE v.group_id = g.id AND v.user_id = m.user_id)) OR " +
+    `(g.draw_state IN ('drawn', 'locked') AND (EXISTS (SELECT 1 FROM assignments a WHERE a.group_id = g.id AND a.giftee_id = m.user_id AND a.sent_at IS NOT NULL AND a.received_at IS NULL) OR EXISTS (SELECT 1 FROM assignments a WHERE a.group_id = g.id AND a.santa_id = m.user_id AND a.sent_at IS NULL AND ${LATE_AT} <= ?2))) OR ` +
+    "(m.role = 'admin' AND g.draw_state <> 'revealed' AND EXISTS (SELECT 1 FROM join_requests r WHERE r.group_id = g.id))" +
+    ")) needsAttention " +
+    "FROM group_members m JOIN groups g ON g.id = m.group_id WHERE m.user_id = ?1 ORDER BY g.created_at",
+  ).bind(c.var.user.id, now).all<any>();
   // Restricted groups stay listed (no details), so the group doesn't just vanish.
-  return c.json(results.map((r) => ({ ...r, restricted: !!r.restricted })));
+  return c.json(results.map((r) => ({ ...r, restricted: !!r.restricted, theme: r.restricted ? "hum" : r.theme, needsAttention: !!r.needsAttention })));
 });
 
 // -- joining: anyone with the code may ask; only an admin's approval makes them a member ----------

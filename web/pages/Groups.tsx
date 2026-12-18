@@ -1,8 +1,10 @@
-import { useEffect, useState, type FormEvent, type ReactNode } from "react";
+import { Fragment, useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { Link, useNavigate } from "react-router-dom";
+import { ArrowRight, Check, CircleAlert, Crown, Flame, Gift, Shuffle, Snowflake, Sparkles, Star, TreePine } from "lucide-react";
 import { api, fmtDate, loadTrouble, type Me } from "../api";
 import { Countdown } from "../components/Countdown";
 import { tagClass } from "../components/GiftTag";
+import type { ThemeValue } from "../components/ThemePicker";
 import { Topbar } from "../components/Topbar";
 import { Alert } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
@@ -11,10 +13,26 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
 
-type Group = { id: string; name: string; role: string; drawState: "open" | "drawn" | "locked" | "revealed"; exchangeDate: string; groupType: "in_person" | "remote"; restricted: boolean };
+type Group = { id: string; name: string; role: string; drawState: "open" | "drawn" | "locked" | "revealed"; exchangeDate: string; groupType: "in_person" | "remote"; restricted: boolean; theme: ThemeValue; needsAttention: boolean };
 type Data = { me: Me; groups: Group[] };
 
-const DRAW: Record<Group["drawState"], string> = { open: "Open", drawn: "Names drawn", locked: "Names drawn", revealed: "Revealed" };
+const STAGE: Record<Group["drawState"], { step: 1 | 2 | 3; label: string }> = {
+  open: { step: 1, label: "Waiting for draw" },
+  drawn: { step: 2, label: "Names drawn" },
+  locked: { step: 2, label: "Names drawn" },
+  revealed: { step: 3, label: "Revealed" },
+};
+const STEPS: { n: 1 | 2 | 3; todo: string; done: string }[] = [
+  { n: 1, todo: "Draw", done: "Drawn" },
+  { n: 2, todo: "Exchange", done: "Exchange" },
+  { n: 3, todo: "Reveal", done: "Revealed" },
+];
+const THEME_ICONS: Record<ThemeValue, [typeof Gift, typeof Gift, typeof Gift]> = {
+  hum: [Shuffle, Gift, Sparkles],
+  christmas: [TreePine, Gift, Star],
+  diwali: [Flame, Gift, Sparkles],
+  winter: [Snowflake, Gift, Sparkles],
+};
 
 function CodeDoor() {
   const navigate = useNavigate();
@@ -58,15 +76,87 @@ function Doors({ wide }: { wide: boolean }) {
 }
 
 function GroupTag({ g }: { g: Group }) {
+  const stage = STAGE[g.drawState];
   return (
     <li className="min-w-0">
-      <Link className={`${tagClass("still")} grow gap-2 pb-4 h-full`} to={`/g/${g.id}`}>
-        <h3 className="text-lg [overflow-wrap:anywhere]">{g.name}</h3>
-        <div className="flex flex-wrap gap-2">
-          <Badge variant={g.restricted ? "coral" : "default"}>{g.restricted ? "Access restricted" : g.role === "admin" ? "You run it" : "Member"}</Badge>
-          <Badge variant={g.drawState === "open" ? "default" : "mint"}>{DRAW[g.drawState]}</Badge>
+      <Link
+        className={`${tagClass("still")} grow gap-3 pb-5 h-full no-underline hover:no-underline transition-[transform,box-shadow] duration-150 hover:[transform:rotate(0deg)_translateY(-2px)] focus-visible:[transform:rotate(0deg)_translateY(-2px)]`}
+        data-group-theme={g.theme === "hum" ? undefined : g.theme}
+        to={`/g/${g.id}`}
+      >
+        <div className="grid gap-1.5">
+          {!g.restricted && g.role === "admin" && (
+            <span className="inline-flex items-center gap-1 text-xs font-semibold uppercase tracking-wider text-muted">
+              <Crown size={12} aria-hidden="true" />
+              Organizer
+            </span>
+          )}
+          <h3 className="text-xl font-semibold [overflow-wrap:anywhere]">{g.name}</h3>
+          {g.needsAttention && (
+            <span className="inline-flex items-center gap-1.5 self-start justify-self-start rounded-full px-2.5 py-1 text-xs font-semibold bg-[color-mix(in_oklab,var(--color-error)_14%,var(--color-card))] text-error border border-[color-mix(in_oklab,var(--color-error)_45%,transparent)]">
+              <CircleAlert size={14} aria-hidden="true" />
+              Needs attention
+            </span>
+          )}
         </div>
-        <p className="muted">Gifts {g.groupType === "remote" ? "opened" : "swapped"} on {fmtDate(g.exchangeDate)}, <Countdown date={g.exchangeDate} /></p>
+
+        {g.restricted ? (
+          <Badge variant="coral" className="justify-self-start">Access restricted</Badge>
+        ) : (
+          <div className="grid gap-1.5 rounded-stock bg-paper-2 px-3 py-2.5 border border-rule" aria-label={`Stage: ${stage.label}`}>
+            <div className="grid grid-cols-[28px_1fr_28px_1fr_28px] items-center gap-1" aria-hidden="true">
+              {STEPS.map(({ n }, i) => {
+                const isDone = n < stage.step || (n === 3 && stage.step === 3);
+                const isNow = n === stage.step && !isDone;
+                const Icon = n < stage.step ? Check : THEME_ICONS[g.theme][i];
+                return (
+                  <Fragment key={n}>
+                    <span
+                      className={`size-7 rounded-full grid place-items-center border-2 transition-colors ${
+                        isDone
+                          ? "bg-[var(--color-mint-deep)] border-[var(--color-mint-deep)] text-[var(--color-card)]"
+                          : isNow
+                            ? "bg-[var(--color-accent)] border-[var(--color-accent)] text-[var(--color-accent-ink)] shadow-[0_0_0_3px_color-mix(in_oklab,var(--color-accent)_28%,transparent)]"
+                            : "bg-card border-rule text-muted"
+                      }`}
+                    >
+                      <Icon size={14} strokeWidth={2.4} />
+                    </span>
+                    {n < 3 && (
+                      <span className={`h-1 rounded-full transition-colors ${stage.step > n ? "bg-[var(--color-mint-deep)]" : "bg-rule"}`} />
+                    )}
+                  </Fragment>
+                );
+              })}
+            </div>
+            <div className="grid grid-cols-3 text-xs">
+              {STEPS.map(({ n, todo, done }) => {
+                const isDone = n < stage.step || (n === 3 && stage.step === 3);
+                const isNow = n === stage.step && !isDone;
+                return (
+                  <span
+                    key={n}
+                    className={`truncate ${n === 2 ? "text-center" : n === 3 ? "text-right" : ""} ${
+                      isNow ? "font-bold text-ink" : isDone ? "font-semibold text-ink-2" : "text-muted"
+                    }`}
+                  >
+                    {isDone ? done : todo}
+                  </span>
+                );
+              })}
+            </div>
+          </div>
+        )}
+
+        <div className="mt-auto flex flex-wrap items-center justify-between gap-x-3 gap-y-1 rounded-stock bg-paper-2 px-3 py-2 text-sm text-ink-2">
+          <span>
+            {g.groupType === "remote" ? "Opens" : "Swaps"} <strong className="font-semibold text-ink">{fmtDate(g.exchangeDate)}</strong>
+          </span>
+          <span className="inline-flex items-center gap-1 text-muted">
+            <Countdown date={g.exchangeDate} />
+            <ArrowRight size={14} aria-hidden="true" />
+          </span>
+        </div>
       </Link>
     </li>
   );
