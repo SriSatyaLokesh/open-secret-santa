@@ -1,6 +1,6 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { CircleAlert } from "lucide-react";
+import { ArrowRight, CircleAlert, Crown } from "lucide-react";
 import { api, fmtDate, loadTrouble, type Me } from "../api";
 import { Countdown } from "../components/Countdown";
 import { tagClass } from "../components/GiftTag";
@@ -16,7 +16,12 @@ import { Skeleton } from "@/components/ui/skeleton";
 type Group = { id: string; name: string; role: string; drawState: "open" | "drawn" | "locked" | "revealed"; exchangeDate: string; groupType: "in_person" | "remote"; restricted: boolean; theme: ThemeValue; needsAttention: boolean };
 type Data = { me: Me; groups: Group[] };
 
-const DRAW: Record<Group["drawState"], string> = { open: "Open", drawn: "Names drawn", locked: "Names drawn", revealed: "Revealed" };
+const STAGE: Record<Group["drawState"], { step: 1 | 2 | 3; label: string }> = {
+  open: { step: 1, label: "Waiting for draw" },
+  drawn: { step: 2, label: "Names drawn" },
+  locked: { step: 2, label: "Names drawn" },
+  revealed: { step: 3, label: "Revealed" },
+};
 
 function CodeDoor() {
   const navigate = useNavigate();
@@ -60,14 +65,21 @@ function Doors({ wide }: { wide: boolean }) {
 }
 
 function GroupTag({ g }: { g: Group }) {
+  const stage = STAGE[g.drawState];
   return (
     <li className="min-w-0">
       <Link
-        className={`${tagClass("still")} grow gap-3 pb-5 h-full no-underline hover:no-underline transition-[transform,box-shadow] duration-150 hover:-translate-y-0.5 hover:rotate-0 focus-visible:rotate-0`}
+        className={`${tagClass("still")} grow gap-3 pb-5 h-full no-underline hover:no-underline transition-[transform,box-shadow] duration-150 hover:[transform:rotate(0deg)_translateY(-2px)] focus-visible:[transform:rotate(0deg)_translateY(-2px)]`}
         data-group-theme={g.theme === "hum" ? undefined : g.theme}
         to={`/g/${g.id}`}
       >
-        <div className="grid gap-2">
+        <div className="grid gap-1.5">
+          {!g.restricted && g.role === "admin" && (
+            <span className="inline-flex items-center gap-1 text-xs font-semibold uppercase tracking-wider text-muted">
+              <Crown size={12} aria-hidden="true" />
+              Organizer
+            </span>
+          )}
           <h3 className="text-xl font-semibold [overflow-wrap:anywhere]">{g.name}</h3>
           {g.needsAttention && (
             <span className="inline-flex items-center gap-1.5 self-start justify-self-start rounded-full px-2.5 py-1 text-xs font-semibold bg-[color-mix(in_oklab,var(--color-error)_14%,var(--color-card))] text-error border border-[color-mix(in_oklab,var(--color-error)_45%,transparent)]">
@@ -76,13 +88,41 @@ function GroupTag({ g }: { g: Group }) {
             </span>
           )}
         </div>
-        <div className="flex flex-wrap gap-2">
-          <Badge variant={g.restricted ? "coral" : "default"}>{g.restricted ? "Access restricted" : g.role === "admin" ? "You run it" : "Member"}</Badge>
-          <Badge variant={g.drawState === "open" ? "default" : "mint"}>{DRAW[g.drawState]}</Badge>
+
+        {g.restricted ? (
+          <Badge variant="coral" className="justify-self-start">Access restricted</Badge>
+        ) : (
+          <div className="grid gap-1.5" aria-label={`Stage: ${stage.label}`}>
+            <div className="grid grid-cols-3 gap-1.5" aria-hidden="true">
+              {[1, 2, 3].map((n) => (
+                <span
+                  key={n}
+                  className={`h-1.5 rounded-full transition-colors ${
+                    n <= stage.step
+                      ? stage.step === 1
+                        ? "bg-ink-2"
+                        : "bg-[var(--color-mint-deep)]"
+                      : "bg-rule"
+                  }`}
+                />
+              ))}
+            </div>
+            <div className="flex items-center justify-between gap-2 text-sm">
+              <span className="font-semibold text-ink-2">{stage.label}</span>
+              <span className="text-xs text-muted tabular-nums">Step {stage.step} of 3</span>
+            </div>
+          </div>
+        )}
+
+        <div className="mt-auto flex flex-wrap items-center justify-between gap-x-3 gap-y-1 rounded-stock bg-paper-2 px-3 py-2 text-sm text-ink-2">
+          <span>
+            {g.groupType === "remote" ? "Opens" : "Swaps"} <strong className="font-semibold text-ink">{fmtDate(g.exchangeDate)}</strong>
+          </span>
+          <span className="inline-flex items-center gap-1 text-muted">
+            <Countdown date={g.exchangeDate} />
+            <ArrowRight size={14} aria-hidden="true" />
+          </span>
         </div>
-        <p className="text-sm text-ink-2 mt-auto pt-1">
-          Gifts {g.groupType === "remote" ? "opened" : "swapped"} <strong className="font-semibold text-ink">{fmtDate(g.exchangeDate)}</strong> · <span className="text-muted"><Countdown date={g.exchangeDate} /></span>
-        </p>
       </Link>
     </li>
   );
