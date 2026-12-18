@@ -50,7 +50,7 @@ describe("card sharing", () => {
     expect(await t.seen(t.b)).toEqual([]);
     const [x] = (await api(t.c, "GET", `/api/groups/${t.id}/shared-cards`)).body;
     expect(x).toEqual({
-      id: t.b.id, name: "B", projects: ["X"], team: null, country: "IN",
+      id: t.b.id, name: "B", projects: ["X"], team: null, country: "IN", needsAttention: false,
       card: { about: "about B", allergies: "", pleaseNo: "", address: "addr B", phone: "" },
       wishlist: [{ id: expect.any(String), title: "wish B", link: null, price: null, notes: "", claimed: false, buyingByMe: false }],
     });
