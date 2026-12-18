@@ -1,6 +1,6 @@
 import { useEffect, useState, type CSSProperties } from "react";
-import { X } from "lucide-react";
-import { api, ApiError, COUNTRY, inr, loadTrouble, type SharedCard } from "../api";
+import { CircleAlert, Search, X } from "lucide-react";
+import { api, ApiError, COUNTRY, inr, loadTrouble, type SharedCard, type SharedSummary } from "../api";
 import type { TabProps } from "./Group";
 import { GiftTag, tagClass } from "../components/GiftTag";
 import { linkHost } from "../lib/utils";
@@ -13,9 +13,29 @@ import { Skeleton } from "@/components/ui/skeleton";
 /** Cards other members chose to share with me. Read-only; blank fields are skipped. */
 export function Shared({ group }: TabProps) {
   const [list, setList] = useState<SharedCard[] | null>(null);
+  const [summary, setSummary] = useState<SharedSummary | null>(null);
   const [failed, setFailed] = useState<unknown>(false);
-  const load = () => { setFailed(false); api<SharedCard[]>("GET", `/api/groups/${group.id}/shared-cards`).then(setList, setFailed); };
-  useEffect(load, [group.id]);
+  const [query, setQuery] = useState("");
+  const [selectedProjects, setSelectedProjects] = useState<string[]>([]);
+
+  const load = () => {
+    setFailed(false);
+    Promise.all([
+      api<SharedCard[]>("GET", `/api/groups/${group.id}/shared-cards`),
+      api<SharedSummary>("GET", `/api/groups/${group.id}/shared-summary`),
+    ]).then(
+      ([cards, sum]) => {
+        setList(cards);
+        setSummary(sum);
+      },
+      setFailed,
+    );
+  };
+  useEffect(() => {
+    setQuery("");
+    setSelectedProjects([]);
+    load();
+  }, [group.id]);
 
   const setItem = (personId: string, itemId: string, patch: { claimed: boolean; buyingByMe: boolean }) =>
     setList((cur) => cur && cur.map((p) => (p.id === personId ? { ...p, wishlist: p.wishlist.map((x) => (x.id === itemId ? { ...x, ...patch } : x)) } : p)));
@@ -39,7 +59,7 @@ export function Shared({ group }: TabProps) {
         <Button type="button" onClick={load}>Try again</Button>
       </Alert>
     );
-  if (!list)
+  if (!list || !summary)
     return (
       <div className="grid gap-4" aria-busy="true" role="status">
         <span className="sr-only">Loading shared cards…</span>
@@ -47,21 +67,190 @@ export function Shared({ group }: TabProps) {
         <div className="tags">{[0, 1, 2, 3].map((i) => <Skeleton key={i} className="h-44 mt-7 rounded-card" />)}</div>
       </div>
     );
+
+  const visibleIds = new Set(list.map((p) => p.id));
+  const incompleteMembers = summary.incomplete.filter((m) => !visibleIds.has(m.id));
+  const allProjects = Array.from(
+    new Set([...list, ...incompleteMembers].flatMap((m) => m.projects)),
+  ).sort((a, b) => a.localeCompare(b));
+
+  const trimmedQuery = query.trim().toLowerCase();
+  const hasActiveFilters = trimmedQuery.length > 0 || selectedProjects.length > 0;
+  const matchesFilter = (m: { name: string; projects: string[] }) => {
+    if (trimmedQuery && !m.name.toLowerCase().includes(trimmedQuery)) return false;
+    if (selectedProjects.length > 0 && !m.projects.some((proj) => selectedProjects.includes(proj))) return false;
+    return true;
+  };
+  const filteredCards = list.filter(matchesFilter);
+  const filteredIncomplete = incompleteMembers.filter(matchesFilter);
+  const totalVisible = list.length + incompleteMembers.length;
+  const totalMatched = filteredCards.length + filteredIncomplete.length;
+  const progressPct = summary.totalCount > 0 ? Math.min(100, Math.round((summary.filledCount / summary.totalCount) * 100)) : 0;
+
+  const toggleProject = (proj: string) =>
+    setSelectedProjects((cur) => (cur.includes(proj) ? cur.filter((p) => p !== proj) : [...cur, proj]));
+  const clearFilters = () => {
+    setQuery("");
+    setSelectedProjects([]);
+  };
+
   return (
     <div className="grid gap-4 min-w-0">
       <h1>{group.openCards ? "Everyone's cards" : "Shared with you"}</h1>
       {group.openCards && <p className="muted max-w-[62ch]">An admin opened all cards to the group. Keep addresses and phone numbers to yourself. People with nothing on their card aren't listed.</p>}
-      {list.length === 0 ? group.openCards ? <p>Nobody else has filled in their card yet.</p> : (
+
+      {summary.totalCount > 0 && (
+        <section
+          aria-label="Group completion summary"
+          className="flex flex-wrap items-center justify-between gap-3 rounded-[var(--radius-stock)] border border-rule bg-card px-4 py-3.5 shadow-[0_1px_2px_oklch(0%_0_0/0.04)]"
+        >
+          <div className="grid gap-1.5 flex-1 min-w-[220px]">
+            <div className="flex flex-wrap items-baseline gap-2 text-[0.95rem]">
+              <strong className="text-lg">{summary.filledCount} of {summary.totalCount} filled</strong>
+              <span className="small">members have added card or wishlist details</span>
+            </div>
+            <div className="h-2 w-full max-w-[320px] rounded-full bg-paper-2 border border-rule overflow-hidden" aria-hidden="true">
+              <div
+                className="h-full rounded-full bg-[var(--color-mint-deep)] transition-[width] duration-200"
+                style={{ width: `${progressPct}%` }}
+              />
+            </div>
+          </div>
+          {summary.incomplete.length > 0 && (
+            <span className="inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-semibold bg-[color-mix(in_oklab,var(--color-error)_12%,var(--color-card))] text-error border border-[color-mix(in_oklab,var(--color-error)_35%,transparent)]">
+              <CircleAlert size={14} aria-hidden="true" />
+              {summary.incomplete.length} still missing details
+            </span>
+          )}
+        </section>
+      )}
+
+      {totalVisible === 0 ? group.openCards ? <p>Nobody else has filled in their card yet.</p> : (
         <div className="grid gap-1">
           <p>Nobody has shared their card with you yet.</p>
           <p className="muted">You choose who sees your own card under "Who can see your card and wishlist" on My card.</p>
         </div>
       ) : (
         <>
-          <p className="small">Tap a tag to open the card.</p>
-          <ul className="tags">{list.map((p) => <li key={p.id}><Person p={p} onClaim={onClaim} /></li>)}</ul>
+          <section aria-label="Filter people" className="grid gap-3 rounded-[var(--radius-stock)] border border-rule bg-paper-2 p-3.5 sm:px-4">
+            <div className="flex flex-wrap items-center gap-3">
+              <div className="relative flex-1 min-w-[220px]">
+                <Search size={18} aria-hidden="true" className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-muted" />
+                <input
+                  type="search"
+                  value={query}
+                  onChange={(e) => setQuery(e.target.value)}
+                  placeholder="Search by name"
+                  aria-label="Search by name"
+                  className="w-full min-h-11 rounded-[var(--radius-input)] border border-rule bg-card pl-10 pr-11 py-2 text-base text-ink placeholder:text-muted"
+                />
+                {query && (
+                  <button
+                    type="button"
+                    onClick={() => setQuery("")}
+                    aria-label="Clear search"
+                    className="absolute right-0 top-1/2 -translate-y-1/2 grid size-11 min-h-11 min-w-11 place-items-center rounded-full text-muted hover:text-ink cursor-pointer"
+                  >
+                    <X size={18} aria-hidden="true" />
+                  </button>
+                )}
+              </div>
+              {hasActiveFilters && (
+                <span className="small tabular-nums" role="status">
+                  Showing {totalMatched} of {totalVisible}
+                </span>
+              )}
+            </div>
+            {allProjects.length > 0 && (
+              <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Filter by project">
+                <span className="text-xs font-bold uppercase tracking-wider text-muted mr-1">Projects</span>
+                {allProjects.map((proj) => {
+                  const active = selectedProjects.includes(proj);
+                  return (
+                    <button
+                      key={proj}
+                      type="button"
+                      aria-pressed={active}
+                      onClick={() => toggleProject(proj)}
+                      className={`min-h-11 rounded-full border px-3.5 py-1.5 text-sm font-semibold cursor-pointer transition-colors ${
+                        active
+                          ? "bg-accent text-accent-ink border-[color-mix(in_oklab,var(--color-ink)_35%,transparent)]"
+                          : "bg-card text-ink-2 border-rule hover:border-ink-2"
+                      }`}
+                    >
+                      {proj}
+                    </button>
+                  );
+                })}
+                {hasActiveFilters && (
+                  <button
+                    type="button"
+                    onClick={clearFilters}
+                    className="min-h-11 px-3 text-sm font-semibold text-muted underline underline-offset-4 hover:text-ink cursor-pointer"
+                  >
+                    Clear
+                  </button>
+                )}
+              </div>
+            )}
+            {allProjects.length === 0 && hasActiveFilters && (
+              <div className="flex justify-end">
+                <button
+                  type="button"
+                  onClick={clearFilters}
+                  className="min-h-11 px-3 text-sm font-semibold text-muted underline underline-offset-4 hover:text-ink cursor-pointer"
+                >
+                  Clear
+                </button>
+              </div>
+            )}
+          </section>
+
+          {totalMatched === 0 ? (
+            <div className="grid justify-items-center gap-3 rounded-[var(--radius-stock)] border border-dashed border-rule bg-card p-7 text-center">
+              <p>No one matches your current filters.</p>
+              <Button type="button" variant="secondary" size="sm" onClick={clearFilters}>
+                Clear filters
+              </Button>
+            </div>
+          ) : (
+            <>
+              {filteredCards.length > 0 && <p className="small">Tap a tag to open the card.</p>}
+              <ul className="tags">
+                {filteredCards.map((p) => <li key={p.id}><Person p={p} onClaim={onClaim} /></li>)}
+                {filteredIncomplete.map((m) => <li key={m.id}><IncompleteTag m={m} /></li>)}
+              </ul>
+            </>
+          )}
         </>
       )}
+    </div>
+  );
+}
+
+function NeedsAttentionPill() {
+  return (
+    <span className="inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-semibold bg-[color-mix(in_oklab,var(--color-error)_14%,var(--color-card))] text-error border border-[color-mix(in_oklab,var(--color-error)_45%,transparent)]">
+      <CircleAlert size={13} aria-hidden="true" />
+      Needs attention
+    </span>
+  );
+}
+
+/** A member who hasn't filled in any card or wishlist details yet, shown muted in the grid. */
+function IncompleteTag({ m }: { m: SharedSummary["incomplete"][number] }) {
+  const line = [m.team, m.projects.join(", ")].filter(Boolean).join(" · ");
+  return (
+    <div
+      className={`${tagClass("still")} ptag text-center items-center justify-items-center opacity-65 border border-dashed border-rule [--tag-bg:color-mix(in_oklab,var(--color-paper-2)_70%,var(--color-card))] bg-[color-mix(in_oklab,var(--color-paper-2)_70%,var(--color-card))] shadow-none cursor-default hover:!transform-none`}
+      aria-label={`${m.name}, details missing`}
+    >
+      <strong style={{ "--chars": Math.max(...m.name.split(/[\s-]+/).map((w) => w.length)) } as CSSProperties}>{m.name}</strong>
+      {line && <small>{line}</small>}
+      <span className="mt-1 inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-semibold bg-[color-mix(in_oklab,var(--color-error)_10%,transparent)] text-error border border-dashed border-[color-mix(in_oklab,var(--color-error)_40%,transparent)]">
+        <CircleAlert size={13} aria-hidden="true" />
+        Details missing
+      </span>
     </div>
   );
 }
@@ -95,10 +284,11 @@ function Person({ p, onClaim }: { p: SharedCard; onClaim: (personId: string, w: 
   const line = [p.team, p.projects.join(", ")].filter(Boolean).join(" · "), wishes = p.wishlist.length;
   return (
     <Dialog onOpenChange={() => { setCopiedAddr(""); setCopiedPhone(""); setClaimErr(""); }}>
-      <DialogTrigger className={`${tagClass("still")} ptag text-center`}>
+      <DialogTrigger className={`${tagClass("still")} ptag text-center justify-items-center`}>
         <strong style={{ "--chars": Math.max(...p.name.split(/[\s-]+/).map((w) => w.length)) } as CSSProperties}>{p.name}</strong>
         {line && <small>{line}</small>}
         {wishes > 0 && <small>{wishes} {wishes === 1 ? "wish" : "wishes"}</small>}
+        {p.needsAttention && <div className="mt-1"><NeedsAttentionPill /></div>}
       </DialogTrigger>
       <DialogContent aria-describedby={undefined} className="tagpop top-0 my-auto h-fit max-h-dvh rounded-none bg-transparent bg-none shadow-none px-4 pt-11 pb-5">
         <GiftTag className="m-0">
@@ -106,6 +296,7 @@ function Person({ p, onClaim }: { p: SharedCard; onClaim: (personId: string, w: 
           <div className="grid gap-1 text-center min-w-0 [overflow-wrap:anywhere]">
             <DialogTitle className="text-2xl max-w-none">{p.name}</DialogTitle>
             {line && <p className="small">{line}</p>}
+            {p.needsAttention && <div className="flex justify-center pt-1"><NeedsAttentionPill /></div>}
           </div>
           <dl className="grid gap-3 m-0">
             {address && (

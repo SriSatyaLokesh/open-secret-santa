@@ -593,22 +593,53 @@ export const CAN_SEE_CARD =
 groups.get("/api/groups/:id/shared-cards", async (c) => {
   const [gid, uid, DB] = [c.req.param("id"), c.var.user.id, c.env.DB];
   const { results } = await DB.prepare(
-    `SELECT u.id, u.name, m.team, m.country FROM group_members m JOIN users u ON u.id = m.user_id WHERE ${CAN_SEE_CARD} ORDER BY u.name`,
-  ).bind(gid, uid).all<{ id: string; name: string; team: string | null; country: string | null }>();
+    `SELECT u.id, u.name, m.team, m.country, m.sat_out, g.group_type, g.draw_state FROM group_members m JOIN users u ON u.id = m.user_id JOIN groups g ON g.id = m.group_id WHERE ${CAN_SEE_CARD} ORDER BY u.name`,
+  ).bind(gid, uid).all<{ id: string; name: string; team: string | null; country: string | null; sat_out: number; group_type: string; draw_state: string }>();
   const who = JSON.stringify(results.map((r) => r.id));
   const [cards, wishes, projs] = await DB.batch<any>([
     DB.prepare("SELECT user_id, about, allergies, please_no, address, phone FROM member_cards WHERE group_id = ? AND user_id IN (SELECT value FROM json_each(?))").bind(gid, who),
     DB.prepare("SELECT w.id, w.user_id, w.title, w.link, w.price, w.notes, c.item_id IS NOT NULL claimed, c.santa_id = ?3 buyingByMe FROM wishlist_items w LEFT JOIN claims c ON c.item_id = w.id WHERE w.group_id = ?1 AND w.user_id IN (SELECT value FROM json_each(?2)) ORDER BY w.created_at, w.id").bind(gid, who, uid),
     DB.prepare("SELECT mp.user_id, p.name FROM member_projects mp JOIN projects p ON p.id = mp.project_id WHERE mp.group_id = ? AND mp.user_id IN (SELECT value FROM json_each(?)) ORDER BY lower(p.name)").bind(gid, who),
   ]);
-  return c.json(results.map(({ id, name, team, country }) => {
+  return c.json(results.map(({ id, name, team, country, sat_out, group_type, draw_state }) => {
     const k = cards.results.find((r: any) => r.user_id === id);
+    const card = { about: k?.about ?? "", allergies: k?.allergies ?? "", pleaseNo: k?.please_no ?? "", address: k?.address ?? "", phone: k?.phone ?? "" };
+    const needsAttention = draw_state !== "revealed" && !sat_out && group_type === "remote" && (!country?.trim() || !card.address.trim() || !card.phone.trim());
     return {
       id, name, team, country, projects: projs.results.filter((r: any) => r.user_id === id).map((r: any) => r.name),
-      card: { about: k?.about ?? "", allergies: k?.allergies ?? "", pleaseNo: k?.please_no ?? "", address: k?.address ?? "", phone: k?.phone ?? "" },
+      card,
       wishlist: wishes.results.filter((r: any) => r.user_id === id).map(({ user_id, claimed, buyingByMe, ...w }: any) => ({ ...w, claimed: !!claimed, buyingByMe: !!buyingByMe })),
+      needsAttention,
     };
   }).filter((x) => x.wishlist.length || Object.values(x.card).some(Boolean)));
+});
+
+groups.get("/api/groups/:id/shared-summary", async (c) => {
+  const [gid, uid, DB] = [c.req.param("id"), c.var.user.id, c.env.DB];
+  const [members, projs] = await DB.batch<any>([
+    DB.prepare(
+      "SELECT u.id, u.name, m.team, " +
+      "(EXISTS (SELECT 1 FROM member_cards mc WHERE mc.group_id = m.group_id AND mc.user_id = m.user_id " +
+      "AND (trim(coalesce(mc.about, '')) <> '' OR trim(coalesce(mc.allergies, '')) <> '' OR trim(coalesce(mc.please_no, '')) <> '' OR trim(coalesce(mc.address, '')) <> '' OR trim(coalesce(mc.phone, '')) <> '')) " +
+      "OR EXISTS (SELECT 1 FROM wishlist_items w WHERE w.group_id = m.group_id AND w.user_id = m.user_id)) filled " +
+      "FROM group_members m JOIN users u ON u.id = m.user_id " +
+      "WHERE m.group_id = ? AND m.restricted = 0 ORDER BY u.name",
+    ).bind(gid),
+    DB.prepare(
+      "SELECT mp.user_id, p.name FROM member_projects mp JOIN projects p ON p.id = mp.project_id WHERE mp.group_id = ? ORDER BY lower(p.name)",
+    ).bind(gid),
+  ]);
+  const totalCount = members.results.length;
+  const filledCount = members.results.filter((m: any) => !!m.filled).length;
+  const incomplete = members.results
+    .filter((m: any) => !m.filled && m.id !== uid)
+    .map((m: any) => ({
+      id: m.id,
+      name: m.name,
+      team: m.team,
+      projects: projs.results.filter((p: any) => p.user_id === m.id).map((p: any) => p.name),
+    }));
+  return c.json({ filledCount, totalCount, incomplete });
 });
 
 /** A wishlist idea's checked fields, or the message saying what is wrong. */
