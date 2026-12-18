@@ -4,7 +4,7 @@
    specificity, later), so every token whose light value doesn't suit the dark is set again in the dark block.
    --band* colour the header, --env* and --seal the reveal envelope, --pat the page. Pattern marks are faint
    enough for muted, error and success text to pass AA right on top of them. */
-:root[data-group-theme="christmas"] {
+:is(:root, .gift-tag)[data-group-theme="christmas"] {
   --color-paper: oklch(94% 0.028 150); --color-paper-2: oklch(91% 0.032 150); --color-paper-3: oklch(88% 0.035 150);
   --color-card: oklch(99% 0.006 120); --color-rule: oklch(84% 0.03 150); --color-edge: oklch(78% 0.045 150); --color-muted: oklch(43% 0.014 255);
   --color-accent: oklch(50% 0.19 26); --color-accent-ink: #fff; --color-accent-deep: oklch(36% 0.14 26); --color-accent-3: oklch(70% 0.17 25); --color-kraft: oklch(50% 0.19 26);
@@ -26,7 +26,7 @@
     --pat: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='150' height='150'%3E%3Cg fill='%2352c48a' fill-opacity='.2'%3E%3Cpath d='M40 44c-9-2-13-9-22-9 2 4 1 7-2 9 4 2 4 6 3 9 8-1 14-3 21-9zM44 44c9-2 13-9 22-9-2 4-1 7 2 9-4 2-4 6-3 9-8-1-14-3-21-9z'/%3E%3C/g%3E%3Cg fill='%23ff6b5e' fill-opacity='.28'%3E%3Ccircle cx='42' cy='43' r='4'/%3E%3Ccircle cx='38' cy='50' r='4'/%3E%3Ccircle cx='46' cy='50' r='4'/%3E%3C/g%3E%3Cg fill='%23ffd67a' fill-opacity='.22'%3E%3Cpath d='M116 100l3 10 10 3-10 3-3 10-3-10-10-3 10-3z'/%3E%3Ccircle cx='86' cy='74' r='1.8'/%3E%3Ccircle cx='24' cy='118' r='1.8'/%3E%3C/g%3E%3C/svg%3E");
   }
 }
-:root[data-group-theme="diwali"] {
+:is(:root, .gift-tag)[data-group-theme="diwali"] {
   --color-paper: oklch(96% 0.03 80); --color-paper-2: oklch(93% 0.038 79); --color-paper-3: oklch(90% 0.045 78);
   --color-card: oklch(99% 0.012 85); --color-rule: oklch(86% 0.05 78); --color-edge: oklch(80% 0.08 76); --color-muted: oklch(45% 0.014 255);
   --color-accent: oklch(80% 0.16 68); --color-accent-ink: oklch(22% 0.05 340); --color-accent-deep: oklch(62% 0.16 52); --color-accent-3: oklch(70% 0.18 350); --color-kraft: oklch(66% 0.14 70);
@@ -43,7 +43,7 @@
     --band: oklch(15% 0.06 335); --band-2: oklch(28% 0.12 348);
   }
 }
-:root[data-group-theme="winter"] {
+:is(:root, .gift-tag)[data-group-theme="winter"] {
   --color-paper: oklch(95% 0.022 235); --color-paper-2: oklch(91.5% 0.029 235); --color-paper-3: oklch(88% 0.035 235);
   --color-card: oklch(99.2% 0.005 235); --color-rule: oklch(84% 0.03 235); --color-edge: oklch(79% 0.05 235); --color-muted: oklch(45% 0.014 255);
   --color-accent: oklch(43% 0.13 252); --color-accent-ink: #fff; --color-accent-deep: oklch(30% 0.1 255); --color-accent-3: oklch(72% 0.13 5); --color-kraft: oklch(72% 0.025 240);
@@ -132,10 +132,10 @@
 
 /* Gift tags. These padding rules are unlayered, so they also win over a tag's own padding utilities:
    the ornament, ribbon or border never has text under it. */
-:root[data-group-theme] .gift-tag::before { z-index: 1; border-radius: 0; box-shadow: none; pointer-events: none; }
+:is(:root[data-group-theme] .gift-tag, .gift-tag[data-group-theme])::before { z-index: 1; border-radius: 0; box-shadow: none; pointer-events: none; }
 
 /* Christmas: ribbon down the side, bow at the string. Centred tags get the ribbon across, behind the bow. */
-:root[data-group-theme="christmas"] .gift-tag {
+:is(:root[data-group-theme="christmas"] .gift-tag, .gift-tag[data-group-theme="christmas"]) {
   --rib: 20px; --rib-dir: 90deg; --rib-1: #b3262a; --rib-2: #f5d48a;
   --bow: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='-36 -19 72 59'%3E%3Cpath d='M-2 4L-16 34L-7 31L-3 38L4 6ZM2 4L16 34L7 31L3 38L-4 6Z' fill='%238e1b22'/%3E%3Cpath d='M0 0C-10-18-34-20-34-4C-34 12-12 12 0 2C12 12 34 12 34-4C34-20 10-18 0 0Z' fill='%23cf3034'/%3E%3Cpath d='M-6-1C-14-9-26-10-27-3C-25 4-14 4-6 1ZM6-1C14-9 26-10 27-3C25 4 14 4 6 1Z' fill='%238e1b22'/%3E%3Crect x='-7' y='-7' width='14' height='15' rx='5' fill='%23cf3034'/%3E%3Cpath d='M-3-4V4' stroke='%23fff' stroke-opacity='.5' stroke-width='2' stroke-linecap='round'/%3E%3C/svg%3E");
   --tag-deco: linear-gradient(var(--rib-dir), transparent var(--rib), var(--rib-1) 0 calc(var(--rib) + 5px), var(--rib-2) 0 calc(var(--rib) + 7px), var(--rib-1) 0 calc(var(--rib) + 21px), var(--rib-2) 0 calc(var(--rib) + 23px), var(--rib-1) 0 calc(var(--rib) + 28px), transparent 0);
@@ -143,11 +143,11 @@
   &::before { top: 11px; width: 79px; height: 65px; background: var(--bow) center / 100% 100% no-repeat; }
   @media (max-width: 479px) { --rib: 10px; .facts > div { grid-column: 1 / -1; } }
 }
-:root[data-group-theme="christmas"] .gift-tag:is(.gside, .text-center) { --rib: 20px; --rib-dir: 180deg; padding-inline: var(--space-lg); }
+:is(:root[data-group-theme="christmas"] .gift-tag, .gift-tag[data-group-theme="christmas"]):is(.gside, .text-center) { --rib: 20px; --rib-dir: 180deg; padding-inline: var(--space-lg); }
 @media (max-width: 719px) { :root[data-group-theme="christmas"] .ghero { --rib: 20px; --rib-dir: 180deg; padding-left: var(--space-lg); } }
 /* gold ribbon and bow: on the coral tag, and on every tag at night */
-:root[data-group-theme="christmas"] .gift-tag--coral { --rib-1: #f0c04f; --rib-2: #8e1b22; --bow: var(--bow-gold); }
-:root[data-group-theme="christmas"] .gift-tag {
+:is(:root[data-group-theme="christmas"] .gift-tag--coral, .gift-tag--coral[data-group-theme="christmas"]) { --rib-1: #f0c04f; --rib-2: #8e1b22; --bow: var(--bow-gold); }
+:is(:root[data-group-theme="christmas"] .gift-tag, .gift-tag[data-group-theme="christmas"]) {
   @variant dark {
     --rib-1: #f0c04f; --rib-2: #8e1b22; --bow: var(--bow-gold);
     --color-card: oklch(36% 0.125 22); --color-paper-2: oklch(31% 0.11 22); --color-paper-3: oklch(27% 0.09 22); --color-rule: oklch(50% 0.12 22); --color-edge: oklch(22% 0.08 22); --secondary: oklch(43% 0.13 22);
@@ -157,20 +157,20 @@
 }
 
 /* Diwali: double gold border, marigold at the string */
-:root[data-group-theme="diwali"] .gift-tag {
+:is(:root[data-group-theme="diwali"] .gift-tag, .gift-tag[data-group-theme="diwali"]) {
   --frame: var(--tag-bg, var(--color-card)); --gold: #d99a1c; padding-top: 84px; padding-bottom: 28px;
   box-shadow: inset 0 0 0 7px var(--frame), inset 0 0 0 9px var(--gold), inset 0 0 0 13px var(--frame), inset 0 0 0 14px var(--gold), var(--shadow-card);
   &::before { top: 4px; width: 80px; height: 65px; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='-42 -23 84 68'%3E%3Cg fill='%233a9c58'%3E%3Cpath transform='rotate(-62)' d='M0 8C11 18 9 34 0 44C-9 34-11 18 0 8Z'/%3E%3Cpath transform='rotate(-30)' d='M0 8C11 18 9 34 0 44C-9 34-11 18 0 8Z'/%3E%3Cpath transform='rotate(30)' d='M0 8C11 18 9 34 0 44C-9 34-11 18 0 8Z'/%3E%3Cpath transform='rotate(62)' d='M0 8C11 18 9 34 0 44C-9 34-11 18 0 8Z'/%3E%3C/g%3E%3Cg transform='translate(0 4) scale(2.4)' fill='%23ff9a0a'%3E%3Ccircle cx='7' cy='0' r='3.8'/%3E%3Ccircle cx='5.4' cy='4.5' r='3.8'/%3E%3Ccircle cx='1.2' cy='6.9' r='3.8'/%3E%3Ccircle cx='-3.5' cy='6.1' r='3.8'/%3E%3Ccircle cx='-6.6' cy='2.4' r='3.8'/%3E%3Ccircle cx='-6.6' cy='-2.4' r='3.8'/%3E%3Ccircle cx='-3.5' cy='-6.1' r='3.8'/%3E%3Ccircle cx='1.2' cy='-6.9' r='3.8'/%3E%3Ccircle cx='5.4' cy='-4.5' r='3.8'/%3E%3Ccircle r='7.4' fill='%23e85d04'/%3E%3Ccircle r='4.4'/%3E%3Ccircle r='1.8' fill='%23e85d04'/%3E%3C/g%3E%3C/svg%3E") center / 100% 100% no-repeat; }
 }
-:root[data-group-theme="diwali"] .gift-tag--coral { --gold: #ffe08a; @variant dark { --gold: #d99a1c; } }
+:is(:root[data-group-theme="diwali"] .gift-tag--coral, .gift-tag--coral[data-group-theme="diwali"]) { --gold: #ffe08a; @variant dark { --gold: #d99a1c; } }
 /* left-aligned text: clear of the inner line */
-@media (min-width: 480px) { :root[data-group-theme="diwali"] .gift-tag:not(.gside, .text-center) { padding-inline: 32px; } }
+@media (min-width: 480px) { :is(:root[data-group-theme="diwali"] .gift-tag, .gift-tag[data-group-theme="diwali"]):not(.gside, .text-center) { padding-inline: 32px; } }
 
 /* small tags in a wall (Shared): every theme's side padding is too wide for them */
 :root[data-group-theme] .tags > li > .gift-tag.ptag { padding-inline: var(--space-md); }
 
 /* Winter: frosted edge, snow along the top */
-:root[data-group-theme="winter"] .gift-tag {
+:is(:root[data-group-theme="winter"] .gift-tag, .gift-tag[data-group-theme="winter"]) {
   padding-top: var(--space-2xl); box-shadow: inset 0 0 0 2px oklch(100% 0 0 / 0.6), inset 0 0 34px oklch(78% 0.08 230 / 0.5), var(--shadow-card);
   &::before { top: -15px; width: calc(100% + 10px); height: 54px; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 400 54' preserveAspectRatio='none'%3E%3Cpath d='M6 34C0 10 22 6 46 12C70 0 104 2 126 10C160-2 196 2 226 9C256 0 296 2 322 11C350 2 396 4 395 32C388 46 376 30 362 34C350 52 338 30 322 33C300 36 296 46 280 35C256 28 244 44 226 37C206 30 196 33 180 36C160 48 150 32 132 34C112 36 106 50 90 36C72 28 62 40 46 36C28 32 14 50 6 34Z' fill='%23fff' stroke='%23b9dcf0' stroke-width='2'/%3E%3C/svg%3E") center / 100% 100% no-repeat; }
   &::after { bottom: calc(100% - 10px); height: 52px; } /* the string stops inside the snow */

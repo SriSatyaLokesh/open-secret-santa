@@ -1,8 +1,10 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { Link, useNavigate } from "react-router-dom";
+import { CircleAlert } from "lucide-react";
 import { api, fmtDate, loadTrouble, type Me } from "../api";
 import { Countdown } from "../components/Countdown";
 import { tagClass } from "../components/GiftTag";
+import type { ThemeValue } from "../components/ThemePicker";
 import { Topbar } from "../components/Topbar";
 import { Alert } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
@@ -11,7 +13,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
 
-type Group = { id: string; name: string; role: string; drawState: "open" | "drawn" | "locked" | "revealed"; exchangeDate: string; groupType: "in_person" | "remote"; restricted: boolean };
+type Group = { id: string; name: string; role: string; drawState: "open" | "drawn" | "locked" | "revealed"; exchangeDate: string; groupType: "in_person" | "remote"; restricted: boolean; theme: ThemeValue; needsAttention: boolean };
 type Data = { me: Me; groups: Group[] };
 
 const DRAW: Record<Group["drawState"], string> = { open: "Open", drawn: "Names drawn", locked: "Names drawn", revealed: "Revealed" };
@@ -60,13 +62,27 @@ function Doors({ wide }: { wide: boolean }) {
 function GroupTag({ g }: { g: Group }) {
   return (
     <li className="min-w-0">
-      <Link className={`${tagClass("still")} grow gap-2 pb-4 h-full`} to={`/g/${g.id}`}>
-        <h3 className="text-lg [overflow-wrap:anywhere]">{g.name}</h3>
+      <Link
+        className={`${tagClass("still")} grow gap-3 pb-5 h-full no-underline hover:no-underline transition-[transform,box-shadow] duration-150 hover:-translate-y-0.5 hover:rotate-0 focus-visible:rotate-0`}
+        data-group-theme={g.theme === "hum" ? undefined : g.theme}
+        to={`/g/${g.id}`}
+      >
+        <div className="grid gap-2">
+          <h3 className="text-xl font-semibold [overflow-wrap:anywhere]">{g.name}</h3>
+          {g.needsAttention && (
+            <span className="inline-flex items-center gap-1.5 self-start justify-self-start rounded-full px-2.5 py-1 text-xs font-semibold bg-[color-mix(in_oklab,var(--color-error)_14%,var(--color-card))] text-error border border-[color-mix(in_oklab,var(--color-error)_45%,transparent)]">
+              <CircleAlert size={14} aria-hidden="true" />
+              Needs attention
+            </span>
+          )}
+        </div>
         <div className="flex flex-wrap gap-2">
           <Badge variant={g.restricted ? "coral" : "default"}>{g.restricted ? "Access restricted" : g.role === "admin" ? "You run it" : "Member"}</Badge>
           <Badge variant={g.drawState === "open" ? "default" : "mint"}>{DRAW[g.drawState]}</Badge>
         </div>
-        <p className="muted">Gifts {g.groupType === "remote" ? "opened" : "swapped"} on {fmtDate(g.exchangeDate)}, <Countdown date={g.exchangeDate} /></p>
+        <p className="text-sm text-ink-2 mt-auto pt-1">
+          Gifts {g.groupType === "remote" ? "opened" : "swapped"} <strong className="font-semibold text-ink">{fmtDate(g.exchangeDate)}</strong> · <span className="text-muted"><Countdown date={g.exchangeDate} /></span>
+        </p>
       </Link>
     </li>
   );
