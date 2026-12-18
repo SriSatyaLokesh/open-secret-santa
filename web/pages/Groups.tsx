@@ -1,6 +1,6 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { ArrowRight, CircleAlert, Crown } from "lucide-react";
+import { ArrowRight, Check, CircleAlert, Crown } from "lucide-react";
 import { api, fmtDate, loadTrouble, type Me } from "../api";
 import { Countdown } from "../components/Countdown";
 import { tagClass } from "../components/GiftTag";
@@ -22,6 +22,11 @@ const STAGE: Record<Group["drawState"], { step: 1 | 2 | 3; label: string }> = {
   locked: { step: 2, label: "Names drawn" },
   revealed: { step: 3, label: "Revealed" },
 };
+const STEPS: { n: 1 | 2 | 3; todo: string; done: string }[] = [
+  { n: 1, todo: "Draw", done: "Drawn" },
+  { n: 2, todo: "Exchange", done: "Exchange" },
+  { n: 3, todo: "Reveal", done: "Revealed" },
+];
 
 function CodeDoor() {
   const navigate = useNavigate();
@@ -92,24 +97,32 @@ function GroupTag({ g }: { g: Group }) {
         {g.restricted ? (
           <Badge variant="coral" className="justify-self-start">Access restricted</Badge>
         ) : (
-          <div className="grid gap-1.5" aria-label={`Stage: ${stage.label}`}>
-            <div className="grid grid-cols-3 gap-1.5" aria-hidden="true">
-              {[1, 2, 3].map((n) => (
-                <span
-                  key={n}
-                  className={`h-1.5 rounded-full transition-colors ${
-                    n <= stage.step
-                      ? stage.step === 1
-                        ? "bg-ink-2"
-                        : "bg-[var(--color-mint-deep)]"
-                      : "bg-rule"
-                  }`}
-                />
-              ))}
-            </div>
-            <div className="flex items-center justify-between gap-2 text-sm">
-              <span className="font-semibold text-ink-2">{stage.label}</span>
-              <span className="text-xs text-muted tabular-nums">Step {stage.step} of 3</span>
+          <div className="grid gap-2 rounded-stock bg-paper-2 p-2.5 border border-rule" aria-label={`Stage: ${stage.label}`}>
+            <div className="grid grid-cols-3 gap-1.5">
+              {STEPS.map(({ n, todo, done }) => {
+                const isDone = n < stage.step || (n === 3 && stage.step === 3);
+                const isNow = n === stage.step && !isDone;
+                return (
+                  <div key={n} className="grid gap-1.5 text-center min-w-0">
+                    <span
+                      aria-hidden="true"
+                      className={`h-2.5 rounded-full transition-colors ${
+                        isDone
+                          ? "bg-[var(--color-mint-deep)]"
+                          : isNow
+                            ? "bg-[var(--color-accent)] ring-1 ring-inset ring-[color-mix(in_oklab,var(--color-ink)_22%,transparent)]"
+                            : "bg-rule"
+                      }`}
+                    />
+                    <span className={`inline-flex items-center justify-center gap-0.5 text-xs truncate ${
+                      isNow ? "font-bold text-ink" : isDone ? "font-semibold text-ink-2" : "text-muted"
+                    }`}>
+                      {isDone && <Check size={11} strokeWidth={3} aria-hidden="true" />}
+                      {isDone ? done : todo}
+                    </span>
+                  </div>
+                );
+              })}
             </div>
           </div>
         )}
