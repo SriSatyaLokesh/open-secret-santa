@@ -1,6 +1,6 @@
-import { useEffect, useState, type FormEvent, type ReactNode } from "react";
+import { Fragment, useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { ArrowRight, Check, CircleAlert, Crown } from "lucide-react";
+import { ArrowRight, Check, CircleAlert, Crown, Flame, Gift, Shuffle, Snowflake, Sparkles, Star, TreePine } from "lucide-react";
 import { api, fmtDate, loadTrouble, type Me } from "../api";
 import { Countdown } from "../components/Countdown";
 import { tagClass } from "../components/GiftTag";
@@ -27,6 +27,12 @@ const STEPS: { n: 1 | 2 | 3; todo: string; done: string }[] = [
   { n: 2, todo: "Exchange", done: "Exchange" },
   { n: 3, todo: "Reveal", done: "Revealed" },
 ];
+const THEME_ICONS: Record<ThemeValue, [typeof Gift, typeof Gift, typeof Gift]> = {
+  hum: [Shuffle, Gift, Sparkles],
+  christmas: [TreePine, Gift, Star],
+  diwali: [Flame, Gift, Sparkles],
+  winter: [Snowflake, Gift, Sparkles],
+};
 
 function CodeDoor() {
   const navigate = useNavigate();
@@ -97,30 +103,45 @@ function GroupTag({ g }: { g: Group }) {
         {g.restricted ? (
           <Badge variant="coral" className="justify-self-start">Access restricted</Badge>
         ) : (
-          <div className="grid gap-2 rounded-stock bg-paper-2 p-2.5 border border-rule" aria-label={`Stage: ${stage.label}`}>
-            <div className="grid grid-cols-3 gap-1.5">
+          <div className="grid gap-1.5 rounded-stock bg-paper-2 px-3 py-2.5 border border-rule" aria-label={`Stage: ${stage.label}`}>
+            <div className="grid grid-cols-[28px_1fr_28px_1fr_28px] items-center gap-1" aria-hidden="true">
+              {STEPS.map(({ n }, i) => {
+                const isDone = n < stage.step || (n === 3 && stage.step === 3);
+                const isNow = n === stage.step && !isDone;
+                const Icon = n < stage.step ? Check : THEME_ICONS[g.theme][i];
+                return (
+                  <Fragment key={n}>
+                    <span
+                      className={`size-7 rounded-full grid place-items-center border-2 transition-colors ${
+                        isDone
+                          ? "bg-[var(--color-mint-deep)] border-[var(--color-mint-deep)] text-[var(--color-card)]"
+                          : isNow
+                            ? "bg-[var(--color-accent)] border-[var(--color-accent)] text-[var(--color-accent-ink)] shadow-[0_0_0_3px_color-mix(in_oklab,var(--color-accent)_28%,transparent)]"
+                            : "bg-card border-rule text-muted"
+                      }`}
+                    >
+                      <Icon size={14} strokeWidth={2.4} />
+                    </span>
+                    {n < 3 && (
+                      <span className={`h-1 rounded-full transition-colors ${stage.step > n ? "bg-[var(--color-mint-deep)]" : "bg-rule"}`} />
+                    )}
+                  </Fragment>
+                );
+              })}
+            </div>
+            <div className="grid grid-cols-3 text-xs">
               {STEPS.map(({ n, todo, done }) => {
                 const isDone = n < stage.step || (n === 3 && stage.step === 3);
                 const isNow = n === stage.step && !isDone;
                 return (
-                  <div key={n} className="grid gap-1.5 text-center min-w-0">
-                    <span
-                      aria-hidden="true"
-                      className={`h-2.5 rounded-full transition-colors ${
-                        isDone
-                          ? "bg-[var(--color-mint-deep)]"
-                          : isNow
-                            ? "bg-[var(--color-accent)] ring-1 ring-inset ring-[color-mix(in_oklab,var(--color-ink)_22%,transparent)]"
-                            : "bg-rule"
-                      }`}
-                    />
-                    <span className={`inline-flex items-center justify-center gap-0.5 text-xs truncate ${
+                  <span
+                    key={n}
+                    className={`truncate ${n === 2 ? "text-center" : n === 3 ? "text-right" : ""} ${
                       isNow ? "font-bold text-ink" : isDone ? "font-semibold text-ink-2" : "text-muted"
-                    }`}>
-                      {isDone && <Check size={11} strokeWidth={3} aria-hidden="true" />}
-                      {isDone ? done : todo}
-                    </span>
-                  </div>
+                    }`}
+                  >
+                    {isDone ? done : todo}
+                  </span>
                 );
               })}
             </div>
