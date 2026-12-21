@@ -282,12 +282,20 @@ function Person({ p, onClaim }: { p: SharedCard; onClaim: (personId: string, w: 
   };
   const field = (t: string, v: string, cls = "") => v && <div><dt className="small">{t}</dt><dd className={`whitespace-pre-wrap [overflow-wrap:anywhere] ${cls}`}>{v}</dd></div>;
   const line = [p.team, p.projects.join(", ")].filter(Boolean).join(" · "), wishes = p.wishlist.length;
+  const giftedByMe = p.wishlist.filter((w) => w.buyingByMe).length;
+  const giftedCount = p.wishlist.filter((w) => w.claimed).length;
+  const giftLabel = giftedByMe > 0
+    ? (giftedByMe > 1 ? `You're gifting · ${giftedByMe}` : "You're gifting this")
+    : giftedCount > 0
+      ? (wishes > 1 ? `Someone is gifting · ${giftedCount}/${wishes}` : "Someone is gifting this")
+      : "";
   return (
     <Dialog onOpenChange={() => { setCopiedAddr(""); setCopiedPhone(""); setClaimErr(""); }}>
       <DialogTrigger className={`${tagClass("still")} ptag text-center justify-items-center`}>
         <strong style={{ "--chars": Math.max(...p.name.split(/[\s-]+/).map((w) => w.length)) } as CSSProperties}>{p.name}</strong>
         {line && <small>{line}</small>}
         {wishes > 0 && <small>{wishes} {wishes === 1 ? "wish" : "wishes"}</small>}
+        {giftLabel && <Badge variant="mint" className="mt-1">{giftLabel}</Badge>}
         {p.needsAttention && <div className="mt-1"><NeedsAttentionPill /></div>}
       </DialogTrigger>
       <DialogContent aria-describedby={undefined} className="tagpop top-0 my-auto h-fit max-h-dvh rounded-none bg-transparent bg-none shadow-none px-4 pt-11 pb-5">
@@ -328,9 +336,12 @@ function Person({ p, onClaim }: { p: SharedCard; onClaim: (personId: string, w: 
                       </div>
                       {w.price != null && <span className="tabular-nums whitespace-nowrap">{inr(w.price)}</span>}
                       {w.buyingByMe ? (
-                        <Button type="button" variant="secondary" size="sm" className="shadow-[inset_0_0_0_3px_var(--color-mint-deep),0_var(--edge)_0_0_var(--color-edge)]" aria-label={`I'm gifting ${w.title}`} aria-pressed={true} disabled={claimingId === w.id} onClick={() => claim(w)}>You're gifting this</Button>
+                        <div className="flex items-center gap-2">
+                          <Badge variant="mint">You're gifting this</Badge>
+                          <Button type="button" variant="secondary" size="sm" aria-label={`Cancel gifting ${w.title}`} disabled={claimingId === w.id} onClick={() => claim(w)}>Cancel</Button>
+                        </div>
                       ) : w.claimed ? (
-                        <Badge variant="mint">Being gifted</Badge>
+                        <Badge variant="mint">Someone is gifting this</Badge>
                       ) : (
                         <Button type="button" variant="secondary" size="sm" aria-label={`I'm gifting ${w.title}`} aria-pressed={false} disabled={claimingId === w.id} onClick={() => claim(w)}>I'm gifting this</Button>
                       )}
