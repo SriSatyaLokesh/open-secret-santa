@@ -117,7 +117,7 @@ describe("account deletion", () => {
   it("removes never-pair rows naming me in every group", async () => {
     const t = await team(4);
     await api(t.u[2], "PUT", `/api/groups/${t.id}/me`, { neverPair: [t.u[1].id] });
-    expect((await api(t.u[1], "DELETE", "/api/me")).status).toBe(200);
+    expect((await api(t.u[1], "DELETE", "/api/me", undefined, deps)).status).toBe(200);
     expect((await one("SELECT count(*) n FROM never_pair WHERE other_id = ?", t.u[1].id)).n).toBe(0);
   });
 
@@ -137,7 +137,7 @@ describe("account deletion", () => {
   it("a row still naming me as Santa that no repair covered is flagged for backup, not silently orphaned", async () => {
     const t = await cycle(4);
     await sql("DELETE FROM group_members WHERE group_id = ? AND user_id = ?", t.id, t.u[1].id).run(); // a racing leave dropped the membership, the row stayed
-    expect((await api(t.u[1], "DELETE", "/api/me")).status).toBe(200);
+    expect((await api(t.u[1], "DELETE", "/api/me", undefined, deps)).status).toBe(200);
     expect(await one("SELECT santa_id s, backup_needed b FROM assignments WHERE id = ?", `${t.id}-1`)).toEqual({ s: null, b: 1 });
   });
 });

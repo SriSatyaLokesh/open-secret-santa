@@ -49,6 +49,7 @@ drawRoutes.post("/api/groups/:id/draw", requirePermission("draw:run"), async (c)
   try {
     out = await DB.batch([
       // Someone admitted, sat out, or changed required details since the reads would get no match or a stale draw: roll back instead.
+      abortIf(DB, "(SELECT count(*) FROM group_members WHERE group_id = ?1 AND sat_out = 0) <> ?2", gid, allMembers.length),
       abortIf(DB, `(SELECT count(*) FROM group_members m WHERE m.group_id = ?1 AND m.sat_out = 0 AND NOT ${MISSING}) <> ?2`, gid, playing.length),
       ...(autoSitOut.length ? [DB.prepare(`UPDATE group_members SET sat_out = 1 WHERE group_id = ?1 AND sat_out = 0 AND EXISTS (SELECT 1 FROM group_members m WHERE m.group_id = group_members.group_id AND m.user_id = group_members.user_id AND ${MISSING}) AND ${OPEN}`).bind(gid)] : []),
       DB.prepare(`DELETE FROM claims WHERE item_id IN (SELECT id FROM wishlist_items WHERE group_id = ?1) AND ${OPEN} AND EXISTS (SELECT 1 FROM groups WHERE id = ?1 AND draw_state = 'drawn')`).bind(gid),
