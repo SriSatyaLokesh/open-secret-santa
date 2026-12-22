@@ -73,15 +73,15 @@ export function Overview({ group, reload }: TabProps) {
   // People can still join after the draw, until the late window (spec 5.3).
   const invite = !drawn || (group.drawState !== "revealed" && !late);
   const now = none ? "End the game now" : "Reveal now";
-  const short = 4 - playing;
+  const short = 4 - Math.max(0, playing - (board.missingDetails?.length ?? 0));
   const missing = board.missingDetails ?? [];
+  const eligible = Math.max(0, playing - missing.length);
   const next = group.drawState === "revealed" ? (none ? "Game ended" : "Revealed")
     : remote && drawn && due ? (none ? "End the game" : "Reveal everyone's Santa")
     : remote && drawn && late ? `${none ? "Game ends on" : "Reveal planned for"} ${fmtDate(group.revealDate!)}`
     : locked ? "Gifts are on their way"
     : drawn ? "Waiting for everyone to open their match"
     : short > 0 ? `${short} more ${short === 1 ? "person" : "people"} needed to draw`
-    : missing.length ? "Waiting for missing details"
     : "Ready to draw";
   const confirmBox = (text: string, yes: string, onYes: () => void, primary: boolean, back: string) =>
     <Confirm text={text} yes={yes} onYes={onYes} onNo={() => setConfirm("")} primary={primary} busy={busy} back={back} />;
@@ -158,12 +158,12 @@ export function Overview({ group, reload }: TabProps) {
           <dl className="stats stats--3">
             <div className="stat"><dt>Joined</dt><dd>{board.joined}</dd></div>
             <div className="stat"><dt>Sitting out</dt><dd>{board.sittingOut}</dd></div>
-            <div className="stat"><dt>Playing</dt><dd>{playing}</dd></div>
+            <div className="stat"><dt>Playing</dt><dd>{eligible}</dd></div>
           </dl>
-          {playing < 4 ? <p>You need at least 4 people playing. Share the code <strong className="font-outlier">{group.code}</strong> and check back.</p>
-            : missing.length ? <p id="draw-why">{missing.length === 1 ? "1 person still needs" : `${missing.length} people still need`} to add their country{remote && ", address or phone number"} before you can draw. See Details missing.</p>
+          {eligible < 4 ? <p>You need at least 4 people with complete details playing. Share the code <strong className="font-outlier">{group.code}</strong> and check back.</p>
+            : missing.length ? <p id="draw-why">{missing.length === 1 ? "1 person is" : `${missing.length} people are`} missing required details (country{remote && ", address or phone number"}) and will be marked as sitting out when you run the draw.</p>
             : <p>You play too, so the draw stays hidden from you as well.</p>}
-          <Button id="draw-btn" className="justify-self-start" type="button" disabled={playing < 4 || missing.length > 0} aria-describedby={playing >= 4 && missing.length ? "draw-why" : undefined} onClick={openDraw}>Run draw</Button>
+          <Button id="draw-btn" className="justify-self-start" type="button" disabled={eligible < 4} aria-describedby={eligible >= 4 && missing.length ? "draw-why" : undefined} onClick={openDraw}>Run draw</Button>
           {confirm !== "draw" && errNote("draw")}
         </GiftTag>
       ) : (
@@ -276,6 +276,7 @@ function DrawConfirmDialog({
   }, [open]);
 
   const missingCount = board.missingDetails?.length ?? 0;
+  const eligible = Math.max(0, playing - missingCount);
   const warnings: string[] = [];
   if (board.notFilled > 0) {
     warnings.push(`${board.notFilled} ${board.notFilled === 1 ? "person hasn't" : "people haven't"} filled in their card or wishlist yet.`);
@@ -284,16 +285,16 @@ function DrawConfirmDialog({
     warnings.push(`${board.pendingRequests} join ${board.pendingRequests === 1 ? "request is" : "requests are"} still waiting for approval.`);
   }
   if (missingCount > 0) {
-    warnings.push(`${missingCount} ${missingCount === 1 ? "person still needs" : "people still need"} to add their country${remote ? ", address or phone number" : ""}.`);
+    warnings.push(`${missingCount} ${missingCount === 1 ? "person is" : "people are"} missing required details (country${remote ? ", address or phone number" : ""}) and will be marked as sitting out (not included in the draw).`);
   }
 
   const rows: [string, number, boolean?][] = [
     ["Joined", board.joined],
-    ["Playing", playing],
+    ["Playing", eligible],
     ["Sitting out", board.sittingOut],
     ["Cards not filled yet", board.notFilled, board.notFilled > 0],
     ["Pending join requests", board.pendingRequests, board.pendingRequests > 0],
-    ...(missingCount > 0 ? ([["Details missing", missingCount, true]] as [string, number, boolean?][]) : []),
+    ...(missingCount > 0 ? ([["Missing details (will sit out)", missingCount, true]] as [string, number, boolean?][]) : []),
   ];
 
   const ready = typed.trim() === "DRAW" && !busy;
@@ -305,7 +306,7 @@ function DrawConfirmDialog({
         onEscapeKeyDown={(e) => busy && e.preventDefault()}
         onCloseAutoFocus={(e) => { e.preventDefault(); onClosed(); }}
       >
-        <AlertDialogTitle>{drawn ? "Run the draw again?" : `Draw names for ${playing} people?`}</AlertDialogTitle>
+        <AlertDialogTitle>{drawn ? "Run the draw again?" : `Draw names for ${eligible} people?`}</AlertDialogTitle>
         <AlertDialogDescription className="text-sm text-ink-2">
           {drawn
             ? "Everyone gets a new match. Nobody has opened theirs yet, so nothing is lost."

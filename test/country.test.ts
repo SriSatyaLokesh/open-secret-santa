@@ -53,15 +53,21 @@ describe("asking to join", () => {
     expect((await me(t, n)).country).toBe("US");
   });
 
-  it("a request without a country is approved before the draw, and the person adds it on their card", async () => {
+  it("a request without a country is approved before the draw, and sits out if still missing when drawn", async () => {
     const t = await group(people(4, 0));
     const n = await createUser("New");
     await sql("INSERT INTO join_requests (group_id, user_id, requested_at) VALUES (?, ?, 'x')", t.id, n.id).run();
     expect((await approve(t, n)).status).toBe(200);
     expect((await me(t, n)).country).toBeNull();
-    expect(error(await drawIt(t))).toEqual([422, "details_missing"]);
-    expect((await put(t, n, { country: "IN" })).status).toBe(200);
-    expect((await drawIt(t)).body).toEqual({ participants: 5 });
+    expect((await drawIt(t)).body).toEqual({ participants: 4 });
+    expect((await me(t, n)).sitOut).toBe(true);
+
+    const t2 = await group(people(4, 0));
+    const n2 = await createUser("New2");
+    await sql("INSERT INTO join_requests (group_id, user_id, requested_at) VALUES (?, ?, 'x')", t2.id, n2.id).run();
+    expect((await approve(t2, n2)).status).toBe(200);
+    expect((await put(t2, n2, { country: "IN" })).status).toBe(200);
+    expect((await drawIt(t2)).body).toEqual({ participants: 5 });
   });
 
   it("after the draw it has to be asked again with one", async () => {
@@ -154,16 +160,17 @@ describe("the draw and countries", () => {
     expect(await rows(t)).toEqual([]);
   });
 
-  it("says details are missing, without a name, and ignores people sitting out", async () => {
+  it("opts people with missing details out as sitting out when drawing, and leaves them out of pairs", async () => {
     const t = await group(people(6, 0), true);
     await sql("UPDATE member_cards SET address = ' ' WHERE group_id = ? AND user_id = ?", t.id, t.u[1].id).run();
     await sql("UPDATE group_members SET country = NULL WHERE group_id = ? AND user_id = ?", t.id, t.u[2].id).run();
-    const missing = { status: 422, body: { error: { code: "details_missing", message: "Some people still need to add their country, address or phone." } } };
-    expect(await drawIt(t)).toEqual(missing);
-    await put(t, t.u[1], { sitOut: true });
-    expect(await drawIt(t)).toEqual(missing);
-    await put(t, t.u[2], { sitOut: true });
     expect((await drawIt(t)).body).toEqual({ participants: 4 });
+    expect((await me(t, t.u[1])).sitOut).toBe(true);
+    expect((await me(t, t.u[2])).sitOut).toBe(true);
+    const assigned = await rows(t);
+    expect(assigned).toHaveLength(4);
+    expect(assigned.flatMap((r) => [r.santa_id, r.giftee_id])).not.toContain(t.u[1].id);
+    expect(assigned.flatMap((r) => [r.santa_id, r.giftee_id])).not.toContain(t.u[2].id);
   });
 
   it("an in-person group doesn't need addresses", async () => {

@@ -48,7 +48,7 @@ describe("delivery phone number", () => {
     const drawBlocked = await api(t.admin, "POST", `/api/groups/${t.id}/draw`, undefined, deps);
     expect(drawBlocked).toEqual({
       status: 422,
-      body: { error: { code: "details_missing", message: "Some people still need to add their country, address or phone." } },
+      body: { error: { code: "too_few", message: "At least 4 people are needed to draw" } },
     });
 
     // Add phone for everyone

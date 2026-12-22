@@ -15,20 +15,21 @@ drawRoutes.post("/api/groups/:id/draw", requirePermission("draw:run"), async (c)
   if (!(await c.env.DRAW_RL.limit({ key: c.var.user.id })).success) return rateLimited(c);
   const [gid, DB] = [c.req.param("id"), c.env.DB];
   const all = <T>(sql: string) => DB.prepare(sql).bind(gid).all<T>().then((r) => r.results);
-  const playing = await all<{ u: string; c: string; missing: number }>(`SELECT m.user_id u, m.country c, ${MISSING} missing FROM group_members m WHERE m.group_id = ? AND m.sat_out = 0`);
+  const allMembers = await all<{ u: string; c: string; missing: number }>(`SELECT m.user_id u, m.country c, ${MISSING} missing FROM group_members m WHERE m.group_id = ? AND m.sat_out = 0`);
+  const playing = allMembers.filter((r) => !r.missing);
+  const autoSitOut = allMembers.filter((r) => r.missing).map((r) => r.u);
   if (playing.length < 4) return fail(c, 422, "too_few", "At least 4 people are needed to draw");
-  if (playing.some((r) => r.missing)) return fail(c, 422, "details_missing", "Some people still need to add their country, address or phone.");
   // People are only matched within their own country: one separate draw for each.
   const countries: Record<string, string[]> = {};
   for (const r of playing) (countries[r.c] ??= []).push(r.u);
   const short = Object.keys(countries).filter((k) => countries[k].length < 4).sort();
   if (short.length) return fail(c, 422, "too_few", `People are only matched within their own country, and each country needs at least 4 people. Not enough yet: ${short.map((k) => COUNTRY[k]).join(" and ")}.`);
   const projects: Record<string, string[]> = {};
-  for (const r of await all<{ p: string; u: string }>("SELECT mp.project_id p, mp.user_id u FROM member_projects mp JOIN group_members m ON m.group_id = mp.group_id AND m.user_id = mp.user_id WHERE mp.group_id = ? AND m.sat_out = 0"))
+  for (const r of await all<{ p: string; u: string }>(`SELECT mp.project_id p, mp.user_id u FROM member_projects mp JOIN group_members m ON m.group_id = mp.group_id AND m.user_id = mp.user_id WHERE mp.group_id = ? AND m.sat_out = 0 AND NOT ${MISSING}`))
     (projects[r.p] ??= []).push(r.u);
   const neverPair = (await all<{ a: string; b: string }>("SELECT user_id a, other_id b FROM never_pair WHERE group_id = ?")).map((r): [string, string] => [r.a, r.b]);
   const teams: Record<string, string> = {};
-  for (const r of await all<{ u: string; t: string }>("SELECT user_id u, team t FROM group_members WHERE group_id = ? AND sat_out = 0 AND team IS NOT NULL")) teams[r.u] = r.t;
+  for (const r of await all<{ u: string; t: string }>(`SELECT user_id u, team t FROM group_members m WHERE m.group_id = ? AND m.sat_out = 0 AND NOT ${MISSING} AND m.team IS NOT NULL`)) teams[r.u] = r.t;
   // Someone's list can outgrow the group when others sit out after it was saved. Same answer as any other impossible draw.
   const pairs: Array<{ santa: string; giftee: string }> = [];
   for (const participants of Object.values(countries)) {
@@ -47,8 +48,9 @@ drawRoutes.post("/api/groups/:id/draw", requirePermission("draw:run"), async (c)
   let out: D1Result[];
   try {
     out = await DB.batch([
-      // Someone admitted or un-sat-out since the reads would get no match and no way to get one: roll back instead.
-      abortIf(DB, "(SELECT count(*) FROM group_members WHERE group_id = ?1 AND sat_out = 0) <> ?2", gid, playing.length),
+      // Someone admitted, sat out, or changed required details since the reads would get no match or a stale draw: roll back instead.
+      abortIf(DB, `(SELECT count(*) FROM group_members m WHERE m.group_id = ?1 AND m.sat_out = 0 AND NOT ${MISSING}) <> ?2`, gid, playing.length),
+      ...(autoSitOut.length ? [DB.prepare(`UPDATE group_members SET sat_out = 1 WHERE group_id = ?1 AND sat_out = 0 AND EXISTS (SELECT 1 FROM group_members m WHERE m.group_id = group_members.group_id AND m.user_id = group_members.user_id AND ${MISSING}) AND ${OPEN}`).bind(gid)] : []),
       DB.prepare(`DELETE FROM claims WHERE item_id IN (SELECT id FROM wishlist_items WHERE group_id = ?1) AND ${OPEN} AND EXISTS (SELECT 1 FROM groups WHERE id = ?1 AND draw_state = 'drawn')`).bind(gid),
       DB.prepare(`DELETE FROM budget_votes WHERE group_id = ?1 AND ${OPEN}`).bind(gid),
       DB.prepare(`DELETE FROM assignments WHERE group_id = ?1 AND ${OPEN}`).bind(gid),
