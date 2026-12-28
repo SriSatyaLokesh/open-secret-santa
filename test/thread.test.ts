@@ -155,10 +155,14 @@ describe("thread", () => {
     expect(await count(g.aid)).toBe(0);
   });
 
-  it("left.guesses never exceeds left.mine", async () => {
+  it("left.guesses and left.mine are counted independently", async () => {
     const g = await drawn(6);
+    await guess(g.giftee, g.id, g.others[0]);
+    expect((await view(g.giftee, g.id, "giftee")).body.left).toEqual({ mine: 10, guesses: 1 });
     for (let i = 0; i < 10; i++) await send(g.giftee, g.id, { as: "giftee", kind: "question", body: `Q${i}?` });
-    expect((await view(g.giftee, g.id, "giftee")).body.left).toEqual({ mine: 0, guesses: 0 });
+    expect((await view(g.giftee, g.id, "giftee")).body.left).toEqual({ mine: 0, guesses: 1 });
+    expect(code(await send(g.giftee, g.id, { as: "giftee", kind: "question", body: "Q11?" }))).toEqual([409, "limit_reached"]);
+    expect((await guess(g.giftee, g.id, g.others[1])).status).toBe(201);
   });
 
   it("roles: Santa can't guess or ask, giftee can't hint; bodies are validated", async () => {

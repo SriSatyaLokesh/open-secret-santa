@@ -60,7 +60,7 @@ thread.get("/api/groups/:id/thread", async (c) => {
     "SELECT id, sender_role r, kind, body, guess_member_id gm, guess_correct ok, hidden FROM messages WHERE assignment_id = ? ORDER BY rowid",
   ).bind(a.id).all<any>();
   const guesses = results.filter((m) => m.kind === "guess").length;
-  const mine = 10 - results.filter((m) => m.r === as).length;
+  const mine = 10 - results.filter((m) => m.r === as && m.kind !== "guess").length;
   const messages = results
     .filter((m) => !(as === "santa" && m.kind === "guess" && !m.ok)) // the Santa never sees wrong guesses
     .map((m) => {
@@ -72,7 +72,7 @@ thread.get("/api/groups/:id/thread", async (c) => {
   return c.json({
     messages,
     // ponytail: the Santa gets guesses: null so the count can't leak how many wrong guesses were made
-    left: { mine, guesses: as === "giftee" ? (a.found || guessing !== "open" ? 0 : Math.max(0, Math.min(mine, (await cap(c, a.giftee, a.p)) - guesses))) : null },
+    left: { mine, guesses: as === "giftee" ? (a.found || guessing !== "open" ? 0 : Math.max(0, (await cap(c, a.giftee, a.p)) - guesses)) : null },
     gameOn: true, closed: a.closed, startsAt: a.startsAt, ...(as === "giftee" && { guessing }),
   });
 });
@@ -105,7 +105,7 @@ thread.post("/api/groups/:id/thread", async (c) => {
       FROM assignments a JOIN groups g ON g.id = a.group_id
       WHERE a.id = ?7 AND a.thread_closed = 0 AND a.santa_id IS NOT NULL AND g.draw_state IN ('drawn','locked') AND g.game_on = 1 AND (g.hints_at IS NULL OR g.hints_at <= ?6)
         AND NOT EXISTS (SELECT 1 FROM group_members m WHERE m.group_id = a.group_id AND m.user_id = a.giftee_id AND m.game_opt_out = 1)
-        AND (SELECT count(*) FROM messages WHERE assignment_id = a.id AND sender_role = ?2) < 10
+        AND (?3 = 'guess' OR (SELECT count(*) FROM messages WHERE assignment_id = a.id AND sender_role = ?2 AND kind <> 'guess') < 10)
         AND (?3 <> 'guess' OR (g.draw_state = 'locked' AND NOT EXISTS (SELECT 1 FROM group_members m WHERE m.group_id = a.group_id AND m.user_id = a.giftee_id AND m.joined_late = 1)
           AND (SELECT count(*) FROM messages WHERE assignment_id = a.id AND kind = 'guess') < ?8 AND a.guessed_correct_at IS NULL))`)
       .bind(mid, as, kind, isGuess ? "" : b.body.trim(), gm, now, a.id, isGuess ? await cap(c, a.giftee, a.p) : 0),

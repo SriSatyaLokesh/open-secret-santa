@@ -193,9 +193,10 @@ function Board({ as, url, data, people, draft, setDraft, reload }: {
           </section></Card>
         ) : null}
 
-        {open && (data.left.mine > 0 ? (
+        {open && (data.left.mine > 0 || (as === "giftee" && (data.left.guesses ?? 0) > 0 && !found && !noGuess) ? (
           <Composer as={as} url={url} draft={draft} setDraft={setDraft} reload={reload}
             others={people.members.filter((m) => m.id !== people.me.id)}
+            msgBlock={data.left.mine === 0 ? "You have used all 10 messages. You can still use your remaining guesses." : null}
             guessBlock={as !== "giftee" ? null
               : found ? `You found your Santa: ${nameOf(found.guess!.memberId)}.`
               : noGuess ? noGuess
@@ -260,10 +261,10 @@ const SEND_ERR: Record<string, string> = {
   network: "We couldn't reach the server. Check your connection and try again.",
 };
 
-function Composer({ as, url, draft, setDraft, reload, others, guessBlock }: {
-  as: As; url: string; draft: string; setDraft: (s: string) => void; reload: () => Promise<void>; others: Member[]; guessBlock: string | null;
+function Composer({ as, url, draft, setDraft, reload, others, msgBlock, guessBlock }: {
+  as: As; url: string; draft: string; setDraft: (s: string) => void; reload: () => Promise<void>; others: Member[]; msgBlock: string | null; guessBlock: string | null;
 }) {
-  const [kind, setKind] = useState<Kind>(KINDS[as][0]);
+  const [kind, setKind] = useState<Kind>(msgBlock && KINDS[as].includes("guess") ? "guess" : KINDS[as][0]);
   const [pick, setPick] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
@@ -300,6 +301,8 @@ function Composer({ as, url, draft, setDraft, reload, others, guessBlock }: {
           <Button className="justify-self-start" type="button" disabled={!pick || !!guessBlock || busy}
             onClick={() => post({ guessMemberId: pick })}>{pickName ? `Guess ${pickName}` : "Pick a name to guess"}</Button>
         </>
+      ) : msgBlock ? (
+        <Alert variant="notice">{msgBlock}</Alert>
       ) : (
         <form className="grid gap-3" onSubmit={(e) => { e.preventDefault(); if (draft.trim() && !linkBad) post({ body: draft.trim() }); }}>
           <div className="grid gap-1 min-w-0">
