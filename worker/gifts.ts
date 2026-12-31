@@ -124,6 +124,28 @@ gifts.get("/api/groups/:id/my-santa", async (c) => {
   return c.json({ santa });
 });
 
+// Revealed wishlist claims for the caller's own wishlist items only; never exposed before reveal or in reveal_mode = 'none'.
+gifts.get("/api/groups/:id/my-wishlist-gifters", async (c) => {
+  const [gid, uid, DB] = [c.req.param("id"), c.var.user.id, c.env.DB];
+  const g = await DB.prepare("SELECT draw_state s, reveal_mode m FROM groups WHERE id = ?").bind(gid).first<{ s: string; m: string }>();
+  if (!g) return notFound(c);
+  if (g.s !== "revealed") return fail(c, 409, "not_revealed", "Not revealed yet");
+  if (g.m === "none") return c.json({ items: [] });
+  const { results } = await DB.prepare(
+    "SELECT w.id itemId, w.title, u.id uid, u.name uname, COALESCE(sm.keep_secret, 1) keep_secret " +
+    "FROM wishlist_items w JOIN claims c ON c.item_id = w.id LEFT JOIN users u ON u.id = c.santa_id " +
+    "LEFT JOIN group_members sm ON sm.group_id = w.group_id AND sm.user_id = c.santa_id " +
+    "WHERE w.group_id = ?1 AND w.user_id = ?2 ORDER BY w.created_at, w.id",
+  ).bind(gid, uid).all<{ itemId: string; title: string; uid: string | null; uname: string | null; keep_secret: number }>();
+  return c.json({
+    items: results.map((r) => ({
+      itemId: r.itemId,
+      title: r.title,
+      gifter: !r.keep_secret && r.uid && r.uname ? { id: r.uid, name: r.uname } : null,
+    })),
+  });
+});
+
 // Detectives only: listing un-guessed Santas ("hidden") would leak pairs by elimination.
 gifts.get("/api/groups/:id/leaderboard", async (c) => {
   const gid = c.req.param("id");

@@ -157,4 +157,36 @@ describe("shared wishlist claims", () => {
     expect(await wishOf(t.c, t.id, t.b.id)).toMatchObject({ claimed: false, buyingByMe: false });
     expect((await env.DB.prepare("SELECT count(*) n FROM claims WHERE item_id = ?").bind(t.items[t.b.id]).first<any>()).n).toBe(0);
   });
+
+  it("reveals wishlist gifters only to the wishlist owner after reveal, respecting keep_secret and reveal_mode", async () => {
+    const t = await setup();
+    await api(t.b, "PUT", `/api/groups/${t.id}/me`, { cardShare: "group" }, deps);
+    const secondItem = (await api(t.b, "POST", `/api/groups/${t.id}/wishlist`, { title: "B Item 2" }, deps)).body.id as string;
+
+    expect((await api(t.c, "POST", `/api/groups/${t.id}/claims`, { itemId: t.items[t.b.id] }, deps)).status).toBe(201);
+    expect((await api(t.d, "POST", `/api/groups/${t.id}/claims`, { itemId: secondItem }, deps)).status).toBe(201);
+    expect((await api(t.a, "POST", `/api/groups/${t.id}/draw`, undefined, deps)).status).toBe(200);
+
+    // Before reveal: 409 not_revealed
+    const before = await api(t.b, "GET", `/api/groups/${t.id}/my-wishlist-gifters`, undefined, deps);
+    expect([before.status, before.body.error.code]).toEqual([409, "not_revealed"]);
+
+    // D opts into keepSecret before reveal; C stays non-secret
+    expect((await api(t.d, "PUT", `/api/groups/${t.id}/me`, { keepSecret: true }, deps)).status).toBe(200);
+
+    // Reveal: B sees C for "wish B" and gifter: null for D's secret claim; C sees nothing for B's items
+    expect((await api(t.a, "POST", `/api/groups/${t.id}/reveal`, undefined, deps)).status).toBe(200);
+    const bAfter = await api(t.b, "GET", `/api/groups/${t.id}/my-wishlist-gifters`, undefined, deps);
+    expect(bAfter.status).toBe(200);
+    expect(bAfter.body.items).toHaveLength(2);
+    expect(bAfter.body.items).toEqual(expect.arrayContaining([
+      { itemId: t.items[t.b.id], title: "wish B", gifter: { id: t.c.id, name: "C" } },
+      { itemId: secondItem, title: "B Item 2", gifter: null },
+    ]));
+    expect((await api(t.c, "GET", `/api/groups/${t.id}/my-wishlist-gifters`, undefined, deps)).body).toEqual({ items: [] });
+
+    // reveal_mode = 'none' hides all
+    await env.DB.prepare("UPDATE groups SET reveal_mode = 'none' WHERE id = ?").bind(t.id).run();
+    expect((await api(t.b, "GET", `/api/groups/${t.id}/my-wishlist-gifters`, undefined, deps)).body).toEqual({ items: [] });
+  });
 });

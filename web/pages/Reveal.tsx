@@ -9,7 +9,9 @@ import { GroupShell } from "../components/GroupShell";
 import { useGroupTheme } from "../components/ThemePicker";
 import { GroupName, GroupTabs, useGroupHead, type Group as FullGroup } from "./Group";
 import type { Pair } from "../lib/revealCards";
+import { Gift as GiftIcon } from "lucide-react";
 import { Alert } from "@/components/ui/alert";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -21,8 +23,9 @@ type Group = Pick<FullGroup, "id" | "name" | "revealAt" | "timezone" | "drawStat
 type Santa = { id: string; name: string } | null;
 type Detective = { name: string; guesses: number };
 type Gift = { receivedAt: string | null; thanked: boolean };
+type WishlistGifter = { itemId: string; title: string; gifter: { id: string; name: string } | null };
 /** sealed: not revealed yet. none: no envelope for this person (no match, or not drawn). */
-type Data = { group: Group; santa: Santa | "sealed" | "none" | "hidden-group" | "hidden-santa"; wall: Pair[] | null; board: Detective[] | null; gift: Gift | null; optIn: boolean };
+type Data = { group: Group; santa: Santa | "sealed" | "none" | "hidden-group" | "hidden-santa"; wall: Pair[] | null; board: Detective[] | null; gift: Gift | null; optIn: boolean; wishlistGifters: WishlistGifter[] | null };
 
 const or409 = <T,>(p: Promise<T>, v: T) => p.catch((e: ApiError) => { if (e.status === 409 || e.status === 404) return v; throw e; });
 
@@ -61,7 +64,8 @@ export default function Reveal() {
       or409(api<Gift>("GET", `${url}/my-gift`), null),
       api<{ leaderboardOptIn: boolean }>("GET", `${url}/me`),
       g.then((x) => (x.revealMode === "party" ? or409(api<{ pairs: Pair[] | null }>("GET", `${url}/reveal-wall`).then((r) => r.pairs), null) : null), () => null),
-    ]).then(([group, santa, board, gift, me, wall]) => setData({ group, santa, wall, board, gift, optIn: me.leaderboardOptIn }), (e) => { if (!quiet) setFailed(e); });
+      or409(api<{ items: WishlistGifter[] }>("GET", `${url}/my-wishlist-gifters`).then((r) => r.items), null),
+    ]).then(([group, santa, board, gift, me, wall, wishlistGifters]) => setData({ group, santa, wall, board, gift, optIn: me.leaderboardOptIn, wishlistGifters }), (e) => { if (!quiet) setFailed(e); });
   };
   useEffect(() => load(), [url]);
   // Each minute: redraw the countdown, and once the planned moment has passed, ask again so the envelope can open.
@@ -118,6 +122,7 @@ export default function Reveal() {
         <p className="lede">Envelopes go to everyone in the draw once names are drawn.</p>
       </section></Card>
       {group.revealMode === "party" && group.drawState === "revealed" && <RevealCards pairs={data.wall} />}
+      {group.drawState === "revealed" && <WishlistGifters items={data.wishlistGifters} />}
       </>,
     );
 
@@ -149,6 +154,7 @@ export default function Reveal() {
         {santa === "hidden-group" && <p className="lede">Only a correct guess shows yours.</p>}
         {data.wall === null && group.revealMode === "party" && group.drawState === "revealed" && <p className="lede">Some Santas are staying secret, so everyone sees only their own.</p>}
       </section></Card>
+      <WishlistGifters items={data.wishlistGifters} />
       <div className="grid gap-6 d:grid-cols-2 items-start">
         <ThankYou url={url} santa="your Santa" gift={data.gift} />
         <Leaderboard url={url} board={data.board} optIn={data.optIn} reload={() => load()} />
@@ -184,11 +190,32 @@ export default function Reveal() {
         </GiftTag>
       </div>
       {group.revealMode === "party" && group.drawState === "revealed" && <RevealCards pairs={data.wall} />}
+      <WishlistGifters items={data.wishlistGifters} />
       <div className="grid gap-6 d:grid-cols-2 items-start">
         <ThankYou url={url} santa={santa.name} gift={data.gift} />
         <Leaderboard url={url} board={data.board} optIn={data.optIn} reload={() => load()} />
       </div>
     </>,
+  );
+}
+
+function WishlistGifters({ items }: { items: WishlistGifter[] | null }) {
+  if (!items || items.length === 0) return null;
+  return (
+    <Card asChild className="grid gap-3"><section aria-labelledby="wg-h">
+      <div className="grid gap-1">
+        <h2 id="wg-h" className="inline-flex items-center gap-2"><GiftIcon size={20} aria-hidden="true" />Your wishlist gifters</h2>
+        <p className="small">People who picked items from your wishlist. Only you can see this.</p>
+      </div>
+      <ul className="grid list-none m-0 p-0">
+        {items.map((w) => (
+          <li key={w.itemId} className="flex flex-wrap items-center justify-between gap-3 py-2.5 border-t border-rule first:border-t-0">
+            <span className="font-semibold [overflow-wrap:anywhere]">{w.title}</span>
+            <Badge variant="mint">{w.gifter ? w.gifter.name : "Staying secret"}</Badge>
+          </li>
+        ))}
+      </ul>
+    </section></Card>
   );
 }
 
